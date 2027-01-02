@@ -1487,6 +1487,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/last-visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Last completed visit before this appointment, at this location
+         * @description Requires access to the full appointment. History with other specialists requires both viewClientHistory and viewClientNotes.
+         */
+        get: operations["AppointmentsController_lastVisit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the salon note on a completed visit (null or blank clears it)
+         * @description Send the appointment version. A change increments it and adds a history entry without the text. 409 NOT_COMPLETED or VERSION_CONFLICT.
+         */
+        put: operations["AppointmentsController_setVisitNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/reschedule": {
         parameters: {
             query?: never;
@@ -9206,6 +9246,41 @@ export interface components {
             status: "pending" | "accepted" | "revoked" | "expired";
             expiresAt: string;
         };
+        LastVisit: {
+            /** @description Latest earlier completed visit at this location visible to the caller, or null */
+            lastVisit: {
+                start: string;
+                /** @description Location-local date, YYYY-MM-DD */
+                date: string;
+                service: {
+                    id: string;
+                    name: string;
+                };
+                staff: {
+                    id: string;
+                    displayName: string;
+                };
+                note: string | null;
+                usedProducts: {
+                    id: string;
+                    name: string;
+                }[];
+                /** @description Median gap between earlier visible completed visits, or null below two gaps */
+                rhythmDays: number | null;
+                /** @description Remembered customer wishes, only with viewClientNotes */
+                wishes: {
+                    /** @enum {string|null} */
+                    mood: "chat" | "quiet" | "relax" | null;
+                    /** @enum {string|null} */
+                    drink: "coffee" | "tea" | "water" | "none" | null;
+                    /** Format: uuid */
+                    drinkId?: string | null;
+                    drinkName?: string;
+                    drinkPhotoUrl?: string | null;
+                    note: string | null;
+                } | null;
+            } | null;
+        };
         /** @description Base Polish texts with the salon’s own details filled in; clients read them while the salon has no text of its own */
         LegalTemplates: {
             /** @description Booking terms (regulamin), Markdown */
@@ -16469,6 +16544,57 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentDetail"];
+                };
+            };
+        };
+    };
+    AppointmentsController_lastVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastVisit"];
+                };
+            };
+        };
+    };
+    AppointmentsController_setVisitNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                appointmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    note: string | null;
+                };
+            };
+        };
         responses: {
             200: {
                 headers: {

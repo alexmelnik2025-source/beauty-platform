@@ -617,6 +617,7 @@ export const en: Dict = {
       unpaid: 'Payment cancelled',
       payment_method: 'Payment method changed',
       tip: 'Tip changed',
+      visit_note: 'Visit note changed',
       payment_note: 'Payment note changed',
       coupon_applied: 'Coupon used',
       coupon_removed: 'Coupon removed',

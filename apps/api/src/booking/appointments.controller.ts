@@ -60,10 +60,12 @@ import {
   customerListSchema,
   customerSegmentsSchema,
   customerTagsSchema,
+  lastVisitSchema,
   myClientListSchema,
   visitCouponsSchema,
   type CustomerSegmentsResponse,
   type CustomerTagsResponse,
+  type LastVisitResponse,
   type MyClientListResponse,
 } from './booking.responses';
 import {
@@ -76,6 +78,7 @@ import {
   listMyClientsSchema,
   rescheduleSchema,
   setStatusSchema,
+  setVisitNoteSchema,
   updateCustomerSchema,
   type ApproveInput,
   type CancelInput,
@@ -86,6 +89,7 @@ import {
   type ListMyClientsQuery,
   type RescheduleInput,
   type SetStatusInput,
+  type SetVisitNoteInput,
   type UpdateCustomerInput,
 } from './booking.schemas';
 import {
@@ -154,6 +158,40 @@ export class AppointmentsController {
     @Param('appointmentId', uuid('Appointment')) appointmentId: string,
   ): Promise<AppointmentDetailResponse> {
     return this.appointments.get(m, auth.userId, locationId, appointmentId);
+  }
+
+  @Get(':appointmentId/last-visit')
+  @ApiOperation({
+    summary: 'Last completed visit before this appointment, at this location',
+    description:
+      'Requires access to the full appointment. History with other specialists requires both viewClientHistory and viewClientNotes.',
+  })
+  @ApiZodResponse(lastVisitSchema)
+  lastVisit(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+  ): Promise<LastVisitResponse> {
+    return this.appointments.lastVisit(m, auth.userId, locationId, appointmentId);
+  }
+
+  @Put(':appointmentId/note')
+  @ApiOperation({
+    summary: 'Change the salon note on a completed visit (null or blank clears it)',
+    description:
+      'Send the appointment version. A change increments it and adds a history entry without the text. 409 NOT_COMPLETED or VERSION_CONFLICT.',
+  })
+  @ApiZodBody(setVisitNoteSchema)
+  @ApiZodResponse(appointmentDetailSchema)
+  setVisitNote(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('appointmentId', uuid('Appointment')) appointmentId: string,
+    @Body(new ZodValidationPipe(setVisitNoteSchema)) body: SetVisitNoteInput,
+  ): Promise<AppointmentDetailResponse> {
+    return this.appointments.setVisitNote(m, auth.userId, locationId, appointmentId, body);
   }
 
   @Post(':appointmentId/reschedule')

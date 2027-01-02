@@ -619,6 +619,7 @@ export const pl = {
       unpaid: 'Anulowano opłatę',
       payment_method: 'Zmieniono sposób płatności',
       tip: 'Zmieniono napiwek',
+      visit_note: 'Zmieniono notatkę do wizyty',
       payment_note: 'Zmieniono notatkę o płatności',
       coupon_applied: 'Użyto kuponu',
       coupon_removed: 'Zdjęto kupon',

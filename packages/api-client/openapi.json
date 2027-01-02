@@ -7621,6 +7621,129 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/last-visit": {
+      "get": {
+        "description": "Requires access to the full appointment. History with other specialists requires both viewClientHistory and viewClientNotes.",
+        "operationId": "AppointmentsController_lastVisit",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastVisit"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Last completed visit before this appointment, at this location",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/note": {
+      "put": {
+        "description": "Send the appointment version. A change increments it and adds a history entry without the text. 409 NOT_COMPLETED or VERSION_CONFLICT.",
+        "operationId": "AppointmentsController_setVisitNote",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "note"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change the salon note on a completed visit (null or blank clears it)",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/reschedule": {
       "post": {
         "operationId": "AppointmentsController_reschedule",
@@ -38397,6 +38520,151 @@
           "email",
           "status",
           "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "LastVisit": {
+        "type": "object",
+        "properties": {
+          "lastVisit": {
+            "nullable": true,
+            "description": "Latest earlier completed visit at this location visible to the caller, or null",
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string",
+                "description": "Location-local date, YYYY-MM-DD"
+              },
+              "service": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "staff": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "displayName"
+                ],
+                "additionalProperties": false
+              },
+              "note": {
+                "nullable": true,
+                "type": "string"
+              },
+              "usedProducts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "rhythmDays": {
+                "nullable": true,
+                "description": "Median gap between earlier visible completed visits, or null below two gaps",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "wishes": {
+                "nullable": true,
+                "description": "Remembered customer wishes, only with viewClientNotes",
+                "type": "object",
+                "properties": {
+                  "mood": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "chat",
+                      "quiet",
+                      "relax"
+                    ]
+                  },
+                  "drink": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "coffee",
+                      "tea",
+                      "water",
+                      "none"
+                    ]
+                  },
+                  "drinkId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "drinkName": {
+                    "type": "string"
+                  },
+                  "drinkPhotoUrl": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "note": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mood",
+                  "drink",
+                  "note"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "start",
+              "date",
+              "service",
+              "staff",
+              "note",
+              "usedProducts",
+              "rhythmDays",
+              "wishes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "lastVisit"
         ],
         "additionalProperties": false
       },

@@ -239,6 +239,17 @@ export const cancelSchema = z.object({
 /** Task 161b: the salon accepts a visit that waits for it (cancellation guard). */
 export const approveSchema = z.object({ version: z.number().int().min(1) });
 
+export const setVisitNoteSchema = z.strictObject({
+  version: z.number().int().min(1),
+  note: z
+    .string()
+    .trim()
+    .max(500)
+    .nullable()
+    .transform((note) => note || null),
+});
+export type SetVisitNoteInput = z.infer<typeof setVisitNoteSchema>;
+
 export const setStatusSchema = z.object({
   version: z.number().int().min(1),
   status: z.enum(['completed', 'no_show']),

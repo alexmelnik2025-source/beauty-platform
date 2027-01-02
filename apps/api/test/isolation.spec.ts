@@ -165,6 +165,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/appointments/:appointmentId/payment')) return { version: 1, paid: true };
   if (p.endsWith('/appointments/:appointmentId/tip')) return { version: 1, tipGrosze: 1000 };
   if (p.endsWith('/appointments/:appointmentId/payment-note')) return { paymentNote: 'x' };
+  if (p.endsWith('/appointments/:appointmentId/note')) return { version: 1, note: 'Visit' };
   if (p.endsWith('/reports/settlement/reminder'))
     return { date: DATE, staffId: currentIds?.staffId, action: 'unlock' };
   if (p.endsWith('/reports/settlement'))
@@ -1060,6 +1061,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     // Only for a visit they may settle themselves, see voucher-topup.spec.ts.
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-balance/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/last-visit',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
     // AU-C8: whether «Umów nowy termin» can be sent for a visit they may see.
@@ -1112,6 +1114,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment',
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tip',
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment-note',
+    'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/note',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons/:couponId/remove',
@@ -1207,6 +1210,17 @@ describe('role separation inside own salon (audit 08.12)', () => {
       .set(specialist.auth)
       .send({ version: 1, reason: 'x' });
     expect([403, 404]).toContain(res.status);
+    await ctx
+      .http()
+      .get(`${base}/appointments/${visit.id}/last-visit`)
+      .set(specialist.auth)
+      .expect(403);
+    await ctx
+      .http()
+      .put(`${base}/appointments/${visit.id}/note`)
+      .set(specialist.auth)
+      .send({ version: 1, note: 'Visit' })
+      .expect(403);
     expect(
       (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } })).status,
     ).toBe('confirmed');

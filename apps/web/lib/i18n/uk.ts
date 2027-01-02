@@ -617,6 +617,7 @@ export const uk: Dict = {
       unpaid: 'Оплату скасовано',
       payment_method: 'Змінено спосіб оплати',
       tip: 'Змінено чайові',
+      visit_note: 'Змінено нотатку до візиту',
       payment_note: 'Змінено нотатку про оплату',
       coupon_applied: 'Використано купон',
       coupon_removed: 'Купон знято',

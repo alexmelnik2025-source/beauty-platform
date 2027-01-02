@@ -37,6 +37,7 @@ export const APPOINTMENT_EVENT_TYPES = [
   'payment_method',
   'tip',
   'payment_note',
+  'visit_note',
   'coupon_applied',
   'coupon_removed',
   'tier_discount_applied',
