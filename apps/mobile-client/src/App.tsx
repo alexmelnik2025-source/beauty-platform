@@ -40,6 +40,7 @@ import { CatalogScreen } from './screens/CatalogScreen';
 import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
 import { ClientMarketContext, useClientMarket } from './clientMarket';
+import { useAccountProducts } from './screens/market/useAccountProducts';
 import { ShopScreen } from './screens/ShopScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LanguageRow } from './LanguageRow';
@@ -460,6 +461,7 @@ export default function App() {
     return () => subscription.remove();
   }, [api, stage.kind, sessionEnded]);
 
+  const accountProducts = useAccountProducts(api, personId, sessionEnded);
   const market = useClientMarket(
     api,
     selectedTab === 'market' || (selectedTab === 'profile' && stage.kind === 'visits'),
@@ -565,6 +567,7 @@ export default function App() {
                           t={t}
                           locale={locale}
                           routeKey={marketKey}
+                          accountProducts={accountProducts}
                           active={selectedTab === 'market'}
                           initialCardId={finder?.kind === 'shop' ? finder.cardId : undefined}
                           onBack={closeMarket}

@@ -331,6 +331,21 @@ export class ClientApi {
     return this.authed('PUT', '/v1/client/market', choice, {}, signal);
   }
 
+  savedProducts(): Promise<components['schemas']['MarketFavorites']> {
+    return this.authed('GET', '/v1/client/market/favorites');
+  }
+
+  saveProduct(id: string, saved: boolean): Promise<void> {
+    return this.authed(
+      saved ? 'PUT' : 'DELETE',
+      '/v1/client/market/favorites/' + encodeURIComponent(id),
+    );
+  }
+
+  importProducts(importId: string, ids: string[]): Promise<void> {
+    return this.authed('POST', '/v1/client/market/favorites/import', { importId, ids });
+  }
+
   marketBasket(): Promise<MarketBasket> {
     return this.authed('GET', '/v1/client/market/basket');
   }

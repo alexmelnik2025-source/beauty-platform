@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { clearSavedProducts } from './savedProductStorage';
 import { Platform } from 'react-native';
 import type { Locale, TokenStore } from './api';
 import { parseRecent, type RecentSalon } from './recent';
@@ -24,6 +25,7 @@ export const tokenStore: TokenStore =
           }
         },
         async set(value) {
+          if (!value) await clearSavedProducts();
           try {
             if (value) globalThis.localStorage?.setItem(KEY, value);
             else globalThis.localStorage?.removeItem(KEY);
@@ -34,8 +36,11 @@ export const tokenStore: TokenStore =
       }
     : {
         get: async () => savedToken(await SecureStore.getItemAsync(KEY)),
-        set: (value) =>
-          value ? SecureStore.setItemAsync(KEY, value) : SecureStore.deleteItemAsync(KEY),
+        async set(value) {
+          if (value) return SecureStore.setItemAsync(KEY, value);
+          await SecureStore.deleteItemAsync(KEY);
+          await clearSavedProducts();
+        },
       };
 
 let languageWrite = Promise.resolve();
