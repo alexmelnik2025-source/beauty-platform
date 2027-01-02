@@ -57,10 +57,11 @@ const signInAgain = async () => {
 };
 async function addApp(auth = admin.auth) {
   const { secret } = (await post('/app', {}, auth).expect(201)).body as { secret: string };
-  const { backupCodes } = (
-    await post('/app/confirm', { code: appCode(secret, stepAt(Date.now())) }, auth).expect(201)
-  ).body as { backupCodes: string[] };
-  return { secret, backupCodes };
+  const code = appCode(secret, stepAt(Date.now()));
+  const { backupCodes } = (await post('/app/confirm', { code }, auth).expect(201)).body as {
+    backupCodes: string[];
+  };
+  return { secret, backupCodes, code };
 }
 
 /** A phone with Face ID, as the browser would answer for it. */
@@ -220,10 +221,10 @@ describe('N94: the second step of the platform panel', () => {
   });
 
   it('takes each code once, also when it is sent twice at the same moment', async () => {
-    const { secret, backupCodes } = await addApp();
+    // The very code that was accepted: a new one may have started since.
+    const { secret, backupCodes, code: used } = await addApp();
     const one = await signInAgain();
     const two = await signInAgain();
-    const used = appCode(secret, stepAt(Date.now()));
     expectError((await post('/check', { code: used }, one).expect(403)).body, 'PANEL_WRONG_CODE');
     later(60_000);
     const both = async (body: object) =>
