@@ -60,6 +60,7 @@ async function settings(page: Page, connected = true, disconnectOnProducts = fal
         lastSyncAt: connected ? instant : null,
         importedProducts: 1,
       },
+      stock: { master: 'base', sending: false, queue: [], waiting: 0, differences: [] },
       runs: {
         runs: [
           { id: '1', startedAt: instant, trigger: 'manual', checked: 1, changed: 0, missing: 0 },
