@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type ReferralSettings } from '../api';
 import { percentText } from '../commissions';
 import { errorText } from '../errors';
@@ -22,6 +22,7 @@ import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Press
 import { useInlineError } from './SalonDraft';
 import type { SalonChoice } from './SalonsScreen';
 import { VisitActionLayout } from './VisitActionLayout';
+import { themedStyles } from '../theme';
 
 type Props = {
   api: BusinessApi;
@@ -237,7 +238,7 @@ export function ReferralScreen({ api, t, locale, salon, onBack }: Props) {
                 style={[
                   s.track,
                   {
-                    backgroundColor: draft.enabled ? colors.ink : colors.line,
+                    backgroundColor: draft.enabled ? colors.accent : colors.line,
                     alignItems: draft.enabled ? 'flex-end' : 'flex-start',
                   },
                 ]}
@@ -364,7 +365,7 @@ function Chips<T extends number>(props: {
             onPress={() => props.onChange(option.value)}
             style={[s.chip, selected && s.chipOn]}
           >
-            <Text style={[s.chipText, selected && { color: colors.card }]}>{option.label}</Text>
+            <Text style={[s.chipText, selected && { color: colors.onAccent }]}>{option.label}</Text>
           </Pressable>
         );
       })}
@@ -372,7 +373,7 @@ function Chips<T extends number>(props: {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   body: { padding: 18, gap: 12, flexGrow: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   group: { gap: 10 },
@@ -397,7 +398,7 @@ const s = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 16, color: colors.ink, textAlign: 'center' },
   input: {
     backgroundColor: colors.background,
@@ -409,4 +410,4 @@ const s = StyleSheet.create({
   counter: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   divided: { borderTopWidth: 1, borderTopColor: colors.line },
   number: { fontSize: 17, fontWeight: '700', color: colors.ink },
-});
+}));

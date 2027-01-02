@@ -1,7 +1,7 @@
 import { changeSaleStaff } from '../orderSales';
 import { SaleCredit } from './OrderSheet';
 import { type ReactNode, useLayoutEffect, memo, useMemo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -25,6 +25,7 @@ import { SaleSheet } from './SaleSheet';
 import { ProductPickerSheet } from './ProductPickerSheet';
 import { UsedProductsRow } from './UsedProductsRow';
 import { PendingVisitWrites, VisitReadError } from './VisitCouponsSection';
+import { themedStyles } from '../theme';
 
 // Validate before caching or publishing a total. A malformed write response
 // needs the same reconciliation as a lost response.
@@ -701,7 +702,7 @@ export function ProductSalesHeading({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   label: { marginTop: 8, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   row: {
     flexDirection: 'row',
@@ -719,4 +720,4 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   muted: { color: colors.muted, fontSize: 14 },
-});
+}));

@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { BackHandler, Platform, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Platform, FlatList, Text, TextInput, View } from 'react-native';
 import type {
   BusinessApi,
   ClientFilters,
@@ -50,6 +50,7 @@ import { ClientContactsFields, useClientLayout } from './ClientContactsFields';
 import { clientReads, ClientScreen, useClientReadRetry } from './ClientScreen';
 import { csvTools } from './csvTools';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const PAGE = 50;
 
@@ -998,7 +999,7 @@ const ClientRow = memo(function ClientRow({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16 },
   titleRow: {
     flexDirection: 'row',
@@ -1008,14 +1009,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primary: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     paddingHorizontal: 16,
     paddingVertical: 10,
     justifyContent: 'center',
     borderRadius: 999,
     maxWidth: '100%',
   },
-  primaryText: { color: colors.card, fontWeight: '700', fontSize: 16 },
+  primaryText: { color: colors.onAccent, fontWeight: '700', fontSize: 16 },
   clientRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1057,7 +1058,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
   csv: { gap: 6 },
-  tags: { color: colors.accent, fontSize: 14, fontWeight: '600' },
+  tags: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   filterButton: {
     width: 46,
     height: 46,
@@ -1072,11 +1073,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: -2,
     top: -3,
-    backgroundColor: colors.ink,
-    color: colors.card,
+    backgroundColor: colors.accent,
+    color: colors.onAccent,
     borderRadius: 10,
     minWidth: 18,
     textAlign: 'center',
     fontSize: 12,
   },
-});
+}));

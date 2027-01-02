@@ -1,9 +1,10 @@
 import { chipStyles } from './chipStyles';
 import { memo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { LANGUAGE_NAMES, LOCALES, pickLocale, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 const codes: Record<Locale, string> = {
   pl: 'PL',
@@ -99,7 +100,7 @@ export const LanguagePicker = memo(function LanguagePicker({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   picker: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '100%' },
   fullWidth: { width: '100%' },
   options: { gap: 4, maxWidth: '100%' },
@@ -110,4 +111,4 @@ const styles = StyleSheet.create({
   },
   selected: { backgroundColor: colors.soft },
   name: { ...chipStyles.label, fontSize: 16, fontWeight: '600', color: colors.ink },
-});
+}));

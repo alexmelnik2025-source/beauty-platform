@@ -140,7 +140,9 @@ export function ShopOrdersScreen(props: Props) {
           <Button label={t.retry} onPress={() => retry((n) => n + 1)} />
         </>
       ) : error === null ? (
-        <Text role="status">{t.loading}</Text>
+        <Text style={{ color: colors.text }} role="status">
+          {t.loading}
+        </Text>
       ) : null}
     </ScrollView>
   );
@@ -815,7 +817,10 @@ function Orders({
     });
     return [...groups].map(([date, rows]) => (
       <View key={date} style={{ gap: 8 }}>
-        <Text accessibilityRole="header" style={{ fontWeight: '700', fontSize: 16 }}>
+        <Text
+          accessibilityRole="header"
+          style={{ color: colors.text, fontWeight: '700', fontSize: 16 }}
+        >
           {date === today ? t.day.today : format.format(new Date(date))}
         </Text>
         <View style={{ backgroundColor: colors.card, borderRadius: 16, overflow: 'hidden' }}>
@@ -930,7 +935,9 @@ function Orders({
         )}
         {((error === null && !data) ||
           (reading && !visibleVisits.length && !visibleShipping.length)) && (
-          <Text role="status">{t.loading}</Text>
+          <Text style={{ color: colors.text }} role="status">
+            {t.loading}
+          </Text>
         )}
         {!searching &&
           data &&
@@ -939,7 +946,11 @@ function Orders({
           !stale &&
           !visibleShipping.length && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1 }} role="status" accessibilityLiveRegion="polite">
+              <Text
+                style={{ color: colors.text, flex: 1 }}
+                role="status"
+                accessibilityLiveRegion="polite"
+              >
                 {done ? o.emptyDone : o.emptyOpen}
               </Text>
               <Button
@@ -1037,7 +1048,7 @@ function Orders({
             onCancel={visit.canCancel ? () => void act(visit, 'cancel') : undefined}
           >
             {!visit.canHandOver && (
-              <Text>
+              <Text style={{ color: colors.text }}>
                 {visit.visitStatus === 'completed' ? o.reserved : t.products.toHandAfterCame}
               </Text>
             )}
@@ -1059,7 +1070,9 @@ function Orders({
             onHand={() => void collect(shop, 'delivered')}
             onCancel={() => void collect(shop, 'cancelled')}
           >
-            <Text>{[number(shop), shop.email].filter(Boolean).join(' · ')}</Text>
+            <Text style={{ color: colors.text }}>
+              {[number(shop), shop.email].filter(Boolean).join(' · ')}
+            </Text>
             <Text style={{ color: colors.muted }}>
               {pickupWords[locale].payment}. {o.shopPayment}
             </Text>
@@ -1072,7 +1085,9 @@ function Orders({
                 onPress={() => void collect(shop, 'accepted')}
               />
             ) : (
-              <Text role="status">{pickupDesk[locale].ready}</Text>
+              <Text style={{ color: colors.text }} role="status">
+                {pickupDesk[locale].ready}
+              </Text>
             )}
           </HandoverSheet>
         ) : (
@@ -1093,8 +1108,10 @@ function Orders({
                   when={pickupTime(shop)}
                   pickup
                 />
-                <Text>{[number(shop), shop.email].filter(Boolean).join(' · ')}</Text>
-                <Text>{pickupWords[locale].payment}</Text>
+                <Text style={{ color: colors.text }}>
+                  {[number(shop), shop.email].filter(Boolean).join(' · ')}
+                </Text>
+                <Text style={{ color: colors.text }}>{pickupWords[locale].payment}</Text>
               </>
             ) : (
               <DeliveryRow

@@ -113,6 +113,7 @@ import { businessMenuAccess } from '../businessMenu';
 import { AnalysisScreen } from './AnalysisScreen';
 import { BusinessMenu, type MenuDestination } from './BusinessMenu';
 import { MenuDetail, type DetailPage } from './MenuDetail';
+import { themedStyles } from '../theme';
 
 const REFRESH_MS = 30_000;
 
@@ -1495,14 +1496,14 @@ function SalonDay(props: DayScreenProps) {
             }
           }}
         >
-          <Text>
+          <Text style={{ color: colors.text }}>
             {clockText(clock(slot.selection.start))}–{clockText(clock(slot.selection.end))} ·{' '}
             {staffList.find((p) => p.id === slot.edit?.staffId)?.displayName ?? t.blocks.wholeSalon}
           </Text>
-          {!!slot.edit.reason && <Text>{slot.edit.reason}</Text>}
+          {!!slot.edit.reason && <Text style={{ color: colors.text }}>{slot.edit.reason}</Text>}
           {confirmSeries ? (
             <>
-              <Text>{t.blocks.removeSeriesAsk}</Text>
+              <Text style={{ color: colors.text }}>{t.blocks.removeSeriesAsk}</Text>
               {seriesError && <ErrorText>{seriesError}</ErrorText>}
               <Button
                 label={t.blocks.removeSeriesYes}
@@ -1750,7 +1751,7 @@ function textShareTools(): TextShareTools {
 // position to them.
 const noAnchor = Platform.OS === 'web' && ({ overflowAnchor: 'none' } as ViewStyle);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   shell: { flex: 1 },
   screen: {
     ...(Platform.OS === 'web' && { userSelect: 'none' as const, WebkitTouchCallout: 'none' }),
@@ -1782,9 +1783,9 @@ const styles = StyleSheet.create({
   },
   tillUnpaid: { fontSize: 14, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
-  light: { color: colors.card },
+  light: { color: colors.onAccent },
   visit: { padding: 12, borderRadius: 14, overflow: 'hidden' },
   time: { fontSize: 16, fontWeight: '700', color: colors.ink },
   customer: { fontSize: 17, fontWeight: '600', color: colors.ink },
   info: { color: colors.success, fontSize: 15 },
-});
+}));

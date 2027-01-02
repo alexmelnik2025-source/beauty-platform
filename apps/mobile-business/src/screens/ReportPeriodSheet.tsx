@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
 import type { Dictionary } from '../i18n';
 import {
@@ -20,6 +20,7 @@ import { reportLabels } from './reportLabels';
 import { ReportPeriodForm } from './ReportPeriodForm';
 import { reportPeriodWords } from './reportPeriodWords';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Range = { from: string; to: string };
 
@@ -123,7 +124,9 @@ export function ReportPeriodSheet({
             onPress={() => (id === 'year' ? setYear(true) : onPreset(id))}
             style={[styles.pill, id === preset && styles.picked]}
           >
-            <Text style={[styles.pillText, id === preset && { color: colors.card }]}>{r[id]}</Text>
+            <Text style={[styles.pillText, id === preset && { color: colors.onAccent }]}>
+              {r[id]}
+            </Text>
           </Pressable>
         ))}
       </View>
@@ -213,7 +216,7 @@ function Years({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   pill: {
     maxWidth: '100%',
@@ -226,7 +229,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 7,
   },
-  picked: { backgroundColor: colors.ink, borderColor: colors.ink },
+  picked: { backgroundColor: colors.accent, borderColor: colors.accent },
   pillText: { color: colors.ink, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   year: {
     flexDirection: 'row',
@@ -240,4 +243,4 @@ const styles = StyleSheet.create({
   yearText: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   details: { color: colors.muted, fontSize: 15 },
   failed: { gap: 8, paddingTop: 10, borderTopWidth: 1, borderColor: colors.line },
-});
+}));

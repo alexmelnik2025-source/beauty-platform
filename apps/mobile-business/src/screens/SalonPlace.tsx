@@ -1,6 +1,6 @@
 import { speakAmerican } from '../americanWords';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import type { Locale } from '../api';
 
 import { findsPlaces, placeByAddress } from '../placeByAddress';
@@ -8,6 +8,7 @@ import { formatCoordinates, parseCoordinates } from '../salon';
 import { Button, colors } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import { type SalonDraft, useSalonValue } from './SalonDraft';
+import { themedStyles } from '../theme';
 
 export const placeWords = {
   pl: {
@@ -339,7 +340,7 @@ export function SalonPlace({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: { marginTop: 10, gap: 8 },
   note: { color: colors.muted, fontSize: 14 },
-});
+}));

@@ -1,14 +1,7 @@
 import { usPhone } from '../phone';
 import { clockText } from '../american';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import {
-  BackHandler,
-  type ScrollViewInstance,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { BackHandler, type ScrollViewInstance, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -55,6 +48,7 @@ import type { SalonChoice } from './SalonsScreen';
 import { useCounterProducts } from './useCounterProducts';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitCorrectionDialog } from './VisitCards';
+import { themedStyles } from '../theme';
 
 type Step = 'products' | 'buyer' | 'payment' | 'done' | 'cancelled';
 const ALL_METHODS = ['cash', 'card', 'blik'] as const;
@@ -794,7 +788,7 @@ export function BackLink({ label, onPress }: { label: string; onPress: () => voi
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   back: { alignSelf: 'flex-start', justifyContent: 'center' },
   backText: { fontSize: 16, fontWeight: '600', color: colors.ink },
   text: { fontSize: 16, color: colors.ink },
@@ -820,8 +814,8 @@ const styles = StyleSheet.create({
   },
   sign: { fontSize: 20, fontWeight: '700', color: colors.ink },
   count: { minWidth: 20, textAlign: 'center', fontSize: 18, fontWeight: '700', color: colors.ink },
-  on: { backgroundColor: colors.ink, borderColor: colors.ink },
-  onText: { color: colors.card },
+  on: { backgroundColor: colors.accent, borderColor: colors.accent },
+  onText: { color: colors.onAccent },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     justifyContent: 'center',
@@ -835,8 +829,8 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 15, fontWeight: '600', color: colors.ink },
   note: { borderRadius: 14, padding: 14, gap: 2, backgroundColor: colors.soft },
   noteTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  good: { backgroundColor: '#e7f3e8' },
-  goodText: { color: '#1f5e24', fontSize: 15 },
+  good: { backgroundColor: colors.successSurface },
+  goodText: { color: colors.successText, fontSize: 15 },
   methods: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   method: {
     flexGrow: 1,
@@ -882,13 +876,13 @@ const styles = StyleSheet.create({
     width: 66,
     height: 66,
     borderRadius: 33,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkMark: { color: colors.card, fontSize: 30, fontWeight: '700' },
+  checkMark: { color: colors.onAccent, fontSize: 30, fontWeight: '700' },
   doneTitle: { fontSize: 26, fontWeight: '700', color: colors.ink, textAlign: 'center' },
   center: { textAlign: 'center', marginBottom: 8 },
   cancel: { alignItems: 'center', justifyContent: 'center', minHeight: 48 },
   cancelText: { color: colors.danger, fontSize: 16, fontWeight: '600' },
-});
+}));

@@ -1,6 +1,6 @@
 import { clockText, hourText, intlLocale, twelveHours } from '../american';
 import { serverNow } from '../serverClock';
-import { loadThemes } from '../colors';
+import { colors, loadThemes } from '../colors';
 
 import { memo } from 'react';
 import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -198,6 +198,7 @@ export const LoadGrid = memo(function LoadGrid({
                   <View key={h} style={s.row}>
                     <Text
                       style={[
+                        { color: colors.text },
                         s.small,
                         muted,
                         { width: axis, fontSize: 11 },

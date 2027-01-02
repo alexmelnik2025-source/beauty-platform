@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { offeredMethods, PAYMENT_METHODS, toggleMethod, type PaymentMethod } from '../payment';
 import { Button, colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 /** Task 227: Gotówka / Karta / BLIK / Przelew / Inna — only a mark for the report and the till. */
 export const PaymentMethodPicker = memo(function PaymentMethodPicker({
@@ -79,7 +80,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: { gap: 6, minWidth: 0, maxWidth: '100%' },
   label: { color: colors.muted, fontSize: 13 },
   stack: { gap: 6 },
@@ -95,7 +96,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { color: colors.ink, fontSize: 14, maxWidth: '100%', textAlign: 'center' },
-  chipTextOn: { color: colors.card, fontWeight: '600' },
-});
+  chipTextOn: { color: colors.onAccent, fontWeight: '600' },
+}));

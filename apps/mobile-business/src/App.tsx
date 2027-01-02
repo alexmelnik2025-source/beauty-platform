@@ -14,14 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import {
-  ActivityIndicator,
-  AppState,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, BusinessApi, type Locale } from './api';
 import { samePermissions } from './rights';
@@ -41,6 +34,7 @@ import { SalonsScreen, type SalonChoice } from './screens/SalonsScreen';
 import { SignInScreen } from './screens/SignInScreen';
 import { readLocale, saveLocale, tokenStore } from './storage';
 import { BusinessNetworkContext, Button, colors, ErrorText } from './ui';
+import { themedStyles } from './theme';
 
 type Salon = SalonChoice & {
   timeZone: string;
@@ -420,7 +414,7 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: colors.background },
   content: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
-});
+}));

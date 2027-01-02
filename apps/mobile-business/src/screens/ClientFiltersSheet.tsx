@@ -2,6 +2,7 @@ import { chipStyles } from './chipStyles';
 import { memo, useRef, type ReactNode } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, colors, Heading, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 export const FilterChip = memo(function FilterChip({
   label,
@@ -28,7 +29,9 @@ export const FilterChip = memo(function FilterChip({
       onPress={onPress}
       style={[styles.chip, checked && styles.selected]}
     >
-      <Text style={[chipStyles.label, { color: checked ? colors.card : colors.ink }]}>{label}</Text>
+      <Text style={[chipStyles.label, { color: checked ? colors.onAccent : colors.ink }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 });
@@ -129,7 +132,7 @@ export function ClientFiltersSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   dragArea: {
     ...(Platform.OS === 'web' && { touchAction: 'none' }),
     paddingTop: 8,
@@ -143,7 +146,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
     marginBottom: 6,
   },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
     maxHeight: '90%',
     borderTopLeftRadius: 16,
@@ -165,5 +168,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
-});
+  selected: { backgroundColor: colors.accent, borderColor: colors.accent },
+}));

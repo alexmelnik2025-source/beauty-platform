@@ -2,7 +2,7 @@ import { usPhone } from '../phone';
 import { clockText } from '../american';
 import { screenRead } from '../network';
 import { type ReactNode, memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type SalonWaitlist } from '../api';
 import { todayIn } from '../day';
 import { errorText } from '../errors';
@@ -19,6 +19,7 @@ import {
 } from '../waitlist';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
+import { themedStyles } from '../theme';
 
 const waitlistCache = new SalonReadCache<SalonWaitlist>();
 
@@ -287,7 +288,9 @@ function DayWaitlist(props: DayWaitlistProps) {
   }
 
   if (!props.standalone && !entries && !readFailure)
-    return props.renderSummary?.(null, <Text>{t.loading}</Text>) ?? null;
+    return (
+      props.renderSummary?.(null, <Text style={{ color: colors.text }}>{t.loading}</Text>) ?? null
+    );
   const emptyPage = props.standalone && entries?.length === 0;
 
   const details = (
@@ -458,7 +461,7 @@ export function WaitlistContacts({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   wrap: { minWidth: 0, maxWidth: '100%', gap: 10, marginTop: 8 },
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   row: { maxWidth: '100%', flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
@@ -467,4 +470,4 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 13 },
   name: { maxWidth: '100%', fontSize: 17, fontWeight: '600', color: colors.ink },
   info: { color: colors.success, fontSize: 15 },
-});
+}));

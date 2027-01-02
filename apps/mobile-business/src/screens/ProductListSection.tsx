@@ -48,6 +48,7 @@ import { ProductVisibility } from './ProductVisibility';
 import { purchaseNet } from './productFormModel';
 import { PurchaseVat, purchaseLabel } from './ProductPurchase';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type ProductFilter = 'all' | 'active' | 'low';
 
@@ -409,7 +410,7 @@ export function ProductListSection(props: {
                 <Switch
                   trackColor={{ true: colors.accent, false: colors.line }}
                   ios_backgroundColor={colors.line}
-                  thumbColor={colors.card}
+                  thumbColor={filter === 'active' ? colors.onAccent : colors.knob}
                   accessibilityLabel={t.navigation.active}
                   value={filter === 'active'}
                   onValueChange={(active) => setFilter(active ? 'active' : 'all')}
@@ -898,7 +899,9 @@ export function ProductListSection(props: {
                     ) : null}
                     {history.rows === null ? (
                       history.error ? null : (
-                        <Text role="status">{t.loading}</Text>
+                        <Text style={{ color: colors.text }} role="status">
+                          {t.loading}
+                        </Text>
                       )
                     ) : history.rows.length === 0 ? (
                       <Text style={styles.muted}>{p.historyEmpty}</Text>
@@ -1207,7 +1210,7 @@ function ProductPhoto({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 16, flexGrow: 1, backgroundColor: colors.background },
   listCard: { padding: 12, borderRadius: 16, backgroundColor: colors.card },
   detail: { gap: 14 },
@@ -1277,4 +1280,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-});
+}));

@@ -46,6 +46,7 @@ import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { chipStyles } from './chipStyles';
 import { commissionsCache, requireSavedRate } from './CommissionsSection';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Rate = keyof RateDraft;
 type Props = {
@@ -401,7 +402,7 @@ function RateSheet({
                     style={[
                       styles.mode,
                       large && { flex: 0, paddingVertical: 8 },
-                      stepped === on && { backgroundColor: colors.ink },
+                      stepped === on && { backgroundColor: colors.accent },
                     ]}
                     onPress={() => {
                       if (on && !stepped && !rows[0]!.percent)
@@ -414,7 +415,7 @@ function RateSheet({
                       attempt(false);
                     }}
                   >
-                    <Text style={[styles.modeLabel, stepped === on && { color: colors.card }]}>
+                    <Text style={[styles.modeLabel, stepped === on && { color: colors.onAccent }]}>
                       {on ? w.stepped : w.fixed}
                     </Text>
                   </Pressable>
@@ -575,14 +576,14 @@ function Chip(props: { label: string; on: boolean; busy: boolean; onPress: () =>
       style={[chipStyles.button, styles.chip, on && styles.chipOn]}
       onPress={props.onPress}
     >
-      <Text style={[chipStyles.label, styles.chipText, on && { color: colors.card }]}>
+      <Text style={[chipStyles.label, styles.chipText, on && { color: colors.onAccent }]}>
         {on ? '✓ ' + label : label}
       </Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   others: { gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
@@ -593,7 +594,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 15, fontWeight: '600', color: colors.ink },
   footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 8 },
   modes: { backgroundColor: colors.background, padding: 4, borderRadius: 16, flexDirection: 'row' },
@@ -651,4 +652,4 @@ const styles = StyleSheet.create({
   suffix: { position: 'absolute', right: 10, top: 14, color: colors.muted, fontSize: 18 },
   example: { backgroundColor: colors.background, padding: 12, borderRadius: 14, gap: 4 },
   amount: { fontWeight: '700' },
-});
+}));

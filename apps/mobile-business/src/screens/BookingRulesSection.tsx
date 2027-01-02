@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import type { Locale } from '../api';
 import {
   beforeText,
@@ -20,6 +20,7 @@ import { SLOT_STEPS } from '../salon';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import { BottomSheet } from './SaveBar';
 import { useSalonValue, type SalonDraft } from './SalonDraft';
+import { themedStyles } from '../theme';
 
 type Rule = 'lead' | 'horizon' | 'deadline' | 'step';
 
@@ -192,7 +193,7 @@ function RuleSheet(props: {
                   }}
                   style={[styles.unit, unit === item && styles.unitOn]}
                 >
-                  <Text style={[styles.unitText, unit === item && { color: colors.card }]}>
+                  <Text style={[styles.unitText, unit === item && { color: colors.onAccent }]}>
                     {w.units[item]}
                   </Text>
                 </Pressable>
@@ -238,7 +239,7 @@ function RuleSheet(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   divided: { borderTopWidth: 1, borderTopColor: colors.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 12 },
   words: { flex: 1, minWidth: 0, gap: 2 },
@@ -276,6 +277,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 16,
   },
-  unitOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  unitOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   unitText: { fontSize: 15, fontWeight: '600', color: colors.ink },
-});
+}));

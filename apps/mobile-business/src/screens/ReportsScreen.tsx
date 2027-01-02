@@ -2,7 +2,7 @@ import { clockText, plainLocale } from '../american';
 import { listGap } from '../listGap';
 import { renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { BackHandler, RefreshControl, FlatList, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, RefreshControl, FlatList, Text, View } from 'react-native';
 import type { BusinessApi, Locale, SalonReport, StaffList } from '../api';
 import { AnalysisScreen } from './AnalysisScreen';
 import { ReportRows, ReportList, ShowAllLabel } from './ReportList';
@@ -42,6 +42,7 @@ import { csvTools } from './csvTools';
 import { ClientsScreen } from './ClientsScreen';
 import { counterSaleWords } from './counterSaleWords';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 /**
  * "Raporty" (task 15): revenue, visits, clients, specialists and services for a period — the
@@ -1179,7 +1180,7 @@ export function ReportsScreen(props: {
                   <Text style={styles.small}>{r.channelQrStaff}: </Text>
                   <ReportRows rows={shown.channels.qrStaff}>
                     {(staff) => (
-                      <Text key={staff.name}>
+                      <Text style={{ color: colors.text }} key={staff.name}>
                         {staff.name} — {fill(r.channelVisits, { n: String(staff.visits) })}
                       </Text>
                     )}
@@ -1543,7 +1544,7 @@ export function ReportsScreen(props: {
                     }
                   }}
                 >
-                  <Text style={[styles.periodText, selected && { color: colors.card }]}>
+                  <Text style={[styles.periodText, selected && { color: colors.onAccent }]}>
                     {p === 'custom' ? labels.period : label}
                   </Text>
                 </Pressable>
@@ -1832,7 +1833,7 @@ function Rankings({
               </Text>
               <ReportRows rows={ranking[key]}>
                 {(row) => (
-                  <Text key={row.id}>
+                  <Text style={{ color: colors.text }} key={row.id}>
                     {row.name} · {fill(r.weekdayVisits, { n: String(row.completed) })} ·{' '}
                     {money(row.revenueGrosze)}
                   </Text>
@@ -1848,7 +1849,7 @@ function Rankings({
           </Text>
           <ReportRows rows={ranking.unsold}>
             {(row) => (
-              <Text key={row.id}>
+              <Text style={{ color: colors.text }} key={row.id}>
                 {row.name} · {money(row.priceGrosze)}
               </Text>
             )}
@@ -1993,7 +1994,7 @@ const renderReportSection = ({ item }: { item: ReportSection }) => (
 
 const gaps = listGap(12);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 16 },
   header: { gap: 12 },
   row: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
@@ -2010,7 +2011,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  selected: { backgroundColor: colors.ink, borderColor: colors.ink },
+  selected: { backgroundColor: colors.accent, borderColor: colors.accent },
   periodText: {
     color: colors.ink,
     fontSize: 14,
@@ -2046,7 +2047,7 @@ const styles = StyleSheet.create({
   weekday: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   weekdayName: { width: 110, color: colors.ink, fontSize: 14 },
   bar: { flex: 1, height: 8, backgroundColor: colors.line, borderRadius: 4, overflow: 'hidden' },
-  barFill: { height: '100%', backgroundColor: colors.tabActive },
+  barFill: { height: '100%', backgroundColor: colors.chart },
   dayRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   dayName: { minWidth: 60, maxWidth: '100%', color: colors.ink, fontSize: 13 },
   dayValue: { minWidth: 84, maxWidth: '100%', textAlign: 'right', color: colors.ink, fontSize: 13 },
@@ -2058,4 +2059,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   bestDay: { fontWeight: '700' },
-});
+}));

@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { errorText } from '../errors';
 import { salonChoiceDetails, salonChoiceName } from './salonChoiceDetails';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 export type SalonChoice = {
   orgId: string;
@@ -126,7 +127,7 @@ export function SalonsScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 14 },
   choice: {
     minHeight: 44,
@@ -140,4 +141,4 @@ const styles = StyleSheet.create({
   },
   name: { maxWidth: '100%', fontSize: 18, fontWeight: '700', color: colors.ink },
   text: { color: colors.muted, fontSize: 15 },
-});
+}));

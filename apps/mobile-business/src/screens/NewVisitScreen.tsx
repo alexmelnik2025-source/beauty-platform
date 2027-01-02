@@ -18,15 +18,7 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react';
-import {
-  BackHandler,
-  FlatList,
-  StyleSheet,
-  Text,
-  Keyboard,
-  View,
-  type ScrollViewInstance,
-} from 'react-native';
+import { BackHandler, FlatList, Text, Keyboard, View, type ScrollViewInstance } from 'react-native';
 import type {
   AppointmentDetail,
   Availability,
@@ -80,6 +72,7 @@ import {
 import type { SalonChoice } from './SalonsScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import type { PaymentMethod } from '../payment';
+import { themedStyles } from '../theme';
 
 // Bound the whole operation, including transports that ignore cancellation.
 async function visitRequest<T>(request: Promise<T>, signal?: AbortSignal) {
@@ -700,7 +693,7 @@ export function NewVisitScreen(props: {
       <Text
         aria-hidden
         accessible={false}
-        style={styles.measure}
+        style={[{ color: colors.text }, styles.measure]}
         onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 32)}
       >
         M
@@ -904,7 +897,7 @@ export function NewVisitScreen(props: {
             onPress={() => pickSlot(s.start)}
             style={[styles.time, start === s.start && styles.timeChosen]}
           >
-            <Text style={[styles.timeText, start === s.start && { color: colors.card }]}>
+            <Text style={[styles.timeText, start === s.start && { color: colors.onAccent }]}>
               {s.label ?? clockText(s.time)}
             </Text>
           </Pressable>
@@ -1492,7 +1485,7 @@ function Check(props: {
 
 const gaps = listGap(10);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flexGrow: 1, backgroundColor: colors.background, padding: 16, gap: 10 },
   list: { flexGrow: 1, backgroundColor: colors.background, padding: 16 },
   measure: { position: 'absolute', opacity: 0, fontSize: 18 },
@@ -1547,7 +1540,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  timeChosen: { backgroundColor: colors.ink, borderColor: colors.ink },
+  timeChosen: { backgroundColor: colors.accent, borderColor: colors.accent },
   timeText: {
     maxWidth: '100%',
     textAlign: 'center',
@@ -1560,15 +1553,15 @@ const styles = StyleSheet.create({
     minWidth: 24,
     minHeight: 24,
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 6,
     textAlign: 'center',
     lineHeight: 20,
-    color: colors.card,
+    color: colors.onAccent,
     fontWeight: '700',
   },
   largeBox: { minWidth: 40, minHeight: 40, lineHeight: 36 },
-  boxOn: { backgroundColor: colors.ink },
+  boxOn: { backgroundColor: colors.accent },
   input: {
     minWidth: 0,
     borderWidth: 1,
@@ -1579,5 +1572,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-  focused: { borderColor: colors.ink, borderWidth: 2, padding: 11 },
-});
+  focused: { borderColor: colors.accent, borderWidth: 2, padding: 11 },
+}));

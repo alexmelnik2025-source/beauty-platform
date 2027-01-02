@@ -1,5 +1,5 @@
 import { memo, useMemo, useRef, useState } from 'react';
-import { Platform, type GestureResponderEvent, Text, View, StyleSheet } from 'react-native';
+import { Platform, type GestureResponderEvent, Text, View } from 'react-native';
 import type { Locale, SalonReport } from '../api';
 import { fill, type Dictionary } from '../i18n';
 import { wholeYear } from '../reportCalendar';
@@ -12,6 +12,7 @@ import {
   reportLabels,
   reportPointTitle,
 } from './reportLabels';
+import { themedStyles } from '../theme';
 
 export type ReportPage =
   'services' | 'team' | 'products' | 'stock' | 'clients' | 'payments' | 'files';
@@ -292,7 +293,7 @@ export const ReportOverview = memo(function ReportOverview({
 });
 
 const plotHeight = 106;
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   links: {
     backgroundColor: colors.card,
     borderColor: colors.line,
@@ -328,7 +329,7 @@ const styles = StyleSheet.create({
   },
   fill: {
     position: 'absolute',
-    backgroundColor: colors.tabActive,
+    backgroundColor: colors.chart,
     left: 0,
     right: 0,
     maxWidth: 40,
@@ -338,4 +339,4 @@ const styles = StyleSheet.create({
   column: { flex: 1, minWidth: 0, height: plotHeight },
   bar: { flex: 1, marginHorizontal: 1 },
   axis: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-});
+}));

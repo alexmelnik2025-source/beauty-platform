@@ -1,15 +1,7 @@
 import { intlLocale } from '../american';
 import { calendarLoadWords } from '../locales/calendarLoadWords';
 import { useEffect, useId, useMemo, useState } from 'react';
-import {
-  BackHandler,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { BackHandler, Platform, RefreshControl, ScrollView, Text, View } from 'react-native';
 import type { CalendarViewport } from '../CalendarGrid';
 import { onlyColumn } from '../calendarColumns';
 import { useCalendarNavigation } from '../calendarNavigation';
@@ -23,6 +15,7 @@ import { monthStart, weekStart } from '../week';
 import { colors, loadThemes } from '../colors';
 import { LoadGrid } from './LoadGrid';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Selection = { anchor: string; action: 'open' | 'browse' | 'refresh' };
 type Props = {
@@ -313,7 +306,7 @@ export function WeekScreen({
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   screen: { paddingVertical: 8, gap: 10 },
   row: {
     marginHorizontal: 14,
@@ -344,4 +337,4 @@ const s = StyleSheet.create({
   },
   action: { maxWidth: '100%', fontSize: 15, fontWeight: '600' },
   message: { marginHorizontal: 14 },
-});
+}));

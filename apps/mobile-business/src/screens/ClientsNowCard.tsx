@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { serverNow } from '../serverClock';
 import type { BusinessApi } from '../api';
 import type { DayLocale } from '../day';
@@ -10,6 +10,7 @@ import { Button, colors, ErrorText } from '../ui';
 import { SalonReadCache } from './HistoryScreen';
 import { readSalonCard, menuLocationCache } from './SetupCard';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 export { menuLocationCache } from './SetupCard';
 const hoursCache = new SalonReadCache<PublicHours | null>();
@@ -163,7 +164,7 @@ export const ClientsNowCard = memo(function ClientsNowCard(props: {
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   compact: {
     backgroundColor: colors.card,
     borderRadius: 12,
@@ -175,4 +176,4 @@ const styles = StyleSheet.create({
   line: { fontSize: 14, color: colors.ink },
   muted: { fontSize: 15, color: colors.muted },
   skeleton: { height: 16, width: '75%', borderRadius: 4, backgroundColor: colors.soft },
-});
+}));

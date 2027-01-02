@@ -9,7 +9,7 @@ import { chipStyles } from './chipStyles';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Platform, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Invitation, type Locale } from '../api';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
@@ -38,6 +38,7 @@ import {
 import { StaffLanguagesField } from './StaffLanguagesField';
 import { PermissionsScreen } from './PermissionsScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 function hasId(value: unknown) {
   return typeof value === 'string' && value.trim().length > 0;
@@ -452,7 +453,7 @@ export function TeamScreen(props: {
                 onPress={() => setRole(r)}
                 style={[styles.chip, role === r && styles.chipOn]}
               >
-                <Text style={[styles.chipText, role === r && { color: colors.card }]}>
+                <Text style={[styles.chipText, role === r && { color: colors.onAccent }]}>
                   {roleName(r)}
                 </Text>
               </Pressable>
@@ -772,7 +773,7 @@ export function TeamScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   inviteRow: { minWidth: 44, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   accessStatus: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' },
@@ -795,7 +796,7 @@ const styles = StyleSheet.create({
   text: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 15 },
   ok: { color: colors.success, fontSize: 15 },
-  waiting: { color: colors.accent, fontSize: 15, fontWeight: '600' },
+  waiting: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   info: {
     color: colors.success,
     backgroundColor: colors.successSoft,
@@ -813,6 +814,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
-});
+}));

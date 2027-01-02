@@ -1,9 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale } from '../api';
 import type { Dictionary } from '../i18n';
 import { periodDate, type DraftRange, type RangeSide } from '../reportCalendar';
 import { colors, Pressable } from '../ui';
 import { reportPeriodWords } from './reportPeriodWords';
+import { themedStyles } from '../theme';
 
 /** «С» and «По» side by side as ordinary dates; a tap opens the calendar. */
 export function ReportPeriodForm({
@@ -48,7 +49,7 @@ export function ReportPeriodForm({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   box: {
     flexGrow: 1,
@@ -63,7 +64,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
-  active: { borderColor: colors.ink },
+  active: { borderColor: colors.accent },
   label: { color: colors.muted, fontSize: 14 },
   date: { color: colors.ink, fontSize: 16, fontWeight: '700' },
-});
+}));

@@ -1,6 +1,6 @@
 import { clockText } from '../american';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
 import { minus, result } from '../dayNet';
 import {
@@ -19,6 +19,7 @@ import { byMethod, dayNetWords, methodName } from './dayNetWords';
 import { counted, countWord, dayReportWords, payParts, withPercent } from './dayReportWords';
 import { DayNotes } from './PaymentNote';
 import { rateStepWords } from './rateStepWords';
+import { themedStyles } from '../theme';
 
 export type Shared = { locale: Locale; money: (amount: number) => string; t: Dictionary };
 
@@ -460,7 +461,7 @@ function BagIcon() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderRadius: 16,
@@ -543,4 +544,4 @@ const s = StyleSheet.create({
     borderTopRightRadius: 5,
   },
   bag: { width: 18, height: 14, borderWidth: 2, borderColor: colors.ink, borderRadius: 3 },
-});
+}));

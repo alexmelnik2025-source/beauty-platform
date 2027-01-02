@@ -117,7 +117,9 @@ function Wheel({
               }}
               style={{ height: row, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Text style={{ fontWeight: n === value ? '700' : '400' }}>{text(n)}</Text>
+              <Text style={{ color: colors.text, fontWeight: n === value ? '700' : '400' }}>
+                {text(n)}
+              </Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -194,7 +196,7 @@ export function CalendarTimePicker({
     if (!times.includes(total)) times.push(total);
     return (
       <View>
-        <Text>{label}</Text>
+        <Text style={{ color: colors.text }}>{label}</Text>
         <select
           aria-label={label}
           value={value}

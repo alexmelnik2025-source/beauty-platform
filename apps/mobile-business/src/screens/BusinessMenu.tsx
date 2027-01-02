@@ -11,6 +11,7 @@ import { Button, Card, colors, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { MenuBookingLink } from './BookingLinkScreen';
 import { LanguagePicker } from './LanguagePicker';
+import { themedStyles } from '../theme';
 
 export type MenuDestination =
   | 'team'
@@ -93,7 +94,9 @@ export function BusinessMenu({
             {badge(count)}
           </Text>
         ) : null}
-        <Text aria-hidden>›</Text>
+        <Text style={{ color: colors.text }} aria-hidden>
+          ›
+        </Text>
       </Pressable>
     ) : null;
   }
@@ -178,18 +181,18 @@ export function BusinessMenu({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 16, gap: 12, backgroundColor: colors.background, flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: {
     minWidth: 44,
     minHeight: 44,
     borderRadius: 22,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  initials: { color: colors.card, fontWeight: '700' },
+  initials: { color: colors.onAccent, fontWeight: '700' },
   identity: { flex: 1, minWidth: 0 },
   name: { fontSize: 20, fontWeight: '700', color: colors.ink },
   role: { color: colors.muted },
@@ -224,8 +227,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     marginTop: -14,
     right: -3,
-    color: colors.card,
-    backgroundColor: colors.ink,
+    color: colors.onAccent,
+    backgroundColor: colors.accent,
     borderRadius: 10,
     paddingHorizontal: 5,
     fontSize: 12,
@@ -261,7 +264,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '700',
-    color: colors.card,
-    backgroundColor: colors.ink,
+    color: colors.onAccent,
+    backgroundColor: colors.accent,
   },
-});
+}));

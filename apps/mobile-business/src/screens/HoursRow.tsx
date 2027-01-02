@@ -1,11 +1,12 @@
 import { clockText } from '../american';
 import { useId, useState } from 'react';
-import { Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, Switch, Text, View } from 'react-native';
 import { TimeWheels } from '../CalendarTimePicker';
 import { FieldError } from '../formFields';
 import type { Interval } from '../hours';
 import { fill, type Dictionary } from '../i18n';
 import { Button, Card, colors, Pressable, switchTouchTarget } from '../ui';
+import { themedStyles } from '../theme';
 
 /** From – to as two buttons; the pressed one opens the hour and minute wheels below. */
 export function HoursRow(props: {
@@ -80,8 +81,8 @@ export function HoursRow(props: {
                 onToggle(on);
               }}
               trackColor={{ true: colors.accent, false: colors.line }}
-              thumbColor={colors.card}
-              {...Platform.select({ web: { activeThumbColor: colors.card } })}
+              thumbColor={value ? colors.onAccent : colors.knob}
+              {...Platform.select({ web: { activeThumbColor: colors.onAccent } })}
             />
           ) : null}
         </View>
@@ -174,7 +175,7 @@ export function BreakForm(props: {
                 }}
                 style={[styles.dayChip, on && styles.dayChipOn]}
               >
-                <Text style={[styles.dayText, on && { color: colors.card }]}>{name}</Text>
+                <Text style={[styles.dayText, on && { color: colors.onAccent }]}>{name}</Text>
               </Pressable>
             );
           })}
@@ -194,7 +195,7 @@ export function BreakForm(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   block: { paddingVertical: 4 },
   divided: { borderTopWidth: 1, borderTopColor: colors.line },
   row: {
@@ -233,7 +234,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: colors.card,
   },
-  timeOpen: { borderColor: colors.ink },
+  timeOpen: { borderColor: colors.accent },
   timeBad: { borderColor: colors.danger },
   timeText: { fontSize: 15, fontWeight: '600', color: colors.ink },
   off: { flexGrow: 1, textAlign: 'center', fontSize: 15, color: colors.muted },
@@ -254,7 +255,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: colors.card,
   },
-  dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  dayChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   dayText: { fontSize: 14, color: colors.ink, textTransform: 'capitalize' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-});
+}));

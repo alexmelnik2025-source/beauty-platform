@@ -6,7 +6,7 @@ import { usedProductsWords } from './usedProductsWords';
 import { visitProductsWords } from '../visitProductsWords';
 import { screenRead } from '../network';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   ApiError,
   type AppointmentDetail,
@@ -21,6 +21,7 @@ import { Button, colors } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { invalidateSaleStock } from './ProductSalesSection';
+import { themedStyles } from '../theme';
 
 const reservationCache = new SalonReadCache<VisitReservations>();
 
@@ -445,7 +446,9 @@ function VisitProducts(props: Props) {
           }
           onCancel={() => void run(current.id, 'cancel')}
         >
-          {completed && !canHand(current) && <Text>{t.businessMenu.orders.reserved}</Text>}
+          {completed && !canHand(current) && (
+            <Text style={{ color: colors.text }}>{t.businessMenu.orders.reserved}</Text>
+          )}
         </HandoverSheet>
       )}
       {total ? (
@@ -460,7 +463,7 @@ function VisitProducts(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     gap: 8,
     marginTop: 8,
@@ -482,7 +485,7 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
     backgroundColor: colors.card,
   },
-  given: { borderWidth: 1, borderColor: '#bcdcc7', padding: 13 },
+  given: { borderWidth: 1, borderColor: colors.successBorder, padding: 13 },
   asideText: { flexGrow: 1, flexShrink: 1, flexBasis: 110, minWidth: 0, gap: 2 },
   asideName: { fontSize: 16, fontWeight: '600', color: colors.ink },
   done: { marginLeft: 'auto', fontSize: 16, fontWeight: '700', color: colors.success },
@@ -508,4 +511,4 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   muted: { color: colors.muted, fontSize: 14, maxWidth: '100%' },
-});
+}));

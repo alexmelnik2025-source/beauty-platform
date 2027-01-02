@@ -68,6 +68,7 @@ import { VisitsInTheWay } from './VisitsInTheWay';
 import { CalendarColumnHeader, type useColumnHeaders } from './CalendarColumnHeader';
 import { CalendarNow, HourScale, NowLine } from './CalendarNowLine';
 import type { SalonChoice } from './screens/SalonsScreen';
+import { themedStyles } from './theme';
 
 export type CalendarViewport = RefObject<ComponentRef<typeof ScrollView> | null>;
 
@@ -262,7 +263,7 @@ function CalendarColumns(props: Props) {
     return (
       <View>
         {pickups}
-        <Text>{t.day.nobodyWorks}</Text>
+        <Text style={{ color: colors.text }}>{t.day.nobodyWorks}</Text>
       </View>
     );
   const available = width - axis;
@@ -332,7 +333,7 @@ function CalendarColumns(props: Props) {
                   style={[styles.columnHeader, { height: headerHeight }]}
                 >
                   {expanded === person.id && (
-                    <Text style={styles.avatar}>
+                    <Text style={[{ color: colors.text }, styles.avatar]}>
                       {person.displayName
                         .trim()
                         .split(/\s+/)
@@ -341,7 +342,7 @@ function CalendarColumns(props: Props) {
                         .join('')}
                     </Text>
                   )}
-                  <Text numberOfLines={1} style={styles.name}>
+                  <Text numberOfLines={1} style={[{ color: colors.text }, styles.name]}>
                     {person.displayName}
                   </Text>
                   {(expanded === person.id || (!shifts.length && !!person.id)) && (
@@ -682,7 +683,7 @@ const StaffGrid = memo(function StaffGrid(
     edit && (edit.staffId === person.id || (edit.item.block && !edit.item.block.staffId));
   const displayed =
     destination && !items.some((item) => item.id === edit.item.id) ? [...items, edit.item] : items;
-  if (finish < begin) return <Text>{t.day.nobodyWorks}</Text>;
+  if (finish < begin) return <Text style={{ color: colors.text }}>{t.day.nobodyWorks}</Text>;
   return (
     <View
       style={[styles.track, { height: (finish - begin) * scale }]}
@@ -709,7 +710,10 @@ const StaffGrid = memo(function StaffGrid(
           pointerEvents="none"
           style={[
             styles.gridLine,
-            { top: i * 15 * scale, backgroundColor: i % 4 === 0 ? '#d5d4ce' : '#eeede9' },
+            {
+              top: i * 15 * scale,
+              backgroundColor: i % 4 === 0 ? colors.gridHour : colors.gridQuarter,
+            },
           ]}
         />
       ))}
@@ -1050,7 +1054,7 @@ function Hatching() {
     </View>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   group: {
     flexDirection: 'row',
     backgroundColor: colors.card,
@@ -1064,13 +1068,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     width: 26,
     lineHeight: 26,
-    backgroundColor: '#ecebe7',
+    backgroundColor: colors.blocked,
     fontWeight: '700',
     fontSize: 11,
   },
   name: { fontWeight: '700', fontSize: 12 },
   hours: { fontSize: 10, color: colors.muted },
-  track: { position: 'relative', backgroundColor: '#f4f4f2' },
+  track: { position: 'relative', backgroundColor: colors.background },
   lane: { position: 'absolute', left: 0, right: 0 },
   gridLine: { position: 'absolute', left: 0, right: 0, height: 1 },
   free: { backgroundColor: 'transparent' },
@@ -1078,8 +1082,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: 5,
     borderWidth: 1,
-    borderColor: '#d9d8d2',
-    backgroundColor: '#ecebe7',
+    borderColor: colors.blockedBorder,
+    backgroundColor: colors.blocked,
   },
   itemText: { color: colors.ink, fontSize: 10, lineHeight: 12, paddingHorizontal: 3 },
   compactTime: { paddingHorizontal: 1 },
@@ -1090,7 +1094,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     paddingHorizontal: 3,
   },
-  light: { color: '#fff' },
+  light: { color: colors.onVisitInk },
   handle: { position: 'absolute', bottom: 0, left: 0, right: 0 },
   lifted: {
     zIndex: 2,
@@ -1147,4 +1151,4 @@ const styles = StyleSheet.create({
     padding: 4,
     elevation: 4,
   },
-});
+}));

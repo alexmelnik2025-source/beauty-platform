@@ -53,6 +53,7 @@ import {
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
+import { themedStyles } from '../theme';
 
 // Store completed pages for each filter only for the current salon session.
 const reviewsCache = new WeakMap<
@@ -528,7 +529,7 @@ export function ReviewsScreen(props: {
                       <Text
                         style={[
                           styles.chipText,
-                          staffId === chip.staffId && { color: colors.card },
+                          staffId === chip.staffId && { color: colors.onAccent },
                         ]}
                       >
                         {chip.label}
@@ -562,7 +563,7 @@ export function ReviewsScreen(props: {
                       <Text
                         style={[
                           styles.chipText,
-                          serviceId === chip.serviceId && { color: colors.card },
+                          serviceId === chip.serviceId && { color: colors.onAccent },
                         ]}
                       >
                         {chip.label}
@@ -584,7 +585,10 @@ export function ReviewsScreen(props: {
                       style={[styles.chip, rating === chip.rating && styles.chipOn]}
                     >
                       <Text
-                        style={[styles.chipText, rating === chip.rating && { color: colors.card }]}
+                        style={[
+                          styles.chipText,
+                          rating === chip.rating && { color: colors.onAccent },
+                        ]}
                       >
                         {chip.label}
                       </Text>
@@ -602,7 +606,7 @@ export function ReviewsScreen(props: {
                     onPress={() => setUnanswered(!unanswered)}
                     style={[styles.chip, unanswered && styles.chipOn]}
                   >
-                    <Text style={[styles.chipText, unanswered && { color: colors.card }]}>
+                    <Text style={[styles.chipText, unanswered && { color: colors.onAccent }]}>
                       {fill(r.unanswered, { n: String(unansweredCount) })}
                     </Text>
                   </Pressable>
@@ -975,12 +979,12 @@ function Chip(props: {
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
-      <Text style={[styles.chipText, props.on && { color: colors.card }]}>{props.label}</Text>
+      <Text style={[styles.chipText, props.on && { color: colors.onAccent }]}>{props.label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   hidden: { display: 'none' },
   gap: { gap: 4, minWidth: 0 },
   skeletonLine: { height: 12, borderRadius: 6, backgroundColor: colors.soft },
@@ -1037,6 +1041,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { maxWidth: '100%', fontSize: 15, color: colors.ink },
-});
+}));

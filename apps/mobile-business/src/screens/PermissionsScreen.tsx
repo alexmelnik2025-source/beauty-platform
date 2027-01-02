@@ -1,6 +1,6 @@
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Text, TextInput, useWindowDimensions, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -42,6 +42,7 @@ import { readWhileOpen } from './BookingLinkScreen';
 import { SalonReadCache } from './HistoryScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 function permissionLabel(key: string, t: Dictionary) {
   if (key === 'frontDesk') return t.rights.frontDesk;
@@ -1009,7 +1010,7 @@ const CategoryPicker = memo(function CategoryPicker({
         onPress={() => onSelect(id)}
         style={[styles.chip, fontScale >= 1.5 && styles.fullWidth, on && styles.chipOn]}
       >
-        <Text style={[styles.chipText, on && { color: '#fff' }]}>{name}</Text>
+        <Text style={[styles.chipText, on && { color: colors.onAccent }]}>{name}</Text>
       </Pressable>
     );
   }
@@ -1064,7 +1065,7 @@ const MemberPermission = memo(function MemberPermission({
               onPress={() => onChange(permission, key)}
               style={[styles.seg, fontScale >= 1.5 && styles.fullWidth, on && styles.chipOn]}
             >
-              <Text style={[styles.segText, on && { color: '#fff' }]}>{text}</Text>
+              <Text style={[styles.segText, on && { color: colors.onAccent }]}>{text}</Text>
             </Pressable>
           );
         })}
@@ -1248,7 +1249,7 @@ export const MemberSummary = memo(function MemberSummary({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   page: { flex: 1 },
   footer: { padding: 12, gap: 8, backgroundColor: colors.card },
   levels: { gap: 10, marginTop: 6 },
@@ -1263,7 +1264,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: colors.card,
   },
-  levelOn: { padding: 15, borderWidth: 3, borderColor: colors.ink },
+  levelOn: { padding: 15, borderWidth: 3, borderColor: colors.accent },
   levelName: { fontSize: 18, fontWeight: '700', color: colors.ink },
   radio: {
     width: 24,
@@ -1273,7 +1274,7 @@ const styles = StyleSheet.create({
     borderColor: colors.tabInactive,
     backgroundColor: colors.card,
   },
-  radioOn: { borderWidth: 7, borderColor: colors.ink },
+  radioOn: { borderWidth: 7, borderColor: colors.accent },
   tune: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1332,7 +1333,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { maxWidth: '100%', textAlign: 'center', fontSize: 15, color: colors.ink },
   seg: {
     maxWidth: '100%',
@@ -1354,9 +1355,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 6,
   },
-  tick: { color: '#fff', fontWeight: '700' },
-  boxOn: { backgroundColor: colors.ink },
-});
+  tick: { color: colors.onAccent, fontWeight: '700' },
+  boxOn: { backgroundColor: colors.accent },
+}));

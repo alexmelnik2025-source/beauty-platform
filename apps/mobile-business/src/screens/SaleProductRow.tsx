@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Text, View } from 'react-native';
 import type { BusinessApi } from '../api';
 import { fill, type Dictionary } from '../i18n';
 import { hasSaleStock, saleStockNote, type VisitSaleProduct } from '../stock';
@@ -7,6 +7,7 @@ import { colors, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import type { SaleProductsWords } from './saleProductsWords';
+import { themedStyles } from '../theme';
 
 const photos = new WeakMap<SalonChoice, Map<string, Promise<string | null>>>();
 
@@ -180,7 +181,7 @@ export function SheetHandle({ onClose }: { onClose: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -220,5 +221,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: -28,
   },
-  bar: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#ccc' },
-});
+  bar: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.grip },
+}));

@@ -37,7 +37,7 @@ export function TillCheckSection({
   return (
     <View style={{ gap: 4, minWidth: 0, maxWidth: '100%' }} testID="till-check">
       {showCard && (
-        <Text>
+        <Text style={{ color: colors.text }}>
           {fill(t.tillCheck.cardLine, {
             counted: money(counted),
             expected: money(expected),
@@ -45,7 +45,12 @@ export function TillCheckSection({
         </Text>
       )}
       {warnings.map((line) => (
-        <Text key={line} role="status" accessibilityLiveRegion="polite">
+        <Text
+          style={{ color: colors.text }}
+          key={line}
+          role="status"
+          accessibilityLiveRegion="polite"
+        >
           {line}
         </Text>
       ))}

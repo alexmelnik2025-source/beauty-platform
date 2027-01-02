@@ -1,7 +1,7 @@
 import { screenRead } from '../network';
 import { useTabPage } from '../tabPage';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Text, View } from 'react-native';
 import type { BusinessApi, Locale, Product, ProductList } from '../api';
 import { errorText } from '../errors';
 import { FormScrollView as ScrollView } from '../FormScrollView';
@@ -18,6 +18,7 @@ import { ProductListSection } from './ProductListSection';
 import { ShopBack } from './ShopBack';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 function validProduct(product: Product) {
   if (typeof product?.name !== 'string' || !product.name.trim()) return false;
@@ -240,7 +241,7 @@ export function MyShopScreen(props: {
             onProductsChanged={updateProducts}
           />
         ) : !error && !incomplete ? (
-          <Text role="status" accessibilityLiveRegion="polite">
+          <Text style={{ color: colors.text }} role="status" accessibilityLiveRegion="polite">
             {t.loading}
           </Text>
         ) : null}
@@ -273,8 +274,8 @@ export function MyShopScreen(props: {
               onPress={() => setTab('sale')}
               style={[styles.tile, styles.sell]}
             >
-              <Text style={[styles.tileTitle, { color: colors.card }]}>{words.sell}</Text>
-              <Text style={[styles.tileHint, { color: colors.card }]}>{words.sellHint}</Text>
+              <Text style={[styles.tileTitle, { color: colors.onAccent }]}>{words.sell}</Text>
+              <Text style={[styles.tileHint, { color: colors.onAccent }]}>{words.sellHint}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -315,7 +316,7 @@ export function MyShopScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   header: { gap: 12 },
   top: {
     flexDirection: 'row',
@@ -340,7 +341,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  sell: { backgroundColor: colors.ink, borderColor: colors.ink },
+  sell: { backgroundColor: colors.accent, borderColor: colors.accent },
   tileTop: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -356,7 +357,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 14,
     alignItems: 'center',
-    backgroundColor: colors.tabActive,
+    backgroundColor: colors.chart,
   },
-  badgeText: { fontSize: 14, fontWeight: '700', color: colors.card },
-});
+  badgeText: { fontSize: 14, fontWeight: '700', color: colors.onChart },
+}));

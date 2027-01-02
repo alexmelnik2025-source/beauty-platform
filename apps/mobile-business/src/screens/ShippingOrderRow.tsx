@@ -235,10 +235,15 @@ export function ShippingOrderRow({
           amount={formatPrice(order.totalGrosze, order.currency, locale)}
         />
         <Text style={{ color: colors.muted }}>{t.businessMenu.orders.shopPayment}</Text>
-        {address ? <Text accessibilityLabel={s.title + ' · ' + address}>{address}</Text> : null}
-        <Text>{s[order.status]}</Text>
+        {address ? (
+          <Text style={{ color: colors.text }} accessibilityLabel={s.title + ' · ' + address}>
+            {address}
+          </Text>
+        ) : null}
+        <Text style={{ color: colors.text }}>{s[order.status]}</Text>
         {trackingNumber ? (
           <Text
+            style={{ color: colors.text }}
             accessibilityLabel={[carrierName && s.carrier, carrierName, s.tracking, trackingNumber]
               .filter(Boolean)
               .join(' · ')}
@@ -271,7 +276,7 @@ export function ShippingOrderRow({
         {form === 'ship' && (
           <>
             <FieldGroup error={error?.field === 'carrier' ? error.text : undefined}>
-              <Text>{s.carrier}</Text>
+              <Text style={{ color: colors.text }}>{s.carrier}</Text>
               {offered.map((key) => (
                 <OrderButton
                   key={key}
@@ -286,7 +291,7 @@ export function ShippingOrderRow({
                 />
               ))}
             </FieldGroup>
-            <Text>{s.tracking}</Text>
+            <Text style={{ color: colors.text }}>{s.tracking}</Text>
             <TrackingField
               multiline={largeText}
               numberOfLines={largeText ? 3 : undefined}
@@ -319,7 +324,7 @@ export function ShippingOrderRow({
         )}
         {form === 'cancel' && (
           <>
-            <Text role="alert" accessibilityLiveRegion="polite">
+            <Text style={{ color: colors.text }} role="alert" accessibilityLiveRegion="polite">
               {s.confirm}
             </Text>
             <OrderButton

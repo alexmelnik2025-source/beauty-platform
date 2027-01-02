@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { ApiError, type BaseIntegration, type BaseSyncRun, type BusinessApi } from '../api';
 import {
   baseCardState,
@@ -17,6 +17,7 @@ import { Button, colors, ErrorText, Pressable } from '../ui';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 export const statusCache = new SalonReadCache<BaseIntegration>();
 
@@ -271,17 +272,17 @@ export function SourceMark({ checked }: { checked: boolean }) {
         height: 22,
         borderRadius: 11,
         borderWidth: checked ? 7 : 2,
-        borderColor: checked ? colors.ink : colors.line,
+        borderColor: checked ? colors.accent : colors.line,
       }}
     />
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { fontSize: 16, fontWeight: '700', color: colors.ink },
   warning: { color: colors.danger },
   text: { fontSize: 15, color: colors.ink },
   small: { color: colors.muted, fontSize: 14 },
   skeleton: { height: 16, width: '75%', borderRadius: 4, backgroundColor: colors.soft },
-});
+}));

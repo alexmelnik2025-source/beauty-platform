@@ -7,7 +7,7 @@ import {
   FormScrollView as ScrollView,
 } from '../FormScrollView';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useWindowDimensions, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   parseContact,
@@ -20,6 +20,7 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { LanguagePicker } from './LanguagePicker';
 import { Button, colors, Heading } from '../ui';
+import { themedStyles } from '../theme';
 
 type Challenge = { contact: Contact; channel: LoginCodeSent['channel'] };
 type SignInError = { logout: true } | { field: 'badContact' | 'badCode' } | { request: unknown };
@@ -247,7 +248,7 @@ export function SignInScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flexGrow: 1, padding: 24, gap: 16, justifyContent: 'center', maxWidth: 480 },
   text: { color: colors.muted, fontSize: 16, lineHeight: 22 },
   links: {
@@ -274,4 +275,4 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 15 },
   invalid: { borderColor: colors.danger },
   code: { fontSize: 28, letterSpacing: 8, textAlign: 'center' },
-});
+}));

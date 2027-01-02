@@ -4,7 +4,6 @@ import {
   Platform,
   type LayoutChangeEvent,
   useWindowDimensions,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -25,6 +24,7 @@ import {
 import { Button, colors, ErrorText } from '../ui';
 import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 export function stocktakeErrorProduct(cause: unknown, changes: { productId: string }[]) {
   if (cause instanceof ApiError && cause.status === 400) {
@@ -407,7 +407,7 @@ export function StocktakeCard(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   product: { marginTop: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
@@ -432,4 +432,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'right',
   },
-});
+}));

@@ -13,7 +13,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -45,6 +45,7 @@ import { isTillAmount, parseTerminalAmount, parseTillAmount } from '../tillCheck
 import type { SalonChoice } from './SalonsScreen';
 import { usCardWords } from '../usGiftCards';
 import { printedCode } from '../vouchers';
+import { themedStyles } from '../theme';
 
 // Keep the timed-out signal alive for the shared retry banner until the next
 // attempt or unmount. Racing the request also covers transports that ignore abort.
@@ -852,7 +853,7 @@ function TillCount(props: PartProps & { reload: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: { gap: 6, paddingTop: 8 },
   check: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   checkBox: {
@@ -860,13 +861,13 @@ const styles = StyleSheet.create({
     minWidth: 24,
     minHeight: 24,
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 4,
     textAlign: 'center',
     textAlignVertical: 'center',
-    color: colors.card,
+    color: colors.onAccent,
   },
-  checkBoxOn: { backgroundColor: colors.ink },
+  checkBoxOn: { backgroundColor: colors.accent },
   checkLabel: { color: colors.ink, fontSize: 15, flexShrink: 1 },
   reminder: {
     flexWrap: 'wrap',
@@ -898,9 +899,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { color: colors.ink, fontSize: 14 },
-  chipTextOn: { color: colors.card, fontWeight: '600' },
+  chipTextOn: { color: colors.onAccent, fontWeight: '600' },
   input: {
     borderWidth: 1,
     borderColor: colors.line,
@@ -911,4 +912,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     minWidth: 140,
   },
-});
+}));

@@ -9,6 +9,7 @@ import { Button, ErrorText, Heading } from '../ui';
 import { type SalonReadCache, LoadingSkeleton, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { dayVisitLabel } from './useDayList';
+import { colors } from '../colors';
 
 type Props = {
   api: BusinessApi;
@@ -69,7 +70,7 @@ function DayContent({ days, api, salon, date, locale, t, onBack, onVisit }: Prop
       ) : visits === null ? (
         <LoadingSkeleton label={t.loading} />
       ) : visits.length === 0 ? (
-        <Text role="status" accessibilityLiveRegion="polite">
+        <Text style={{ color: colors.text }} role="status" accessibilityLiveRegion="polite">
           {t.day.empty}
         </Text>
       ) : (

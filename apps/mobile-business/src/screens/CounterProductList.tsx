@@ -8,6 +8,7 @@ import { Button, Card, colors } from '../ui';
 import { counterSaleWords } from './counterSaleWords';
 import { ProductPhoto } from './SaleProductRow';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const PAGE = 40;
 
@@ -128,7 +129,7 @@ const styles = StyleSheet.create({
   text: { flexGrow: 1, flexShrink: 1, flexBasis: 110, minWidth: 0, gap: 2 },
 });
 
-export const saleStyles = StyleSheet.create({
+export const saleStyles = themedStyles(() => ({
   screen: { flexGrow: 1, padding: 16, gap: 12, backgroundColor: colors.background },
   input: {
     minHeight: 52,
@@ -144,4 +145,4 @@ export const saleStyles = StyleSheet.create({
   bold: { fontSize: 16, fontWeight: '700', color: colors.ink, maxWidth: '100%' },
   muted: { fontSize: 15, color: colors.muted, maxWidth: '100%' },
   section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 8 },
-});
+}));

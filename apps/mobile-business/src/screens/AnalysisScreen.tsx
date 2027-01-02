@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Text, View } from 'react-native';
 import { GOAL_MIN, GOAL_MAX, analysisView, returningText, type AnalysisVoice } from '../analysis';
 import { ApiError, type BusinessApi, type Locale, type MonthlyGoal, type MyAnalysis } from '../api';
 import { isScheduleDate, wrapAmount } from '../day';
@@ -11,6 +11,7 @@ import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } fro
 import { withNetworkTimeout } from './HistoryScreen';
 import { MonthlyGoalSection } from './MonthlyGoalSection';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 function checkedGoal(goal: MonthlyGoal) {
   if (
@@ -254,7 +255,7 @@ export function AnalysisCards({
                   onPress={() => setMonths(row.months)}
                   style={[styles.option, checked && styles.chosen]}
                 >
-                  <Text style={[styles.optionText, checked && { color: colors.card }]}>
+                  <Text style={[styles.optionText, checked && { color: colors.onAccent }]}>
                     {label}
                   </Text>
                 </Pressable>
@@ -290,7 +291,7 @@ function Row({ label, amount }: { label: string; amount: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 16, gap: 12, backgroundColor: colors.background, flexGrow: 1 },
   back: { alignItems: 'flex-start', marginStart: -10 },
   error: { gap: 12 },
@@ -318,7 +319,7 @@ const styles = StyleSheet.create({
   },
   bar: {
     height: 12,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     borderTopRightRadius: 4,
     borderBottomRightRadius: 4,
   },
@@ -344,6 +345,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chosen: { backgroundColor: colors.ink },
+  chosen: { backgroundColor: colors.accent },
   optionText: { fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'center' },
-});
+}));

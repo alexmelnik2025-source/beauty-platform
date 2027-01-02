@@ -1,11 +1,12 @@
 import { clockText, hourText } from './american';
 import { createContext, useContext, useEffect, useReducer, type ReactNode } from 'react';
-import { AppState, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, Text, useWindowDimensions, View } from 'react-native';
 import { serverNow } from './serverClock';
 import { clock, minutes } from './calendarTouch';
 import { timeIn, todayIn } from './day';
 import { useTabPage } from './tabPage';
 import { colors } from './ui';
+import { themedStyles } from './theme';
 
 const MINUTE = 60_000;
 /** Line height of the hour scale before the phone's text size is applied. */
@@ -105,8 +106,8 @@ export function HourScale({ begin, finish, scale }: Hours) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   line: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.now },
   tick: { position: 'absolute', fontSize: 10, color: colors.muted, left: 3 },
   time: { color: colors.now, fontWeight: '700', lineHeight: LABEL },
-});
+}));

@@ -26,6 +26,7 @@ import { PersonDay, SaleDay, SalonDay, TeamDay, type Shared } from './DayReportS
 import { counted, dayReportWords } from './dayReportWords';
 import { DaySummaryScreen } from './DaySummaryScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { colors } from '../colors';
 
 const noSubscription = () => () => {};
 
@@ -126,6 +127,7 @@ function DayReportSteps({
             {!report
               ? !problem && (
                   <Text
+                    style={{ color: colors.text }}
                     accessibilityRole="progressbar"
                     accessibilityLabel={`${t.day.summary}: ${t.loading}`}
                   >
@@ -141,12 +143,16 @@ function DayReportSteps({
                 onVat={onVat}
               />
             )}
-            {own && !report.staff.length && <Text>{t.accounting.empty}</Text>}
+            {own && !report.staff.length && (
+              <Text style={{ color: colors.text }}>{t.accounting.empty}</Text>
+            )}
             {own &&
               report.staff.map((row) => (
                 <View key={row.id} style={{ gap: 12 }}>
                   {!mine && (
-                    <Text accessibilityRole="header">{row.name + ' · ' + personText(row)}</Text>
+                    <Text style={{ color: colors.text }} accessibilityRole="header">
+                      {row.name + ' · ' + personText(row)}
+                    </Text>
                   )}
                   <PersonDay {...shared} own person={row} onVisit={onVisit} />
                 </View>
