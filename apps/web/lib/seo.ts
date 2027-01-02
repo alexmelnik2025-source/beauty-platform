@@ -103,7 +103,7 @@ export function salonMetadata(salon: PublicLocation, locale: Locale): Metadata {
   const title = fill(t.salonTitle, values);
   const photo = salon.photos[0];
   return {
-    // The whole title: the salon's name, not "… · GESTALT".
+    // The whole title: the salon's name, not "… · VIBNI".
     title: { absolute: title },
     description,
     robots: robots(),

@@ -87,7 +87,7 @@ const configSchema = z
         (value) => mailbox.safeParse(parseMailbox(value).address).success,
         'invalid sender address',
       )
-      .default('Beauty Platform <no-reply@localhost>'),
+      .default('VIBNI <no-reply@localhost>'),
     /** How often the email queue is checked, ms. 0 = background worker off (tests drain it by hand). */
     OUTBOX_POLL_MS: nonNegativeSetting(600_000).default(2000),
     /** Emails of platform administrators (comma-separated): email queue page and alerts. */

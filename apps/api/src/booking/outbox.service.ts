@@ -515,7 +515,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         await this.mail.sendWithDeadline(
           {
             to,
-            subject: 'Beauty Platform: problem with the email queue',
+            subject: 'VIBNI: problem with the email queue',
             text: `${summary}\n\nOpen ${this.config.APP_WEB_URL}/pl/app/admin/outbox to see and resend failed emails.`,
           },
           { idempotencyKey: `outbox-alert-${hour}-${to}` },

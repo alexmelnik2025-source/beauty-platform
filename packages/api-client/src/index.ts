@@ -1,5 +1,5 @@
 /**
- * Types of the Beauty Platform API, generated from its OpenAPI document — never written by hand.
+ * Types of the VIBNI API, generated from its OpenAPI document — never written by hand.
  * The source is the zod response schemas in apps/api; after changing the API:
  *   OPENAPI_WRITE=1 pnpm --filter @beauty/api exec vitest run test/openapi.spec.ts
  *   pnpm --filter @beauty/api-client generate

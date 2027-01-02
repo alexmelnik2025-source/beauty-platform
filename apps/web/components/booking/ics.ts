@@ -9,7 +9,7 @@ export function downloadIcs(a: PublicAppointment): void {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//GESTALT//Booking//EN',
+    'PRODID:-//VIBNI//Booking//EN',
     'BEGIN:VEVENT',
     `UID:${a.id}@beauty-platform`,
     `DTSTAMP:${stamp(new Date().toISOString())}`,

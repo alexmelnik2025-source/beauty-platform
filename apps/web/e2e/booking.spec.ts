@@ -719,7 +719,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   const visitsManifest = await (await client.request.get(visitsManifestHref!)).json();
   expect(visitsManifest).toMatchObject({
     id: '/c',
-    name: 'GESTALT · Wizyty',
+    name: 'VIBNI · Wizyty',
     start_url: '/pl/c',
     display: 'standalone',
   });
