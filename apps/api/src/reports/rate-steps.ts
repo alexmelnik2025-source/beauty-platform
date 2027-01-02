@@ -1,3 +1,4 @@
+import { asPosted, originalBill, paidOrCorrected } from './payment-corrections';
 import { Prisma } from '../generated/prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal, zonedToInstant } from '../scheduling/time';
@@ -117,22 +118,25 @@ export async function serviceRevenue(
   const first = month + '-01';
   const totals = new Map<string, number>();
   if (!staffIds.length || first === until) return totals;
-  const rows = await prisma.appointment.groupBy({
-    by: ['staffId'],
+  const rows = await prisma.appointment.findMany({
     where: {
       locationId,
       staffId: { in: staffIds },
-      status: 'completed',
-      paidAt: { not: null },
+      ...paidOrCorrected,
       startAt: {
         gte: new Date(zonedToInstant(first, 0, timezone)),
         lt: new Date(zonedToInstant(until, 0, timezone)),
       },
     },
-    _sum: { priceGrosze: true, discountGrosze: true },
+    select: {
+      staffId: true,
+      priceGrosze: true,
+      discountGrosze: true,
+      paymentCorrections: originalBill,
+    },
   });
-  for (const row of rows)
-    totals.set(row.staffId, (row._sum.priceGrosze ?? 0) - (row._sum.discountGrosze ?? 0));
+  for (const row of rows.map(asPosted))
+    totals.set(row.staffId, (totals.get(row.staffId) ?? 0) + row.priceGrosze - row.discountGrosze);
   return totals;
 }
 
@@ -187,17 +191,22 @@ async function openingVisits(
     where: {
       locationId,
       staffId: { in: staffIds },
-      status: 'completed',
-      paidAt: { not: null },
+      ...paidOrCorrected,
       startAt: {
         gte: new Date(zonedToInstant(first, 0, timezone)),
         lt: new Date(zonedToInstant(until, 0, timezone)),
       },
     },
-    select: { staffId: true, startAt: true, priceGrosze: true, discountGrosze: true },
+    select: {
+      paymentCorrections: originalBill,
+      staffId: true,
+      startAt: true,
+      priceGrosze: true,
+      discountGrosze: true,
+    },
     orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
   });
-  for (const row of rows) {
+  for (const row of rows.map(asPosted)) {
     const date = instantToLocal(row.startAt.getTime(), timezone).date;
     const paid = rules(date).service(row.priceGrosze - row.discountGrosze);
     const prior = visits.get(row.staffId) ?? [];

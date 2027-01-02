@@ -30,16 +30,19 @@ export function paymentBody(
   method?: PaymentMethod | null,
   bonusGrosze?: number,
   paymentNote?: string | null,
+  refundReason?: string,
 ): {
   version: number;
   paid: boolean;
   method?: PaymentMethod | null;
   bonusGrosze?: number;
   paymentNote?: string | null;
+  reason?: string;
 } {
   return {
     version,
     paid,
+    ...(!paid && refundReason?.trim() && { reason: refundReason.trim() }),
     // Omit unrecognized server values. Only an explicit null clears the saved method.
     ...(paid &&
       method !== undefined &&

@@ -37,6 +37,19 @@ export const salonReportSchema = responseSchema(
     scope: z
       .enum(['location', 'own'])
       .describe('location = the whole salon; own = only the visits of the signed-in specialist'),
+    paymentCorrections: z
+      .array(
+        z.strictObject({
+          id: z.string(),
+          appointmentId: z.string(),
+          recordedAt: z.string(),
+          actorName: z.string(),
+          reason: z.string(),
+          amountGrosze: money('Refund (negative) or subsequent payment, excluding tips'),
+        }),
+      )
+      .optional()
+      .describe('Owners only: corrections posted in this period for older visits'),
     totals: z.strictObject({
       visits: z.number().int().describe('Every booked visit in the period, cancelled ones too'),
       upcoming: z.number().int().describe('Booked and not marked yet'),

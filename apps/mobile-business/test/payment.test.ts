@@ -4,6 +4,19 @@ import { PAYMENT_METHODS, paymentBody, toggleMethod } from '../src/payment';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
 
 describe('payment method (task 227)', () => {
+  it('sends the reason only with a refund', () => {
+    expect(paymentBody(4, false, undefined, undefined, undefined, '  Korekta  ')).toEqual({
+      version: 4,
+      paid: false,
+      reason: 'Korekta',
+    });
+    expect(paymentBody(4, true, 'cash', undefined, undefined, 'Korekta')).toEqual({
+      version: 4,
+      paid: true,
+      method: 'cash',
+    });
+  });
+
   it('a tap picks a method, a tap on the chosen one takes it off', () => {
     expect(toggleMethod(null, 'card')).toBe('card');
     expect(toggleMethod('card', 'cash')).toBe('cash');
