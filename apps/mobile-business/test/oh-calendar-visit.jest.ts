@@ -13,7 +13,7 @@ const visit = {
 };
 it('uses the visit interval, approval and payment to paint the block', () => {
   const now = Date.parse(visit.start);
-  expect(calendarVisit(visit, pl, now - 1).style.backgroundColor).toBe('#fff');
+  expect(calendarVisit(visit, pl, now - 1).style.backgroundColor).toBe('#ffffff');
   expect(calendarVisit(visit, pl, now).style.backgroundColor).toBe('#191919');
   expect(calendarVisit(visit, pl, Date.parse(visit.end)).current).toBe(false);
   expect(calendarVisit({ ...visit, awaitingApproval: true }, pl, now)).toMatchObject({
