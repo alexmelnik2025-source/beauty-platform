@@ -103,13 +103,24 @@ export function wishUploadType(asset: ImagePicker.ImagePickerAsset, blob: Blob) 
   return photoType(asset.mimeType, blob.type);
 }
 
+function PhotoCount({ count, onCount }: { count: number; onCount: (count: number) => void }) {
+  useEffect(() => onCount(count), [count, onCount]);
+  return null;
+}
+
 /**
  * Task 80f: "Pokaż, co chcesz" in the app — up to 3 example photos from the phone's gallery
  * (a haircut from Instagram…), added to the held time on the code step; they stay with the
  * visit once it is booked. Only for services where the salon asks for photos.
  */
-export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: Hold }) {
-  const { t, api, hold } = props;
+export function WishPhotosPicker(props: {
+  t: Dictionary;
+  api: ClientApi;
+  hold: Hold;
+  /** How many photos the held time has, for the row that opens them. */
+  onCount?: (count: number) => void;
+}) {
+  const { t, api, hold, onCount } = props;
   const w = t.wishStep;
   const [photos, setPhotos] = useState<VisitPhoto[]>([]);
   const { busy, run } = usePhotoAction();
@@ -281,9 +292,9 @@ export function WishPhotosPicker(props: { t: Dictionary; api: ClientApi; hold: H
       holdLists.clear(api, holdKey);
     }
   }
-
   return (
     <View role="region" accessibilityLabel={w.photosQ} style={styles.box}>
+      {onCount ? <PhotoCount count={photos.length} onCount={onCount} /> : null}
       <Text role="heading" aria-level={3} style={styles.title}>
         📷 {w.photosQ}
       </Text>

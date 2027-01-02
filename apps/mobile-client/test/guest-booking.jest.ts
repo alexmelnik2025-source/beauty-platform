@@ -12,7 +12,7 @@ import { HeldVisit } from '../src/screens/booking/HeldVisit';
 import { FieldInput } from '../src/ui';
 import { endBookingAttempt } from '../src/bookingFunnel';
 import { WishesPicker } from '../src/WishesPicker';
-import { WishesRow } from '../src/screens/VisitWishes';
+import { SummaryRows } from '../src/screens/booking/SummaryRows';
 import { SlotList } from '../src/screens/booking/SlotList';
 
 jest.mock('react-native', () => {
@@ -51,6 +51,7 @@ jest.mock('../src/screens/BookingProductsCard', () => ({ BookingProductsCard: ()
 jest.mock('../src/screens/booking/BookingDone', () => ({ BookingDone: jest.fn(() => null) }));
 jest.mock('../src/screens/booking/PromoCode', () => ({ PromoCard: () => null }));
 jest.mock('../src/screens/booking/VisitBonus', () => ({ VisitBonus: jest.fn(() => null) }));
+jest.mock('../src/screens/booking/SummaryRows', () => ({ SummaryRows: jest.fn(() => null) }));
 jest.mock('../src/screens/booking/SlotList', () => ({ SlotList: jest.fn(() => null) }));
 jest.mock('../src/screens/booking/BookingStepLayout', () => ({
   StepHeader: jest.fn(() => null),
@@ -113,6 +114,7 @@ const signedIn = jest.fn();
 const last = <P>(component: (props: P) => unknown) =>
   jest.mocked(component as (props: never) => unknown).mock.calls.at(-1)?.[0] as P;
 const shown = (component: unknown) => jest.mocked(component as () => unknown).mock.calls.length > 0;
+const row = (key: string) => last(SummaryRows).rows.find((r) => r.key === key)!;
 const sent = (end: string) => calls.filter((call) => call.path.endsWith(end));
 const words = DICTIONARIES.pl;
 
@@ -313,13 +315,13 @@ it('booked without a session: the visit is shown and the ordinary sign-in is off
 it('the wishes are a row of the details and go with the code', async () => {
   await open();
   await act(async () => last(SlotList).pickTime(slot));
-  await act(async () => last(WishesRow).onPress!());
+  await act(async () => row('wishes').onPress());
   await act(async () =>
     last(WishesPicker).onChange({ mood: 'quiet', drink: null, note: 'short sides' }),
   );
   await next();
   expect(last(StepHeader).title).toBe(guestWords.pl.lastStep);
-  expect(last(WishesRow).summary).toContain('short sides');
+  expect(row('wishes').value).toContain('short sides');
   await type(words.book.name, 'Ada Nowak');
   await type(words.book.phone, '600 100 200');
   await type(words.book.email, 'ada@example.test');

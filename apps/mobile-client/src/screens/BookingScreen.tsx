@@ -33,6 +33,7 @@ import {
   todayIn,
   type BookingConfirmed,
   ClientApi,
+  MAX_WISH_PHOTOS,
   type ClientPerson,
   type Hold,
   type Locale,
@@ -101,6 +102,7 @@ import { withTax } from '../clientTax';
 import {
   ANY_STAFF,
   dayChip,
+  formatInstant,
   formatDay,
   formatPrice,
   servicePriceText,
@@ -123,8 +125,12 @@ import { heldTooLong, HoldExtend } from './booking/HoldExtend';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
 import { SlotList } from './booking/SlotList';
+import { SummaryRows, type SummaryRow } from './booking/SummaryRows';
+import { summaryWords } from './booking/summaryWords';
+import { walletWords } from './walletWords';
+import { productCount } from './marketWords';
 import { PromoCard } from './booking/PromoCode';
-import { isPromoError } from './booking/promoWords';
+import { isPromoError, promoDiscount, promoWords } from './booking/promoWords';
 import { useHoldPromo } from './booking/useHoldPromo';
 import { QuickPayment, QuickVisit } from './booking/QuickSummary';
 import { rebookWords } from './rebookWords';
@@ -132,7 +138,7 @@ import { visitCardWords } from './visitCardWords';
 import { WishesRow } from './VisitWishes';
 import { WaitlistPanel } from './WaitlistPanel';
 import { clockText } from '../us';
-import { accentFill, themedStyles, useBranded, useTheme } from '../theme';
+import { themedStyles, useBranded, useTheme } from '../theme';
 
 /** A booking error in the client's words (the same texts as the web booking page). */
 function bookingErrorText(error: unknown, t: Dictionary): string {
@@ -383,6 +389,10 @@ export function BookingScreen(props: {
   );
   const [wishes, setWishes] = useState<VisitWishes>(lastWishes);
   const [photosOpen, setPhotosOpen] = useState(false);
+  const [photoCount, setPhotoCount] = useState(0);
+  /** The row of the summary whose content is open under the list. */
+  const [openRow, setOpenRow] = useState<'products' | 'code' | null>(null);
+  const [freeBonus, setFreeBonus] = useState(0);
   /** Task 81: "Speaks EN" — only the specialists who speak the chosen language. */
   // Task 192: several languages at once (anyone speaking one of them).
   const [speaksOpen, setSpeaksOpen] = useState(false);
@@ -434,12 +444,11 @@ export function BookingScreen(props: {
   const [asksDetails, setAsksDetails] = useState(false);
   /** The details are open to be corrected, and lead back to the summary. */
   const [correcting, setCorrecting] = useState(false);
-  const afterDetails = hasQuestions && !quick ? 'wishes' : 'summary';
-  // A guest answers the wishes from the details, and goes back there.
+  // The wishes are a row of the summary; a guest opens them from the details, and goes back there.
   const afterWishes = guest ? 'details' : 'summary';
   // Known details have nothing to fill in. While they load, the step waits with the held time.
   const step =
-    chosenStep === 'details' && ready && !asksDetails && !correcting ? afterDetails : chosenStep;
+    chosenStep === 'details' && ready && !asksDetails && !correcting ? 'summary' : chosenStep;
   const [acceptedBefore, setAcceptedBefore] = useState(false);
   const [termsRejected, setTermsRejected] = useState(false);
   const needsTerms = termsRejected || (!!currentNotice && !acceptedBefore);
@@ -538,10 +547,14 @@ export function BookingScreen(props: {
   const [productAttempt, setProductAttempt] = useState(0);
   const offerProducts = !presetIds?.length && !props.preset?.productsSavedForNext;
   const loadProducts =
-    offerProducts && ready && !!person && (step === 'wishes' || step === 'summary');
+    offerProducts &&
+    (guest
+      ? step === 'details' || step === 'code'
+      : ready && !!person && (step === 'wishes' || step === 'summary'));
   const { country, ready: marketReady } = useSalonMarket(loadProducts);
   const includeHistory =
     loadProducts &&
+    !!person &&
     person.id === initialPersonId &&
     !!savedContact &&
     sameBookingContact(savedContact, form, dialForTimeZone(salon.timezone));
@@ -722,7 +735,7 @@ export function BookingScreen(props: {
       return;
     }
     if (guest && (step === 'code' || step === 'wishes')) setStep('details');
-    else if (quick && person && step === 'wishes') setStep('summary');
+    else if (person && step === 'wishes') setStep('summary');
     else if (quick && person && step === 'time' && hold) setStep('summary');
     else if (quick && step === 'details' && correcting) {
       setCorrecting(false);
@@ -737,14 +750,12 @@ export function BookingScreen(props: {
     } else if (step === 'details') {
       setCorrecting(false);
       setStep(correcting ? 'summary' : 'time');
-    } else if (step === 'summary' && hasQuestions) setStep('wishes');
-    else if (step === 'summary' || step === 'wishes') setStep(asksDetails ? 'details' : 'time');
+    } else if (step === 'summary') setStep(asksDetails ? 'details' : 'time');
     else props.onBack();
   }, [
     step,
     quick,
     hold,
-    hasQuestions,
     asksDetails,
     correcting,
     staffList.length,
@@ -849,6 +860,7 @@ export function BookingScreen(props: {
         setPayNotice(null);
         reloadSlots();
         setHold({ ...created, selection });
+        setPhotoCount(0);
         setDay(created.date);
         setStep(quick && !asksDetails ? 'summary' : 'details');
       } catch (e) {
@@ -1008,6 +1020,7 @@ export function BookingScreen(props: {
     // Show the checked price or rejection before the client confirms it.
     if (promo.code.trim() && !promo.problem) {
       promo.apply();
+      setOpenRow('code');
       scroll.current?.scrollTo({ y: promoTop.current, animated: false });
       return;
     }
@@ -1094,6 +1107,7 @@ export function BookingScreen(props: {
       }
       if (quote && isPromoError(e)) {
         promo.refused(e, quote.code);
+        setOpenRow('code');
         scroll.current?.scrollTo({ y: promoTop.current, animated: false });
         return;
       }
@@ -1128,7 +1142,7 @@ export function BookingScreen(props: {
     time: b.pickTime,
     details: guest ? guestText.lastStep : b.yourVisit,
     code: guestText.enterCode,
-    wishes: t.wishStep.moodQ,
+    wishes: hasQuestions ? t.wishStep.moodQ : t.wishStep.photosQ,
     summary: b.summary,
   };
   const currentStep = step in titles ? (step as keyof typeof titles) : undefined;
@@ -1138,7 +1152,7 @@ export function BookingScreen(props: {
     staff: asksStaff,
     time: !quick,
     details: asksDetails || !ready,
-    wishes: hasQuestions && !quick && !guest,
+    wishes: false,
     summary: !guest,
   });
   // Another time and the wishes of a repeat booking are side trips, not steps of it.
@@ -1220,13 +1234,6 @@ export function BookingScreen(props: {
       ? formatPrice(hold.listPriceGrosze, hold.currency, locale)
       : undefined;
   const heldPercent = withCode ? null : hold?.happyHourPercent;
-  const heldPrice =
-    hold &&
-    withTax(
-      formatPrice(withCode?.priceGrosze ?? hold.priceGrosze, hold.currency, locale),
-      salon.plusTax?.services,
-      locale,
-    );
 
   const contactTop = useRef(0);
   const promoTop = useRef(0);
@@ -1283,6 +1290,7 @@ export function BookingScreen(props: {
   function releaseTime() {
     if (hold) void api.releaseHold(hold);
     setPhotosOpen(false);
+    setPhotoCount(0);
     backToTimes('');
   }
   // After a session that ended on its own another client keeps the time and the products, but
@@ -1332,6 +1340,95 @@ export function BookingScreen(props: {
     ? wishesSummary({ wishes, wishQuestions: questions }, t)
     : '';
   const sameWishes = !!wishesText && !wishesChanged(wishes, lastWishes);
+  const cancelUntil = hold
+    ? formatInstant(hold.changeableUntil, locale, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: salon.timezone,
+      })
+    : '';
+  const rowText = summaryWords[locale];
+  const rowWords = visitCardWords[locale];
+  const showProducts = offerProducts && (!!suggestions || !!productError);
+  const spent = hold && bonus?.id === hold.holdId ? fitBonus(bonus.amount) : 0;
+  const money = (grosze: number) => formatPrice(grosze, hold?.currency ?? salon.currency, locale);
+  const toggleRow = (row: 'products' | 'code') => () =>
+    setOpenRow((open) => (open === row ? null : row));
+  const rows: SummaryRow[] = [];
+  // A repeat booking keeps its own row, which says "same as last time".
+  if ((hasQuestions && !quick) || service?.wishPhotos)
+    rows.push({
+      key: 'wishes',
+      label: !service?.wishPhotos
+        ? rowWords.wishes
+        : hasQuestions && !quick
+          ? rowText.wishes
+          : t.wishStep.photosQ,
+      value:
+        [!quick && wishesText, photoCount > 0 && `${photoCount}/${MAX_WISH_PHOTOS}`]
+          .filter(Boolean)
+          .join(' · ') || rowWords.add,
+      onPress: () => {
+        if (service?.wishPhotos && (!hasQuestions || quick)) setPhotosOpen(true);
+        setStep('wishes');
+      },
+    });
+  if (showProducts)
+    rows.push({
+      key: 'products',
+      label: rowText.products,
+      value: selectedIds.length ? productCount(locale, selectedIds.length) : rowWords.add,
+      expanded: openRow === 'products',
+      onPress: toggleRow('products'),
+    });
+  if (!guest) {
+    rows.push({
+      key: 'code',
+      label: salon.loyaltyEnabled ? rowText.code : promoWords[locale].title,
+      value:
+        [
+          promo.applied &&
+            [promo.applied, quote && promoDiscount(quote, quote.priceGrosze, locale)]
+              .filter(Boolean)
+              .join(' '),
+          spent ? `−${money(spent)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ') ||
+        (freeBonus > 0
+          ? `${walletWords[locale].bonuses} ${money(fitBonus(freeBonus))}`
+          : rowWords.add),
+      expanded: openRow === 'code',
+      onPress: toggleRow('code'),
+    });
+    rows.push({
+      key: 'contact',
+      label: form.name,
+      value: formatPhone(form.phone) || form.phone,
+      a11yLabel: [b.editContact, form.name, form.phone, form.email].filter(Boolean).join(', '),
+      onPress: editContact,
+    });
+  }
+  /** The price before happy hours, crossed out next to the button. */
+  const showsDeal = step === 'details' || (step === 'summary' && !quick);
+  const productsCard = showProducts ? (
+    <BookingProductsCard
+      taxed={salon.plusTax?.products}
+      items={suggestions}
+      failure={productError}
+      retry={() => setProductAttempt((n) => n + 1)}
+      t={t}
+      locale={locale}
+      selected={selectedIds}
+      disabled={busy || !!failure?.confirmationPending}
+      change={(product, direction) =>
+        setChoice((current) => changeSelection(current, product, direction))
+      }
+    />
+  ) : null;
   // The summary of a repeat booking has one sum: what is left after the code and the bonuses.
   const quickDue =
     (withCode?.totalGrosze ?? hold?.priceGrosze ?? 0) -
@@ -1358,7 +1455,7 @@ export function BookingScreen(props: {
       }
       setFailure(null);
       setCorrecting(false);
-      setStep(correcting ? 'summary' : afterDetails);
+      setStep('summary');
     } else if (step === 'wishes') setStep(afterWishes);
     else if (step === 'summary') void confirmBooking(!!currentNotice);
   }
@@ -1391,10 +1488,10 @@ export function BookingScreen(props: {
       onMove={changeTime}
     />
   ) : null;
-  /** With the other wishes, or on the summary when the salon asks for none. */
+  /** With the other wishes, or alone when the salon asks for nothing else. */
   const wishPhotos =
     !service?.wishPhotos || !hold ? null : photosOpen ? (
-      <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} />
+      <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} onCount={setPhotoCount} />
     ) : (
       <Button kind="link" label={t.wishStep.photosQ} onPress={() => setPhotosOpen(true)} />
     );
@@ -1778,68 +1875,37 @@ export function BookingScreen(props: {
             />
           </>
         ) : !guest && (step === 'details' || step === 'summary') && hold ? (
-          <Card>
-            <Text testID="booking-selection" aria-live="polite" style={styles.big}>
-              {clock(hold.time)} · {formatDay(hold.date, locale, salon.timezone)}
-            </Text>
-            <Text
-              style={styles.text}
-              role={heldListPrice ? 'group' : undefined}
-              accessibilityLabel={
-                heldListPrice
-                  ? [
-                      hold.serviceName,
-                      hold.staffName,
-                      `${t.visit.price} ${heldListPrice}`,
-                      heldPercent && `${t.visit.discount} −${heldPercent}%`,
-                      `${t.visit.toPay} ${heldPrice}`,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')
-                  : undefined
-              }
-            >
-              {hold.serviceName} · {hold.staffName} ·{' '}
-              {heldListPrice ? (
-                <Text style={{ textDecorationLine: 'line-through' }}>{heldListPrice}</Text>
-              ) : null}
-              {heldListPrice ? ' ' : ''}
-              {heldPrice}
-              {heldPercent ? ` −${heldPercent}%` : ''}
-            </Text>
-            {step === 'details' && service && (
-              <Text style={styles.muted}>{durationText(staffDuration(hold.staffId), t.units)}</Text>
-            )}
-            <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
-            <View style={{ flexDirection: 'row', marginLeft: -8 }}>
-              <Button kind="link" label={t.visit.move} disabled={busy} onPress={changeTime} />
-            </View>
-          </Card>
+          <>
+            {heldVisit}
+            {step === 'summary' ? (
+              <Text style={styles.text}>
+                {Date.parse(hold.changeableUntil) > Date.now()
+                  ? `${fill(summaryWords[locale].cancelUntil, { time: cancelUntil })} `
+                  : ''}
+                {b.salonPayment.charAt(0).toLocaleUpperCase(locale) + b.salonPayment.slice(1)}.
+              </Text>
+            ) : null}
+          </>
         ) : null}
 
-        {step === 'summary' && ready && offerProducts && removed.length > 0 && (
-          <ErrorText>
-            {fill(bookingProductsWords[locale].removed, { names: removed.join(', ') })}
-          </ErrorText>
-        )}
-        {step === 'summary' && ready && offerProducts && (suggestions || productError) && (
-          <BookingProductsCard
-            taxed={salon.plusTax?.products}
-            items={suggestions}
-            failure={productError}
-            retry={() => setProductAttempt((n) => n + 1)}
-            t={t}
-            locale={locale}
-            selected={selectedIds}
-            disabled={busy || !!failure?.confirmationPending}
-            change={(product, direction) =>
-              setChoice((current) => changeSelection(current, product, direction))
-            }
-          />
-        )}
+        {step === 'summary' && ready && hold && !currentNotice ? (
+          <SummaryRows rows={rows} disabled={busy} />
+        ) : null}
+        {((step === 'summary' && ready) || (guest && step === 'details')) &&
+          offerProducts &&
+          removed.length > 0 && (
+            <ErrorText>
+              {fill(bookingProductsWords[locale].removed, { names: removed.join(', ') })}
+            </ErrorText>
+          )}
+        {step === 'summary' && ready && openRow === 'products' ? productsCard : null}
 
         {step === 'summary' && ready && hold ? (
-          <View onLayout={(event) => (promoTop.current = event.nativeEvent.layout.y)}>
+          // Closed, it still asks what the client can spend: the row says it.
+          <View
+            style={{ gap: 14, display: openRow === 'code' ? 'flex' : 'none' }}
+            onLayout={(event) => (promoTop.current = event.nativeEvent.layout.y)}
+          >
             <PromoCard
               promo={promo}
               t={t}
@@ -1847,23 +1913,24 @@ export function BookingScreen(props: {
               // A booking without an answer is repeated exactly as it was sent.
               disabled={busy || !!failure?.confirmationPending}
             />
+            {salon.loyaltyEnabled ? (
+              <VisitBonus
+                key={hold.holdId}
+                api={api}
+                locale={locale}
+                t={t}
+                hold={hold}
+                currency={hold.currency}
+                selected={bonus?.id === hold.holdId ? bonus.amount : 0}
+                disabled={busy || promo.checking}
+                fit={fitBonus}
+                onAmount={setFreeBonus}
+                onSessionEnded={onSessionEnded}
+                onSelect={(amount) => setBonus({ id: hold.holdId, amount })}
+              />
+            ) : null}
           </View>
         ) : null}
-        {ready && salon.loyaltyEnabled && step === 'summary' && hold && (
-          <VisitBonus
-            key={hold.holdId}
-            api={api}
-            locale={locale}
-            t={t}
-            hold={hold}
-            currency={hold.currency}
-            selected={bonus?.id === hold.holdId ? bonus.amount : 0}
-            disabled={busy || promo.checking}
-            fit={fitBonus}
-            onSessionEnded={onSessionEnded}
-            onSelect={(amount) => setBonus({ id: hold.holdId, amount })}
-          />
-        )}
         {(ready ? step === 'summary' : guest && step === 'code') && currentNotice ? (
           <Card>
             <Text style={styles.section} accessibilityRole="alert">
@@ -1921,15 +1988,7 @@ export function BookingScreen(props: {
               contactTop.current = event.nativeEvent.layout.y;
             }}
           >
-            {step === 'summary' ? (
-              <GuestCard
-                form={form}
-                locale={locale}
-                label={b.editContact}
-                busy={busy}
-                onEdit={editContact}
-              />
-            ) : (
+            {step === 'summary' ? null : (
               <>
                 {guest ? null : (
                   <Text style={styles.text}>
@@ -2030,16 +2089,12 @@ export function BookingScreen(props: {
                 )}
               </>
             )}
-            {guest && hasQuestions ? (
-              <WishesRow
-                locale={locale}
-                summary={wishesText}
-                onPress={() => {
-                  if (!busy) setStep('wishes');
-                }}
-              />
+            {guest ? (
+              <>
+                <SummaryRows rows={rows} disabled={busy} />
+                {openRow === 'products' ? productsCard : null}
+              </>
             ) : null}
-            {guest && !hasQuestions ? wishPhotos : null}
             {(step === 'summary' || guest) && (
               <Text style={styles.muted}>
                 {b.agreementLead}{' '}
@@ -2077,28 +2132,10 @@ export function BookingScreen(props: {
                 }}
               />
             ) : null}
-
-            {step === 'summary' && hasQuestions && !quick && (
-              <View style={{ gap: 4 }}>
-                {[
-                  wishes.mood && t.wishStep.bookingMood[wishes.mood],
-                  wishes.drinkId
-                    ? salon.wishQuestions?.drinkMenu?.find((d) => d.id === wishes.drinkId)?.name
-                    : wishes.drink && t.wishStep.drink[wishes.drink],
-                  wishes.note?.trim(),
-                ]
-                  .filter(Boolean)
-                  .map((text, index) => (
-                    <Text key={index} style={styles.text}>
-                      {text}
-                    </Text>
-                  ))}
-              </View>
-            )}
-            {step === 'summary' && !hasQuestions && wishPhotos}
           </View>
         ) : null}
 
+        {step === 'wishes' && !hasQuestions ? wishPhotos : null}
         {step === 'wishes' && hasQuestions && (
           <View style={{ gap: 12 }}>
             <WishesPicker
@@ -2114,8 +2151,8 @@ export function BookingScreen(props: {
               }}
               onChoice={(value) => {
                 // Moving on by itself would cut off a photo being added.
-                if (!quick && !guest && !photosOpen && answeredWishChoices(value, questions))
-                  setStep('summary');
+                if (!quick && !photosOpen && answeredWishChoices(value, questions))
+                  setStep(afterWishes);
               }}
             />
             {wishPhotos}
@@ -2176,24 +2213,28 @@ export function BookingScreen(props: {
             step === 'details' || step === 'code' || step === 'summary' ? undefined : service?.name
           }
           paymentHint={
-            (step === 'summary' && !quick) || (guest && step === 'details')
-              ? b.salonPayment
-              : undefined
+            step === 'details' || (step === 'summary' && !quick) ? b.salonPayment : undefined
           }
           price={price}
           // "150 120 zł": the currency once, as there is little room next to the button.
           oldPrice={
             withCode
               ? formatPrice(withCode.priceGrosze, withCode.currency, locale).replace(/\s*zł$/, '')
-              : guest && step === 'details'
+              : showsDeal
                 ? heldListPrice?.replace(/\s*zł$/, '')
                 : undefined
           }
           priceLabel={
             withCode
               ? `${t.visit.price} ${formatPrice(withCode.priceGrosze, withCode.currency, locale)}, ${t.visit.toPay} ${price}`
-              : guest && step === 'details' && heldListPrice
-                ? `${t.visit.price} ${heldListPrice}, ${t.visit.toPay} ${price}`
+              : showsDeal && heldListPrice
+                ? [
+                    `${t.visit.price} ${heldListPrice}`,
+                    heldPercent && `${t.visit.discount} −${heldPercent}%`,
+                    `${t.visit.toPay} ${price}`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')
                 : undefined
           }
           details={summaryLine}
@@ -2218,82 +2259,6 @@ export function BookingScreen(props: {
         />
       )}
     </View>
-  );
-}
-
-function GuestCard({
-  form,
-  locale,
-  label,
-  busy,
-  onEdit,
-}: {
-  form: ContactForm;
-  locale: Locale;
-  label: string;
-  busy: boolean;
-  onEdit: () => void;
-}) {
-  const styles = useBranded(sheet);
-  return (
-    <Card>
-      <View style={styles.guestRow}>
-        <View aria-hidden style={styles.guestAvatar}>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={styles.guestInitials}>
-            {form.name
-              .trim()
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((part) => Array.from(part)[0])
-              .join('')
-              .toLocaleUpperCase(locale)}
-          </Text>
-        </View>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 116, minWidth: 0, gap: 2 }}>
-          <Text style={styles.guestName}>{form.name}</Text>
-          <Text style={styles.muted}>{form.phone}</Text>
-          <Text style={styles.muted}>{form.email}</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          accessibilityLabel={label}
-          // A late catalog can move this button between pointer down and click.
-          onPointerDown={(event) => {
-            const { pointerId, isPrimary, button } = event.nativeEvent;
-            const target = event.currentTarget;
-            if (
-              Platform.OS === 'web' &&
-              typeof target !== 'number' &&
-              !busy &&
-              isPrimary &&
-              button === 0
-            )
-              target.setPointerCapture(pointerId);
-          }}
-          onPointerMove={(event) => {
-            // Let a mouse drag off the button cancel the click as usual.
-            const { pointerId, pointerType } = event.nativeEvent;
-            const target = event.currentTarget;
-            if (
-              Platform.OS === 'web' &&
-              pointerType === 'mouse' &&
-              typeof target !== 'number' &&
-              target.hasPointerCapture(pointerId)
-            )
-              target.releasePointerCapture(pointerId);
-          }}
-          onPress={onEdit}
-          style={styles.guestEdit}
-        >
-          <View aria-hidden style={styles.editCircle}>
-            <View style={styles.pencil}>
-              <View style={styles.tip} />
-            </View>
-          </View>
-        </Pressable>
-      </View>
-    </Card>
   );
 }
 
@@ -2400,45 +2365,6 @@ function Check(props: {
 }
 
 const sheet = themedStyles(() => ({
-  guestEdit: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
-  editCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.soft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pencil: {
-    width: 15,
-    height: 7,
-    borderWidth: 1.6,
-    borderColor: colors.ink,
-    borderLeftWidth: 0,
-    transform: [{ rotate: '-45deg' }],
-  },
-  tip: {
-    position: 'absolute',
-    left: -2.7,
-    top: -0.55,
-    width: 5,
-    height: 5,
-    borderLeftWidth: 1.6,
-    borderBottomWidth: 1.6,
-    borderColor: colors.ink,
-    transform: [{ rotate: '45deg' }],
-  },
-  guestRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 12 },
-  guestAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    ...accentFill(),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  guestInitials: { fontWeight: '800', color: colors.onAccent, fontSize: 17 },
-  guestName: { fontWeight: '700', color: colors.ink, fontSize: 18 },
   screen: { padding: 20, gap: 14 },
   section: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   qrStaff: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },

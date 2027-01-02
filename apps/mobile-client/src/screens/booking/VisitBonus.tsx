@@ -134,6 +134,7 @@ export function VisitBonus({
   onSelect,
   fit = (amount) => amount,
   row,
+  onAmount,
 }: {
   api: ClientApi;
   hold?: Hold;
@@ -148,6 +149,8 @@ export function VisitBonus({
   onSelect: (amount: number, retry: boolean) => void | Promise<void>;
   /** The part of the amount a price lowered by a promo code still takes. */
   fit?: (amount: number) => number;
+  /** What can be spent on this visit, for the row that opens the bonuses. */
+  onAmount?: (amount: number) => void;
   /** Draws the bonuses as a line of the payment card instead of a button. */
   row?: (line: {
     amount: number;
@@ -172,6 +175,10 @@ export function VisitBonus({
   const retry = useRef(false);
   const endSession = useEffectEvent(onSessionEnded);
   const label = words[locale];
+
+  const available =
+    quote?.api === api && quote.session === session && quote.hold === hold ? quote.amount : 0;
+  useEffect(() => onAmount?.(available), [available, onAmount]);
 
   useEffect(() => {
     if (!hold || selected) return;
@@ -202,8 +209,6 @@ export function VisitBonus({
     };
   }, [api, session, hold, selected, attempt]);
   if (hold && !api.signedIn) return null;
-  const available =
-    quote?.api === api && quote.session === session && quote.hold === hold ? quote.amount : 0;
   if (paid && row) return row({ amount: paid, on: true, disabled: true, label: label.paid });
   if (paid)
     return (
