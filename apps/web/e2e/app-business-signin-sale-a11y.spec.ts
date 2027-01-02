@@ -205,7 +205,7 @@ for (const locale of LOCALES) {
       calendarHeaderWords[locale].tillOpen,
     );
     await stepCalendarDay(page, -1);
-    const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie$/ });
+    const visit = page.getByRole('button', { name: /Jan Nowak · Strzyżenie( · .+)?$/ });
     await expect(visit).toBeVisible();
     await page.getByTestId('calendar-summary-action').click();
     await expect(button(t.day.tillClose)).toBeVisible();

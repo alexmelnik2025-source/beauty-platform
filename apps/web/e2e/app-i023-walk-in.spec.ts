@@ -20,7 +20,7 @@ const phone = {
 test.use({ ...phone, extraHTTPHeaders: freshAddress() });
 const enlarge = (page: Page) =>
   page.addStyleTag({ content: '* { -webkit-text-size-adjust: 200% !important }' });
-const row = (page: Page) => page.getByRole('button', { name: /Jan I023 · EJ Cut$/ });
+const row = (page: Page) => page.getByRole('button', { name: /Jan I023 · EJ Cut( · .+)?$/ });
 
 test('I023: a walk-in without contacts is settled once and leaves the unpaid list', async ({
   page: owner,

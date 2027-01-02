@@ -57,7 +57,7 @@ test('I030: manager books both specialists without access to owner finances', as
       await desk.clock.setFixedTime(new Date(day + 'T06:00:00Z'));
       await desk.goto(business.url);
       await desk.addStyleTag(largeText);
-      await expect(button(desk, /EJ Own Client · EJ Cut$/)).toBeVisible();
+      await expect(button(desk, /EJ Own Client · EJ Cut( · .+)?$/)).toBeVisible();
       return { Authorization: 'Bearer ' + session.accessToken };
     }
     // Separate sessions keep each calendar independent when the other roles reload.
@@ -110,7 +110,7 @@ test('I030: manager books both specialists without access to owner finances', as
           await desk.reload();
           await desk.addStyleTag(largeText);
         }
-        await expect(button(desk, /Jan I030 · EJ Cut$/)).toHaveCount(index + 1);
+        await expect(button(desk, /Jan I030 · EJ Cut( · .+)?$/)).toHaveCount(index + 1);
         await button(desk, time + ' Jan I030 · EJ Cut').click();
         await expect(
           desk.getByText('30 ' + pl.visit.minutes + ' · ' + master, { exact: true }),

@@ -53,8 +53,8 @@ for (const locale of ['pl', 'en'] as const) {
           expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
         }
         await stepCalendarDay(page, 1);
-        const ownVisit = page.getByRole('button', { name: /EJ Own Client · EJ Cut$/ });
-        const otherVisit = page.getByRole('button', { name: /EJ Other Client · EJ Cut$/ });
+        const ownVisit = page.getByRole('button', { name: /EJ Own Client · EJ Cut( · .+)?$/ });
+        const otherVisit = page.getByRole('button', { name: /EJ Other Client · EJ Cut( · .+)?$/ });
         await expect(ownVisit).toBeVisible();
         // A specialist sees colleagues' visits as well (owner 27.12.2026).
         await expect(otherVisit).toBeVisible();
