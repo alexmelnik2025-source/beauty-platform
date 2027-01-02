@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { languageSchema, specialtySchema } from '../common/enums.schemas';
+import { languageSchema, skillSchema, specialtySchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 
 export const serviceCategorySchema = responseSchema(
@@ -64,6 +64,9 @@ export const staffSchema = responseSchema(
       .array(specialtySchema)
       .describe('What the specialist does, main one first; shown to clients'),
     customSpecialty: z.string().nullable().describe('The salon’s own words, shown after the list'),
+    skills: z
+      .array(skillSchema)
+      .describe('Owner 02.01.2027: what the salon marked the specialist is good at; public'),
     active: z.boolean(),
     sortOrder: z.number().int(),
     version: z.number().int(),

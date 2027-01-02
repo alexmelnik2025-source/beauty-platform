@@ -4,7 +4,9 @@ owner manager reception specialist otherSalon client
 DELETE /v1/client/appointments/:id/photos/:photoId
 DELETE /v1/client/appointments/:id/products/:reservationId
 DELETE /v1/client/appointments/:id/products/next/:productId
+DELETE /v1/client/favorite-specialists/:staffId
 DELETE /v1/client/favorites/:slug
+DELETE /v1/client/search-alerts/:id
 GET /v1/client/account/deletion
 GET /v1/client/appointments
 GET /v1/client/appointments/:id
@@ -15,6 +17,7 @@ GET /v1/client/appointments/:id/products/picks
 GET /v1/client/appointments/:id/products/used
 GET /v1/client/appointments/:id/review
 GET /v1/client/export
+GET /v1/client/favorite-specialists
 GET /v1/client/favorites
 GET /v1/client/gift-voucher-salons
 GET /v1/client/gift-vouchers
@@ -25,6 +28,7 @@ GET /v1/client/market/orders
 GET /v1/client/me
 GET /v1/client/me/contact
 GET /v1/client/me/summary
+GET /v1/client/search-alerts
 GET /v1/client/shop/orders
 GET /v1/client/waitlist
 PATCH /v1/client/me
@@ -51,6 +55,7 @@ POST /v1/client/market/basket/merge
 POST /v1/client/market/orders
 POST /v1/client/push-devices
 POST /v1/client/push-devices/remove
+POST /v1/client/search-alerts
 POST /v1/client/waitlist/:id/cancel
 POST /v1/client/waitlist/:id/confirm
 POST /v1/client/waitlist/:id/decline
@@ -59,6 +64,7 @@ PUT /v1/client/appointments/:id/bonus
 PUT /v1/client/appointments/:id/promo-code
 PUT /v1/client/appointments/:id/review
 PUT /v1/client/appointments/:id/wishes
+PUT /v1/client/favorite-specialists/:staffId
 PUT /v1/client/favorites/:slug
 PUT /v1/client/market
 PUT /v1/client/market/basket/items/:marketOfferId
@@ -408,6 +414,8 @@ POST /v1/public/locations/:slug/shop/orders
 POST /v1/public/locations/:slug/shop/orders/code
 POST /v1/public/locations/:slug/shop/pickups
 POST /v1/public/locations/:slug/waitlist
+POST /v1/public/offers/search
+POST /v1/public/offers/suggestions
 POST /v1/public/unsubscribe
 POST /v1/public/waitlist-offers/:token/accept
 POST /v1/public/waitlist-offers/:token/decline

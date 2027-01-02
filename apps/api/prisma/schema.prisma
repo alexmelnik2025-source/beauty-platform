@@ -113,6 +113,31 @@ enum Specialty {
   @@map("specialty")
 }
 
+/// What a specialist is good at: a short fixed list the salon marks (owner 02.01.2027). A mark is
+/// the salon's word; without it the search never says a specialist has the skill.
+enum Skill {
+  curly_hair
+  long_hair
+  fade
+  beard_styling
+  kids
+  blonde
+  grey_coverage
+  nail_art
+  sensitive_skin
+
+  @@map("skill")
+}
+
+/// "Powiadom mnie" for a search that found nobody: one message, then the alert is over.
+enum SearchAlertStatus {
+  waiting
+  notified
+  cancelled
+
+  @@map("search_alert_status")
+}
+
 enum MembershipRole {
   owner
   manager
@@ -823,6 +848,7 @@ model Location {
 
   @@unique([organizationId, id])
   @@index([organizationId])
+  @@index([latitude, longitude])
   @@map("location")
 }
 
@@ -869,6 +895,7 @@ model Service {
   examples     Photo[]           @relation("ExampleService")
   loyaltyRules LoyaltyEarnRule[]
   waitlist     WaitlistEntry[]
+  searchAlerts SearchAlertOffer[]
 
   @@index([locationId])
   @@index([categoryId])
@@ -910,6 +937,8 @@ model StaffMember {
   specialties               Specialty[] @default([])
   /// The salon's own words when the list has nothing that fits, e.g. "Trycholog".
   customSpecialty           String?     @map("custom_specialty")
+  /// Marked by the salon, e.g. curly hair; shown to clients and searched by.
+  skills                    Skill[]     @default([])
   /// Task 373: "Prowizja" — the specialist's share of what their paid visits brought, in tenths
   /// of a percent (455 = 45.5%); null = the salon has not set it. Set by owners and managers only.
   commissionPermille        Int?        @map("commission_permille")
@@ -935,6 +964,8 @@ model StaffMember {
   reviews      VisitReview[]
   photo        Photo?
   monthlyGoal  StaffMonthlyGoal?
+  favoriteOf   ClientFavoriteStaff[]
+  searchAlerts SearchAlertOffer[]
 
   @@unique([locationId, userId])
   @@index([locationId])
@@ -1487,6 +1518,8 @@ model Person {
   orders      ClientOrder[]
   sessions    ClientSession[]
   favorites   ClientFavorite[]
+  favoriteStaff ClientFavoriteStaff[]
+  searchAlerts  SearchAlert[]
   market      ClientMarket?
   basket      MarketBasket?
   pushDevices ClientPushDevice[]
@@ -1628,6 +1661,62 @@ model ClientFavorite {
   @@id([personId, locationId])
   @@index([locationId])
   @@map("client_favorite")
+}
+
+/// Favourite specialists of a client (owner 02.01.2027), also before any visit. Salons never see it.
+model ClientFavoriteStaff {
+  personId  String   @map("person_id") @db.Uuid
+  staffId   String   @map("staff_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  person Person      @relation(fields: [personId], references: [id], onDelete: Cascade)
+  staff  StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@id([personId, staffId])
+  @@index([staffId])
+  @@map("client_favorite_staff")
+}
+
+/// A search that found nobody free: the client is told once when a time appears. The client's own
+/// place is never kept: `offers` are the specialists and services that met every other condition.
+model SearchAlert {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  personId   String            @map("person_id") @db.Uuid
+  /// The conditions as the search takes them, without the place.
+  conditions Json
+  /// The day searched, in each salon's time zone.
+  date       DateTime          @db.Date
+  locale     Locale            @default(pl)
+  status     SearchAlertStatus @default(waiting)
+  /// When the free times were last looked at: only what changed since then is looked at again.
+  checkedAt  DateTime          @default(now()) @map("checked_at") @db.Timestamptz(3)
+  /// The searched hours are over everywhere.
+  expiresAt  DateTime          @map("expires_at") @db.Timestamptz(3)
+  notifiedAt DateTime?         @map("notified_at") @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  person Person             @relation(fields: [personId], references: [id], onDelete: Cascade)
+  offers SearchAlertOffer[]
+
+  @@index([personId])
+  @@index([status, checkedAt])
+  @@index([expiresAt])
+  @@map("search_alert")
+}
+
+model SearchAlertOffer {
+  alertId   String @map("alert_id") @db.Uuid
+  staffId   String @map("staff_id") @db.Uuid
+  serviceId String @map("service_id") @db.Uuid
+
+  alert   SearchAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  staff   StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  service Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([alertId, staffId, serviceId])
+  @@index([staffId])
+  @@index([serviceId])
+  @@map("search_alert_offer")
 }
 
 /// One-time 6-digit sign-in code for the client app. Only the hash is stored.

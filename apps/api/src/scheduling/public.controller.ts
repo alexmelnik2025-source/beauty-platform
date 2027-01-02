@@ -215,6 +215,7 @@ export class PublicLocationsController {
         languages: s.languages,
         specialties: s.specialties,
         customSpecialty: s.customSpecialty,
+        skills: s.skills,
         serviceIds: s.services.map((x) => x.serviceId).sort(),
         prices: s.services
           .map((x) => ({

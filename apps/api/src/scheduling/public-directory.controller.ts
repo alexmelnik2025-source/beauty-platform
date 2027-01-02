@@ -297,6 +297,7 @@ export class PublicDirectoryController {
               staffMembers.map((s) => s.languages),
             ),
             priceFromGrosze: prices.length > 0 ? Math.min(...prices) : null,
+            priceServiceName: null,
             staffSpeaking:
               chosen.length > 0
                 ? staffMembers.filter((s) => s.languages.some((code) => chosen.includes(code)))
@@ -322,6 +323,7 @@ export class PublicDirectoryController {
         number
       >,
       openNowCount: counts[KINDS.length] ?? 0,
+      correctedQuery: null,
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -339,6 +341,7 @@ export class PublicDirectoryController {
       >,
       specialtyCounts: Object.fromEntries(KINDS.map((kind) => [kind, 0])) as Record<Kind, number>,
       openNowCount: 0,
+      correctedQuery: null,
       page: query.page,
       pageSize: query.pageSize,
       total: 0,

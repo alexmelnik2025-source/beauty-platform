@@ -1,6 +1,9 @@
 import { PromoCodesController } from './promo-codes.controller';
 import { Module } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module';
+import { OffersController } from '../search/offers.controller';
+import { OffersService } from '../search/offers.service';
+import { SuggestionsService } from '../search/suggestions.service';
 import { AvailabilityService } from './availability.service';
 import { CatalogService } from './catalog.service';
 import { HappyHoursController } from './happy-hours.controller';
@@ -32,6 +35,7 @@ import {
     AvailabilityController,
     PublicLocationsController,
     PublicDirectoryController,
+    OffersController,
     LocationPhotosController,
     StaffPhotoController,
     PublicPhotosController,
@@ -46,7 +50,9 @@ import {
     PhotosService,
     HappyHoursService,
     StaffPricesService,
+    OffersService,
+    SuggestionsService,
   ],
-  exports: [AvailabilityService, HappyHoursService],
+  exports: [AvailabilityService, HappyHoursService, OffersService],
 })
 export class SchedulingModule {}
