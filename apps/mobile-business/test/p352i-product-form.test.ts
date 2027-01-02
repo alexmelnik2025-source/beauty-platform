@@ -308,3 +308,20 @@ it('cancels the catalogue search on exit even if the server responds later', asy
   await act(async () => finish({ products: [{ id: 'a', name: 'Wax' }] }));
   expect(onSaved).not.toHaveBeenCalled();
 });
+
+it('keeps the offer editable until the name is approved and the seller saves again', async () => {
+  const { save, onSaved } = await openForm();
+  save.mockResolvedValueOnce({ status: 'pending', ids: [] });
+  change(w.name, 'Wax');
+  await press(w.next);
+  change(w.price, '8,5');
+  change(w.barcode, '5901234123457');
+  await press(w.save);
+  expect([...controls].some((c) => c.children === w.pending)).toBe(true);
+  expect(control(w.price).value).toBe('8,5');
+  expect(onSaved).not.toHaveBeenCalled();
+  save.mockResolvedValueOnce({ status: 'active', ids: ['offer'] });
+  await press(w.save);
+  expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
+  expect(onSaved).toHaveBeenCalledTimes(1);
+});

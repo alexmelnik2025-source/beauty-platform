@@ -28,6 +28,32 @@ test('platform admin verifies a seller and blocks with a reason from the phone m
       registrationNumber: '12345',
     },
   };
+  const requests = [
+    {
+      id: 'wax',
+      location: 'North',
+      name: 'Wax 50 ml',
+      cardName: 'Paste 50 ml',
+      ean: '5901234123457',
+    },
+    {
+      id: 'clay',
+      location: 'South',
+      name: 'Clay 100 ml',
+      cardName: 'Gel 100 ml',
+      ean: '5060970031966',
+    },
+  ];
+  const reviews: object[] = [];
+  await page.route('**/v1/admin/sellers/catalog-requests', (route) =>
+    route.fulfill({ json: requests }),
+  );
+  await page.route('**/v1/admin/sellers/catalog-requests/*', (route) => {
+    expect(route.request().method()).toBe('PATCH');
+    const body = route.request().postDataJSON();
+    reviews.push({ id: route.request().url().split('/').pop(), ...body });
+    return route.fulfill({ json: body });
+  });
   const writes: object[] = [];
   await page.route('**/v1/admin/sellers', (route) => route.fulfill({ json: [seller] }));
   await page.route('**/v1/admin/sellers/shop/status', (route) => {
@@ -46,6 +72,26 @@ test('platform admin verifies a seller and blocks with a reason from the phone m
 
   await page.goto('/pl/app/more');
   await page.getByRole('link', { name: 'Weryfikacja sprzedawców' }).click();
+  const names = page.getByRole('region', { name: 'Nazwy produktów do sprawdzenia' });
+  await expect(names).toContainText('Paste 50 ml');
+  await expect(names).toContainText('Wax 50 ml');
+  await page.addStyleTag({
+    content:
+      '#catalog-requests, section[aria-labelledby="catalog-requests"] * { font-size: 24px; }',
+  });
+  expect(await names.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await names
+    .getByRole('listitem')
+    .filter({ hasText: '5901234123457' })
+    .getByRole('button', { name: 'Ten sam produkt' })
+    .click();
+  await expect(names.getByRole('listitem')).toHaveCount(1);
+  await names.getByRole('button', { name: 'Inny produkt' }).click();
+  await expect(names).toHaveCount(0);
+  expect(reviews).toEqual([
+    { id: 'wax', status: 'approved' },
+    { id: 'clay', status: 'rejected' },
+  ]);
   const row = page.getByRole('listitem').filter({ hasText: 'Studio Sp. z o.o.' });
   await expect(row.getByRole('status')).toHaveText('W trakcie');
   await row.getByRole('button', { name: 'Zweryfikowany' }).click();

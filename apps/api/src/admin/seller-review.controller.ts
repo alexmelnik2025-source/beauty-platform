@@ -7,8 +7,11 @@ import { AuditService } from '../common/audit.service';
 import type { AuthContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
+import { decideName, pendingNames } from '../shop/catalog-name-review';
+import { setMarketVerification } from '../shop/seller-verification';
 import { PlatformAdminGuard, ReportAdminDenial } from './platform-admin.guard';
 
+const nameDecision = z.strictObject({ status: z.enum(['approved', 'rejected']) });
 const version = z.number().int().positive();
 const decision = z.discriminatedUnion('status', [
   z.strictObject({ version, status: z.literal('verified') }),
@@ -48,6 +51,20 @@ export class SellerReviewController {
     });
   }
 
+  @Get('catalog-requests')
+  catalogRequests() {
+    return pendingNames(this.prisma);
+  }
+
+  @Patch('catalog-requests/:id')
+  decideCatalogRequest(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(nameDecision)) input: z.infer<typeof nameDecision>,
+  ) {
+    return this.prisma.$transaction((tx) => decideName(tx, id, auth.userId, input.status));
+  }
+
   @Patch(':id/status')
   change(
     @CurrentAuth() auth: AuthContext,
@@ -62,18 +79,7 @@ export class SellerReviewController {
       if (!current) throw notFound('Seller');
       const conflict = () => new AppException(409, 'VERSION_CONFLICT', 'Reload the seller');
       if (current.version !== input.version) throw conflict();
-      if (input.status === 'verified') {
-        // A salon can disappear or change country without changing the seller version.
-        // Lock both the link and the salon until the decision commits.
-        await tx.$executeRaw`
-          INSERT INTO seller_country (seller_id, country_code)
-          SELECT sl.seller_id, l.country
-          FROM seller_location sl JOIN location l ON l.id = sl.location_id
-          WHERE sl.seller_id = ${id}::uuid
-          ORDER BY l.country, l.id
-          FOR SHARE OF l, sl
-          ON CONFLICT (seller_id, country_code) DO NOTHING`;
-      }
+      await setMarketVerification(tx, id, input.status === 'verified');
       if (current.status === input.status) {
         // Even a repeat approval can grant new countries. Keep the reviewed revision
         // stable until commit or roll back the grants along with the stale decision.

@@ -1,6 +1,11 @@
 /** Polish — the reference dictionary. Other languages must have exactly the same keys. */
 export const pl = {
   sellerReview: {
+    names: 'Nazwy produktów do sprawdzenia',
+    catalog: 'Katalog',
+    offer: 'Oferta',
+    approve: 'Ten sam produkt',
+    reject: 'Inny produkt',
     title: 'Weryfikacja sprzedawców',
     empty: 'Brak sprzedawców.',
     reason: 'Powód blokady',

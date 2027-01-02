@@ -135,7 +135,7 @@ export class ProductFormService {
         }
         const market = await productMarket(tx, locationId, previousDraft);
         if (form.inMarketplace) await requireMarketCountry(tx, market.country);
-        const existing = form.catalogProductId
+        let existing = form.catalogProductId
           ? await this.shop.get(m, locationId, form.catalogProductId, tx)
           : null;
         const allowed = existing
@@ -182,14 +182,21 @@ export class ProductFormService {
               ? 'unknown'
               : await conflictReason(tx, matches, { ...form, volume: label }, existing?.id);
           if (reason) {
-            await requestReview(tx, locationId, userId, ean, reason, {
+            const decision = await requestReview(tx, location.id, userId, ean, reason, matches, {
               source: 'form',
               name: form.name,
               label,
               description: form.description,
-              cards: matches.map((c) => c.id),
             });
-            return null;
+            if (reason !== 'name' || !found) return null;
+            if (decision === 'pending') return { status: 'pending' as const, ids: [] };
+            if (decision === 'rejected')
+              throw new AppException(409, 'EAN_TAKEN', 'Select the existing card');
+            if (!existing) {
+              existing = await this.shop.get(m, locationId, found.id, tx);
+              if (photoIds.length || existing.offeredHere)
+                throw new AppException(409, 'CARD_SHARED', 'Use the existing offer or card photos');
+            }
           }
           if (found && !existing)
             throw new AppException(409, 'EAN_TAKEN', 'Select the existing card');

@@ -54818,7 +54818,8 @@
             "type": "string",
             "enum": [
               "draft",
-              "active"
+              "active",
+              "pending"
             ]
           },
           "ids": {

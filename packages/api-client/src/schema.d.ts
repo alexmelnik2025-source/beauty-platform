@@ -13356,7 +13356,7 @@ export interface components {
         };
         SavedProductForm: {
             /** @enum {string} */
-            status: "draft" | "active";
+            status: "draft" | "active" | "pending";
             ids: string[];
         };
         SearchAlert: {
