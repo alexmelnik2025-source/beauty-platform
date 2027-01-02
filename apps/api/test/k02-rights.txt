@@ -90,6 +90,9 @@ GET /v1/admin/locations/:locationId/platform-access
 GET /v1/admin/locations/currency-review
 GET /v1/admin/outbox
 GET /v1/admin/outbox/failed
+GET /v1/admin/salons
+GET /v1/admin/salons/:id
+GET /v1/admin/system
 PATCH /v1/admin/cosmetics/:id
 PATCH /v1/admin/locations/:locationId/platform-access
 POST /v1/admin/outbox/retry

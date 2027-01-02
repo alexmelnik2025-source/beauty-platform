@@ -634,6 +634,8 @@ describe('inside one company', () => {
     `DELETE ${ORG}/members/{membershipId}`,
     `DELETE ${ORG}/staff-categories/{categoryId}`,
     `GET ${ORG}/audit-log`,
+    `GET ${LOC}/platform-access`,
+    `POST ${LOC}/platform-access/{stopId}/reply`,
     `GET ${ORG}/audit-log/customer-views`,
     `GET ${ORG}/customers/export.csv`,
     `GET ${ORG}/customers/{customerId}/export`,

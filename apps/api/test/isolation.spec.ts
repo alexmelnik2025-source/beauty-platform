@@ -64,7 +64,8 @@ type Ids = Record<
   | 'cardId'
   | 'feedId'
   | 'orderId'
-  | 'reservationId',
+  | 'reservationId'
+  | 'stopId',
   string
 >;
 
@@ -175,6 +176,7 @@ function validBody(route: Route): object {
       sourceVersion: 1,
       targetVersion: 1,
     };
+  if (p.endsWith('/platform-access/:stopId/reply')) return { text: 'Hacked' };
   if (p.endsWith('/appointments/:appointmentId/no-shows-paid')) return { version: 1 };
   if (p.endsWith('/appointments/:appointmentId/note')) return { version: 1, note: 'Visit' };
   if (p.endsWith('/reports/settlement/reminder'))
@@ -775,6 +777,16 @@ async function seedLocation(
     },
   });
   await ctx.prisma.giftVoucherSettings.create({ data: { locationId: org.locationId } });
+  const stop = await ctx.prisma.platformAccessEvent.create({
+    data: {
+      locationId: org.locationId,
+      channel: 'booking',
+      version: 1,
+      action: 'stop',
+      actorUserId: crypto.randomUUID(),
+      text: 'Checked by the platform',
+    },
+  });
   return {
     promoId: promo.id,
     orgId: org.orgId,
@@ -811,12 +823,16 @@ async function seedLocation(
     feedId: feed.id,
     orderId: order.id,
     reservationId: reservation.id,
+    stopId: stop.id,
   };
 }
 
 /** Everything organization B owns, to compare before and after the attack. */
 async function snapshotOf(ids: Ids) {
   return {
+    platform: await ctx.prisma.platformAccessEvent.findMany({
+      where: { locationId: ids.locationId },
+    }),
     organization: await ctx.prisma.organization.findUnique({ where: { id: ids.orgId } }),
     dossiers: await ctx.prisma.cosmeticCompliance.findMany({ where: { sellerId: ids.sellerId } }),
     sellers: await ctx.prisma.seller.findMany({
@@ -945,7 +961,7 @@ describe('tenant isolation', () => {
       name: "B's services and staff under A's own location",
       ids: () => ({ ...bobIds, orgId: aliceIds.orgId, locationId: aliceIds.locationId }),
       applies: (r) =>
-        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId)/.test(
+        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId|stopId)/.test(
           r.path,
         ) ||
         r.path.endsWith('/availability') ||
