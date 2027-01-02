@@ -86,6 +86,7 @@ export function RateSteps(
 ) {
   const { large, rows, update, whole, choose, steps, busy, locale, currency, error } = props;
   const w = rateStepWords[locale];
+  const choosing = props.choosing || typeof whole !== 'boolean';
   const plan = steps && { steps, wholeMonth: whole };
   const example = plan && validRatePlan(plan) ? stepExample(plan) : undefined;
   const field = (row: StepDraft, index: number, key: keyof StepDraft) => {
@@ -150,7 +151,7 @@ export function RateSteps(
       >
         <Text style={s.bold}>{w.add}</Text>
       </Pressable>
-      {props.choosing ? (
+      {choosing ? (
         <Text style={s.bold}>{w.method}</Text>
       ) : (
         <Pressable
@@ -165,7 +166,7 @@ export function RateSteps(
           <Text style={s.chosen}>{whole ? w.wholeShort : w.excessShort} ›</Text>
         </Pressable>
       )}
-      {(props.choosing ? [true, false] : []).map((all) => (
+      {(choosing ? [true, false] : []).map((all) => (
         <Pressable
           key={String(all)}
           accessibilityRole="radio"
