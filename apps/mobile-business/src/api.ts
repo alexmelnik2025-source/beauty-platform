@@ -1263,15 +1263,11 @@ export class BusinessApi {
     locationId: string,
     productId: string,
     quantity: number,
+    idempotencyKey?: string,
   ): Promise<Product> {
-    return this.authed<Product>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/restock`,
-      { quantity },
-    );
+    return this.changeStock(orgId, locationId, productId, 'restock', { quantity }, idempotencyKey);
   }
 
-  /** Task 441: "Historia magazynu" — the product's last stock changes. Owners and managers. */
   /** Task 445: "Odpis" — pieces used in the salon, damaged or lost. */
   writeOffProduct(
     orgId: string,
@@ -1279,12 +1275,35 @@ export class BusinessApi {
     productId: string,
     quantity: number,
     note?: string,
+    idempotencyKey?: string,
   ): Promise<Product> {
-    return this.authed<Product>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/write-off`,
+    return this.changeStock(
+      orgId,
+      locationId,
+      productId,
+      'write-off',
       note ? { quantity, note } : { quantity },
+      idempotencyKey,
     );
+  }
+
+  private changeStock(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    action: 'restock' | 'write-off',
+    body: { quantity: number; note?: string },
+    idempotencyKey?: string,
+  ): Promise<Product> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/${action}`,
+        init,
+        readJson<Product>,
+      );
+    });
   }
 
   /** Task 458: "Inwentaryzacja" — the pieces counted on the shelf replace what was written. */

@@ -20,6 +20,7 @@ import {
   stockRejected,
   type StockDraft,
   type DeliveryLine,
+  forOrder,
   needsReorder,
   orderQuantity,
   parseDelivery,
@@ -103,6 +104,7 @@ export function DeliveryCard(props: {
   salon: SalonChoice;
   products: Product[];
   onRefresh?: (products: Product[]) => void;
+  held?: ReadonlyMap<string, number>;
   sold30: ReadonlyMap<string, number>;
   onSaved: (result: StockDelivery) => void;
 }) {
@@ -183,12 +185,13 @@ export function DeliveryCard(props: {
   const sameList = Boolean(unconfirmed) && (sentWith === undefined || sentWith === supplier);
   const submitted = new Map(unconfirmed?.map((x) => [x.productId, x.quantity]));
   const parsed = shown.map((product) => {
+    const free = props.held ? forOrder(product, props.held) : product;
     const value =
       draft.pieces[product.id] ??
       (submitted.has(product.id)
         ? String(submitted.get(product.id))
-        : !sameList && needsReorder(product)
-          ? String(orderQuantity(product, props.sold30.get(product.id) ?? 0))
+        : !sameList && needsReorder(free)
+          ? String(orderQuantity(free, props.sold30.get(product.id) ?? 0))
           : '');
     return { product, value, n: parseDelivery(value) };
   });

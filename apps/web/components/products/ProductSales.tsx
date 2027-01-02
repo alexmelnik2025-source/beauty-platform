@@ -24,12 +24,14 @@ export function ProductSales({
   currency,
   canChange,
   completed,
+  onRemoved,
 }: {
   base: string;
   appointmentId: string;
   currency: string;
   canChange: boolean;
   completed: boolean;
+  onRemoved: () => void;
 }) {
   const { t, locale } = useI18n();
   const p = t.products;
@@ -122,7 +124,11 @@ export function ProductSales({
         }
       }
     } catch (err) {
-      if (field && err instanceof ApiError && err.code === 'OUT_OF_STOCK') {
+      if (
+        field &&
+        err instanceof ApiError &&
+        (err.code === 'OUT_OF_STOCK' || err.code === 'LOT_EXPIRED')
+      ) {
         setProblem({ field, text: errorText(t, err) });
       } else setActionError({ at, text: errorText(t, err) });
       throw err;
@@ -257,10 +263,13 @@ export function ProductSales({
                       disabled={busy}
                       aria-describedby={describedBy(`remove:${s.id}`)}
                       onClick={() =>
-                        void run(
-                          () => api<VisitProductSales>(`${url}/${s.id}`, { method: 'DELETE' }),
-                          `remove:${s.id}`,
-                        ).catch(() => undefined)
+                        void run(async () => {
+                          const result = await api<VisitProductSales>(`${url}/${s.id}`, {
+                            method: 'DELETE',
+                          });
+                          onRemoved();
+                          return result;
+                        }, `remove:${s.id}`).catch(() => undefined)
                       }
                     >
                       {p.removeSale}

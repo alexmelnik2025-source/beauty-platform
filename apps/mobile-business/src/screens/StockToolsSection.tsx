@@ -8,7 +8,7 @@ import { screenRead } from '../network';
 import { pluralForm } from '../plural';
 import { reportRange } from '../reports';
 import { shareCsv, shareText } from '../share';
-import { needsReorder, orderText, toOrderNames } from '../stock';
+import { forOrder, needsReorder, orderText, toOrderNames } from '../stock';
 import { Button, colors, ErrorText } from '../ui';
 import { csvTools, orderShareTools } from './csvTools';
 import { DeliveryCard } from './DeliveryCard';
@@ -37,6 +37,10 @@ export function StockToolsSection({
 }) {
   const p = t.products;
   const products = inventory?.products;
+  const held = useMemo(
+    () => new Map(inventory?.reserved?.map((row) => [row.productId, row.quantity])),
+    [inventory?.reserved],
+  );
   const [moreOpen, setMoreOpen] = useState(false);
   const [lowOpen, setLowOpen] = useState(false);
   /** Task 461: pieces sold at the visits of the last 30 days, by product. */
@@ -126,9 +130,9 @@ export function StockToolsSection({
       }
     }
     const suppliers = [...byName.values()].sort((a, b) => a.localeCompare(b));
-    const toOrder = (products ?? []).filter(needsReorder);
+    const toOrder = (products ?? []).map((x) => forOrder(x, held)).filter(needsReorder);
     return { countedSize: counted.length, stockPieces, stockValue, stockCost, suppliers, toOrder };
-  }, [products]);
+  }, [products, held]);
   const csvFor = suppliers.includes(csvSupplier) ? csvSupplier : '';
 
   const summary = useMemo(() => {
@@ -182,6 +186,7 @@ export function StockToolsSection({
       ) : null}
       {deliveryOpen && products && products.length > 0 ? (
         <DeliveryCard
+          held={held}
           key={'delivery.' + salon.orgId + '.' + salon.locationId}
           onRefresh={onProductsChanged}
           api={api}

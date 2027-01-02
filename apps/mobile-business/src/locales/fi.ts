@@ -1336,6 +1336,7 @@ export const fi: Dictionary = {
     stockCsvHint:
       'Kaikki tuotteet: hinta, varastossa, vähissä-raja, mitä tilata, ostohinta ja 30 päivän myynti – tilausta varten.',
     stockCsvFailed: 'Tiedoston tallennus ei onnistunut.',
+    lotExpired: 'Varastossa on vanhentunut erä. Myynti on estetty.',
     outOfStock: 'Varastossa ei ole tarpeeksi kappaleita – korjaa tuotteen saldo kohdassa ”Kauppa”.',
     reserved: 'Asiakkaat ovat varanneet tätä tuotetta. Peru ensin sen varaukset.',
     removeSaleFor: 'Poista tuote – {name}',

@@ -348,3 +348,166 @@ it('refuses another salon’s product, specialist or visit without recording a s
   expect(await ctx.prisma.productSale.count()).toBe(0);
   expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(0);
 });
+
+it.each(['restock', 'write-off'])(
+  'applies concurrent retries of a single %s once',
+  async (action) => {
+    const id = await product('Oil', 5);
+    const send = () =>
+      post(id + '/' + action, { quantity: 2 }).set('Idempotency-Key', 'single-stock-change');
+    const replies = await Promise.all([send(), send()]);
+    expect(replies.some((r) => r.status === 200)).toBe(true);
+    for (const res of replies)
+      if (res.status !== 200) {
+        expect(res.status).toBe(409);
+        expectError(res.body, 'REQUEST_IN_PROGRESS');
+      }
+    await send().expect(200);
+    expect(await stock(id)).toBe(action === 'restock' ? 7 : 3);
+  },
+);
+
+it('keeps the journal and stock reports in their original branch after removal and barcode reuse', async () => {
+  const { base, owner, manager } = salon;
+  const {
+    body: { id },
+  } = await ctx
+    .http()
+    .post(base + '/products')
+    .set(owner.auth)
+    .send({
+      name: 'Oil',
+      priceGrosze: 2500,
+      purchasePriceGrosze: 900,
+      supplier: 'Lab',
+      barcode: 'OIL69',
+    })
+    .expect(201);
+  await post(id + '/restock', { quantity: 5 }).expect(200);
+  await post(id + '/write-off', { quantity: 1, note: 'Damaged' }).expect(200);
+  await post('stocktake', { counts: [{ productId: id, quantity: 3 }] }).expect(200);
+  const path = '/products/' + id + '/stock-history';
+  const query = { from: dayAhead(-1), to: dayAhead(0) };
+  const read = (url: string) =>
+    ctx
+      .http()
+      .get(base + url)
+      .set(manager.auth);
+  const history = (await read(path).expect(200)).body;
+  expect(history.movements).toHaveLength(3);
+  const report = async () => (await read('/reports').query(query).expect(200)).body;
+  const { deliveries, writeOffs, stocktakes } = await report();
+  expect(deliveries).toMatchObject({ quantity: 5, costGrosze: 4500 });
+  expect(writeOffs.quantity).toBe(1);
+  expect(stocktakes.missingQuantity).toBe(1);
+  await ctx
+    .http()
+    .delete(base + '/products/' + id)
+    .set(owner.auth)
+    .expect(204);
+  await ctx
+    .http()
+    .post(base + '/products')
+    .set(owner.auth)
+    .send({ name: 'Other', priceGrosze: 100, barcode: 'OIL69' })
+    .expect(201);
+  expect((await read(path).expect(200)).body).toEqual(history);
+  expect(await report()).toMatchObject({ deliveries, writeOffs, stocktakes });
+  expect((await read('/reports/stock-history-csv').query(query).expect(200)).text).toContain(
+    'Damaged',
+  );
+  await post(id + '/restock', { quantity: 1 }).expect(404);
+  const other = await createOrgWithLocation(ctx, await signUp(ctx, 'another@example.org'), 'Other');
+  await ctx
+    .http()
+    .get(`/v1/organizations/${other.orgId}/locations/${other.locationId}${path}`)
+    .set(owner.auth)
+    .expect(404);
+  const branch = await ctx.prisma.location.create({
+    data: {
+      organizationId: salon.orgId,
+      name: 'Branch',
+      country: 'PL',
+      slug: 'another-branch',
+      city: 'Warszawa',
+      addressLine: 'Testowa 2',
+      postalCode: '00-001',
+    },
+  });
+  const url = `/v1/organizations/${salon.orgId}/locations/${branch.id}${path}`;
+  for (const member of [owner, manager]) await ctx.http().get(url).set(member.auth).expect(404);
+});
+
+it('requires both reports and shop for purchase prices, margins and suppliers, including CSV', async () => {
+  const { owner, manager, orgId, locationId, base } = salon;
+  const {
+    body: { id: productId },
+  } = await ctx
+    .http()
+    .post(base + '/products')
+    .set(owner.auth)
+    .send({ name: 'Gel', priceGrosze: 2500, purchasePriceGrosze: 900, supplier: 'Lab' })
+    .expect(201);
+  await post(productId + '/restock', { quantity: 2 }).expect(200);
+  await ctx
+    .http()
+    .post(base + '/counter-sales')
+    .set(owner.auth)
+    .set('Idempotency-Key', 'report-sale')
+    .send({
+      paymentMethod: 'card',
+      items: [{ productId, quantity: 1, available: 2, unitPriceGrosze: 2500 }],
+    })
+    .expect(201);
+  const member = await signUp(ctx, 'reports@example.org');
+  const { id } = await ctx.prisma.membership.create({
+    data: {
+      userId: member.userId,
+      organizationId: orgId,
+      role: 'staff',
+      staffAccess: 'reception',
+      locations: { create: { locationId } },
+    },
+  });
+  const query = { from: dayAhead(-1), to: dayAhead(0) };
+  const check = async (auth: typeof owner.auth, status: number, prices = false) => {
+    const report = await ctx
+      .http()
+      .get(base + '/reports')
+      .set(auth)
+      .query(query)
+      .expect(status);
+    const csv = await ctx
+      .http()
+      .get(base + '/reports/products-csv')
+      .set(auth)
+      .query({ ...query, locale: 'en' })
+      .expect(status);
+    if (status !== 200) return;
+    const { products, deliveries } = report.body;
+    expect(products.totalGrosze).toBe(2500);
+    expect(products.items[0].marginGrosze).toBe(prices ? 1600 : null);
+    expect(products.margin?.costGrosze ?? null).toBe(prices ? 900 : null);
+    expect(deliveries.costGrosze).toBe(prices ? 1800 : null);
+    expect(JSON.stringify(report.body).includes('"Lab"')).toBe(prices);
+    expect(csv.text.includes('Purchase price;Margin')).toBe(prices);
+    expect(csv.text.includes(';9.00;16.00')).toBe(prices);
+  };
+  await check(owner.auth, 200, true);
+  await check(manager.auth, 200, true);
+  await check(member.auth, 403);
+  for (const [viewReports, manageShop] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ] as const) {
+    await ctx.prisma.membership.update({
+      where: { id },
+      data: { staffAccess: 'specialist_pro', permissionOverrides: { viewReports, manageShop } },
+    });
+    await check(member.auth, viewReports ? 200 : 403, manageShop);
+  }
+  await ctx.prisma.membership.delete({ where: { id } });
+  await check(member.auth, 404);
+});

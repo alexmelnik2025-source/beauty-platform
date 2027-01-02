@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { RebookOfferSection } from './RebookOfferSection';
 import { invalidateSaleStock, ProductSalesSection } from './ProductSalesSection';
-import { ToHandSection } from './ToHandSection';
+import { invalidateVisitReservations, ToHandSection } from './ToHandSection';
 import { invalidateVisitVoucherPayments, VisitVoucherSection } from './VisitVoucherSection';
 import { CardLine, VisitClientCard, VisitCorrectionDialog } from './VisitCards';
 import { readVisitDue, settleVisit, VisitAmountChanged, visitMoney } from '../checkout';
@@ -160,6 +160,11 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
   const [usedProductsCard, setUsedProductsCard] = useState<ReactNode>(null);
   const [billSales, setBillSales] = useState<ReactNode>(null);
   const [salesBusy, setSalesBusy] = useState(false);
+  const [reservationKey, setReservationKey] = useState(0);
+  const refreshReservations = useCallback(() => {
+    invalidateVisitReservations(salon);
+    setReservationKey((key) => key + 1);
+  }, [salon]);
   const [salesKey, setSalesKey] = useState(0);
   const [soldTotal, setSoldTotal] = useState<number>();
   /** The reading of the sales that `soldTotal` comes from; an older one is not the bill any more. */
@@ -1140,6 +1145,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       {!lookOnly && (visit.status === 'confirmed' || visit.status === 'completed') ? (
         // Task Q3 (screen D): products the client put aside for this visit.
         <ToHandSection
+          key={`reservations-${reservationKey}`}
           visit={visit}
           timeZone={props.timeZone}
           api={api}
@@ -1156,6 +1162,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
       (visit.status === 'completed' || (props.canChange && visit.status === 'confirmed')) ? (
         // Task 396: products the client bought at the visit.
         <ProductSalesSection
+          onRemoved={refreshReservations}
           visitStaffId={visit.staff?.id}
           completed={visit.status === 'completed'}
           key={salesKey}

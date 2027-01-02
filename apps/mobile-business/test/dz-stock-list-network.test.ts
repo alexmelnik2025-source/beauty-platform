@@ -355,3 +355,34 @@ it('fails closed on a stalled staff permission check and retries without stale a
   expect(api.permissions).toHaveBeenCalledTimes(3);
   expect(render().find(historyCsv)).toBeUndefined();
 });
+
+it.each([
+  [words.writeOff, p.writeOffAdd, 'writeOffProduct'],
+  [words.receive, p.restockAdd, 'restockProduct'],
+] as const)(
+  'keeps the %s key across a lost response and renews it for the next action',
+  async (open, save, method) => {
+    const { api, press, render, wax } = setup();
+    api[method].mockRejectedValueOnce(new Error()).mockResolvedValue(wax);
+    api.products.mockResolvedValue({ products: [wax] });
+    const start = () => {
+      press(open);
+      render().items.find((c) => c.accessibilityLabel?.includes('Wax') && c.onChangeText)!
+        .onChangeText!('2');
+      press(save);
+    };
+    start();
+    await flush();
+    press(pl.day.refresh);
+    await flush();
+    press(save);
+    await flush();
+    start();
+    await flush();
+    const keys = api[method].mock.calls.map((call) => call.at(-1));
+    expect(keys).toHaveLength(3);
+    expect(keys[0]).toMatch(/^stock-/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  },
+);

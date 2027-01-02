@@ -323,7 +323,7 @@ function VisitProducts(props: Props) {
 
   if (props.checkout) {
     const { saleIds } = props.checkout;
-    // A sale taken off the bill later leaves its reservation as "handed".
+    // Ignore stale handovers while the reservations refresh after a removal.
     const given = handed.filter(
       (r) => r.saleId !== null && (!saleIds || !r.saleId || saleIds.includes(r.saleId)),
     );

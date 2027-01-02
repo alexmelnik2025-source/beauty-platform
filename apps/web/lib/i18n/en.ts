@@ -198,6 +198,7 @@ export const en: Dict = {
     WAITLIST_DATE: 'Choose a day from today to the last day the salon takes bookings for.',
     NOT_COMPLETED: 'First mark that the client came.',
     BARCODE_TAKEN: 'Another product of the salon already has this barcode.',
+    LOT_EXPIRED: 'There is an expired batch in stock. Sale blocked.',
     OUT_OF_STOCK: 'Not enough pieces in stock — correct the stock in “Produkty”.',
     PRODUCT_RESERVED:
       'Clients have pieces of this product reserved. Cancel its reservations first.',

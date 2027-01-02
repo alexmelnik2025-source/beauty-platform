@@ -92,6 +92,16 @@ const posts: [string, unknown, (api: BusinessApi, ...args: [string?]) => Promise
   ],
   [salon + '/staff', staff, (a, ...k) => a.createStaff('o', 'l', staff, ...k)],
   [org + '/customers', customer, (a, ...k) => a.createCustomer('o', customer, ...k)],
+  [
+    salon + '/products/p/restock',
+    { quantity: 2 },
+    (a, ...k) => a.restockProduct('o', 'l', 'p', 2, ...k),
+  ],
+  [
+    salon + '/products/p/write-off',
+    { quantity: 3, note: 'Damaged' },
+    (a, ...k) => a.writeOffProduct('o', 'l', 'p', 3, 'Damaged', ...k),
+  ],
   [salon + '/products/delivery', { items }, (a, ...k) => a.delivery('o', 'l', items, ...k)],
   [
     salon + '/products/stocktake',

@@ -21,7 +21,7 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import { ProductSalesSection } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
-import { ToHandSection } from './ToHandSection';
+import { invalidateVisitReservations, ToHandSection } from './ToHandSection';
 import { VisitActionLayout } from './VisitActionLayout';
 import { VisitVoucherSection } from './VisitVoucherSection';
 import { type RestMethod, useVoucherBalance, VoucherSplit } from './VoucherSplit';
@@ -123,6 +123,11 @@ function CheckoutForm({
   const [payout, setPayout] = useState<boolean>();
   const [usedProducts, setUsedProducts] = useState<ReactNode>(null);
   const [bill, setBill] = useState<ReactNode>(null);
+  const [reservationKey, setReservationKey] = useState(0);
+  const refreshReservations = useCallback(() => {
+    invalidateVisitReservations(salon);
+    setReservationKey((key) => key + 1);
+  }, [salon]);
   const [sales, setSales] = useState<VisitProductSales>();
   // Kept while the sales are read again after a handover, so the screen does not jump.
   const placeUsedProducts = useCallback((card: ReactNode) => {
@@ -371,6 +376,7 @@ function CheckoutForm({
       </Card>
       {usedProducts ? <Card>{usedProducts}</Card> : null}
       <ToHandSection
+        key={`reservations-${reservationKey}`}
         api={api}
         t={t}
         locale={locale}
@@ -431,6 +437,7 @@ function CheckoutForm({
               ))
             : null}
           <ProductSalesSection
+            onRemoved={refreshReservations}
             key={sumsKey}
             api={api}
             t={t}
