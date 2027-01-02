@@ -17,7 +17,8 @@ for (const locale of ['pl', 'de'] as const)
           page.on('request', (request) => {
             const path = new URL(request.url()).pathname;
             if (
-              /\/organizations\/org\/(customers|locations\/loc\/(reports|products|staff-alert-settings|shop\/catalog\/form))(\/|$)/.test(
+              // "Plan dnia" answers with the specialist's own figures (N34); no other report is asked for.
+              /\/organizations\/org\/(customers|locations\/loc\/(reports(?!\/plan$)|products|staff-alert-settings|shop\/catalog\/form))(\/|$)/.test(
                 path,
               )
             )
