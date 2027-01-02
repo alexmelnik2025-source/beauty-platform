@@ -115,3 +115,23 @@ export async function saveOwnCalendar(userId: string, locationId: string, own: b
   if (saved && unsavedCalendars.get(key) === choice) unsavedCalendars.delete(key);
   return saved;
 }
+
+// SecureStore cannot enumerate keys. Remember only this user's salon keys, never field values.
+export async function reconcileNativeDrafts(prefix: string, allowed: string[]) {
+  try {
+    const index = prefix + 'locations';
+    const raw = await SecureStore.getItemAsync(index);
+    const previous: unknown = raw && JSON.parse(raw);
+    if (Array.isArray(previous)) {
+      for (const key of previous) {
+        if (typeof key === 'string' && key.startsWith(prefix) && !allowed.includes(key)) {
+          await SecureStore.deleteItemAsync(key);
+        }
+      }
+    }
+    const next = JSON.stringify(allowed);
+    if (next !== raw) await SecureStore.setItemAsync(index, next);
+  } catch {
+    // A locked device must not replace the previous list before cleanup can be retried.
+  }
+}

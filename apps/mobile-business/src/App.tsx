@@ -1,7 +1,14 @@
 import { preferenceWords } from './locales/preferenceWords';
 import { SalonCurrencyContext } from './useSalonCountries';
 import { OfflineBanner } from './OfflineBanner';
-import { boundedRequest, BusinessNetwork, OfflineError, watchConnection } from './network';
+import {
+  boundedRequest,
+  BusinessNetwork,
+  isAccessDenial,
+  OfflineError,
+  watchConnection,
+} from './network';
+import { clearMissingWebDrafts, draftKey } from './draftScopes';
 import { restoreSalonDrafts, FormDrafts } from './formDrafts';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -23,6 +30,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError, BusinessApi, type Locale } from './api';
+import { forgetSalonReads } from './salonReadCache';
 import { samePermissions } from './rights';
 import { API_URL } from './config';
 import { errorText } from './errors';
@@ -38,7 +46,7 @@ import {
 } from './screens/NewSalonScreen';
 import { SalonsScreen, type SalonChoice } from './screens/SalonsScreen';
 import { SignInScreen } from './screens/SignInScreen';
-import { readLocale, saveLocale, tokenStore } from './storage';
+import { readLocale, reconcileNativeDrafts, saveLocale, tokenStore } from './storage';
 import { BusinessNetworkContext, Button, colors, ErrorText } from './ui';
 
 type Salon = SalonChoice & {
@@ -76,6 +84,7 @@ export default function App() {
   const [pendingOrganization, setPendingOrganization] = useState<PendingOrganization | null>(null);
   const organizationAttempt = useRef<OrganizationAttempt | null>(null);
   const salonDrafts = useRef(new Map<string, Salon['drafts']>());
+  const erasing = useRef<Promise<unknown> | null>(null);
   const starting = useRef<Promise<void> | null>(null);
   const storageFailed = useRef(false);
   const loggingOut = useRef<Promise<void> | null>(null);
@@ -154,14 +163,20 @@ export default function App() {
           return;
         }
         restoring = false;
+        if (erasing.current) await erasing.current;
         const me = await api.me();
         const choices: Salon[] = [];
         const userId = me.user?.id;
         for (const org of me.organizations) {
           if (!org.id?.trim()) throw new Error('Missing organization id');
-          for (const location of await api.locations(org.id)) {
+          const locations = await api.locations(org.id).catch((error: unknown) => {
+            // Access may have ended between /me and the list of locations.
+            if (isAccessDenial(error)) return [];
+            throw error;
+          });
+          for (const location of locations) {
             if (!location.id?.trim()) throw new Error('Missing location id');
-            const scope = userId && JSON.stringify([userId, org.id, location.id]);
+            const scope = userId && draftKey(userId, org.id, location.id);
             let drafts = scope ? salonDrafts.current.get(scope) : undefined;
             if (!drafts) {
               drafts = await restoreSalonDrafts(userId, org.id, location.id);
@@ -179,6 +194,20 @@ export default function App() {
               drafts,
             });
           }
+        }
+        if (userId) {
+          const prefix = draftKey(userId) + '.';
+          const allowed = choices.map(({ orgId, locationId }) =>
+            draftKey(userId, orgId, locationId),
+          );
+          for (const [scope, store] of salonDrafts.current) {
+            if (scope.startsWith(prefix) && !allowed.includes(scope)) {
+              salonDrafts.current.delete(scope);
+              await store.discard();
+            }
+          }
+          if (Platform.OS === 'web') clearMissingWebDrafts(prefix, allowed);
+          else await reconcileNativeDrafts(prefix, allowed);
         }
         await clearCompletedSalons(
           choices.filter((choice) => choice.role === 'owner').map((choice) => choice.orgId),
@@ -242,24 +271,69 @@ export default function App() {
   }, [api]);
 
   const salon = stage.kind === 'day' ? stage.salon : null;
+  const choices = stage.kind === 'day' ? stage.choices : null;
   useLayoutEffect(() => {
-    if (!salon) return;
+    if (!salon || !choices) return;
     let pending: AbortController | undefined;
+    const organization = `/v1/organizations/${encodeURIComponent(salon.orgId)}`;
+    function lost(error: ApiError, removed: Salon[]) {
+      if (network.access !== access || !api.signedIn) return;
+      network.access = undefined;
+      pending?.abort();
+      network.reset();
+      setStage({ kind: 'failed', error });
+
+      // Unmount immediately, but do not restore the same keys until device writes finish.
+      const stores = new Set(removed.map((item) => item.drafts));
+      for (const item of removed) forgetSalonReads(item);
+      for (const [scope, store] of salonDrafts.current) {
+        if (stores.has(store)) salonDrafts.current.delete(scope);
+      }
+      erasing.current = Promise.allSettled([...stores].map((store) => store.discard()));
+    }
     const access: NonNullable<BusinessNetwork['access']> = {
-      resource: `/v1/organizations/${encodeURIComponent(salon.orgId)}/permissions`,
+      organization,
+      resource: organization + '/permissions',
+      lost: (error) =>
+        lost(
+          error,
+          choices.filter((item) => item.orgId === salon.orgId),
+        ),
       async refresh() {
         if (pending || !api.signedIn) return;
         pending = new AbortController();
         const { signal } = pending;
         const initial = access.initial;
+        // A temporary failure of one check must not hide a denial from the other.
+        function checkDenial(error: unknown) {
+          if (!signal.aborted && isAccessDenial(error)) access.lost?.(error);
+        }
         try {
-          const { me } = await api.permissions(salon.orgId, signal);
-          if (signal.aborted || !api.signedIn) return;
+          const [catalog] = await Promise.all([
+            api.permissions(salon.orgId, signal).catch(checkDenial),
+            api.locations(salon.orgId, signal).then((locations) => {
+              if (
+                signal.aborted ||
+                !Array.isArray(locations) ||
+                locations.some((item) => typeof item?.id !== 'string' || !item.id.trim())
+              )
+                return;
+              const available = new Set(locations.map((item) => item.id));
+              if (available.has(salon.locationId)) return;
+              lost(
+                new ApiError(404, 'Location not found', 'NOT_FOUND'),
+                choices.filter(
+                  (item) => item.orgId === salon.orgId && !available.has(item.locationId),
+                ),
+              );
+            }, checkDenial),
+          ]);
+          if (!catalog || !catalog.me || signal.aborted || !api.signedIn) return;
+          const { me } = catalog;
           if (
-            initial &&
             salon.role === me.role &&
-            initial.role === me.role &&
-            samePermissions(initial.permissions, me.permissions)
+            (!initial ||
+              (initial.role === me.role && samePermissions(initial.permissions, me.permissions)))
           )
             return;
 
@@ -280,14 +354,6 @@ export default function App() {
               ),
             };
           });
-        } catch (error) {
-          // A denied catalog can mean membership was revoked. Retry via the salon list.
-          if (!signal.aborted && error instanceof ApiError && error.status === 403)
-            setStage((current) =>
-              current.kind === 'day' && current.salon === salon
-                ? { kind: 'failed', error }
-                : current,
-            );
         } finally {
           if (pending?.signal === signal) pending = undefined;
         }
@@ -306,7 +372,7 @@ export default function App() {
       pending?.abort();
       subscription.remove();
     };
-  }, [api, network, salon]);
+  }, [api, network, salon, choices]);
 
   const openFreshSalonList = useCallback(() => {
     setPendingOrganization(null);
