@@ -2622,6 +2622,7 @@ model CounterSale {
   location Location      @relation(fields: [locationId], references: [id], onDelete: Cascade)
   customer Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   lines    ProductSale[]
+  voucherUse GiftVoucherUse?
 
   @@index([locationId, createdAt])
   @@index([customerId])
@@ -2825,7 +2826,9 @@ model GiftVoucherUse {
   undoneByUserId  String?   @map("undone_by_user_id") @db.Uuid
   /// Task 540: the visit it paid for ("Zapłać bonem" in the visit card); null = paid at the till.
   appointmentId   String?   @map("appointment_id") @db.Uuid
+  counterSaleId   String?   @unique @map("counter_sale_id") @db.Uuid
 
+  counterSale CounterSale? @relation(fields: [counterSaleId], references: [id], onDelete: Cascade)
   voucher     GiftVoucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
   appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
 

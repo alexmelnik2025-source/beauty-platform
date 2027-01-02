@@ -30,7 +30,7 @@ export const STREET: Buyer = { kind: 'street' };
 
 export type CounterMethod = 'cash' | 'card' | 'blik';
 /** "onBill" = paid together with the visit. */
-export type PayChoice = CounterMethod | 'onBill';
+export type PayChoice = CounterMethod | 'voucher' | 'onBill';
 
 /** The server takes at most 99 pieces of one product and 50 products in one sale. */
 const MAX_PIECES = 99;

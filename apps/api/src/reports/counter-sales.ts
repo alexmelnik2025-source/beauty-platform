@@ -2,7 +2,8 @@ import type { PaymentMethod, Prisma } from '../generated/prisma/client';
 
 /**
  * Products sold over the counter in a period, without a visit or an order. A sale belongs to the
- * day it was recorded and its money came by one method. Cancelled sales are not here.
+ * day it was recorded. The till reads only the cash/card/BLIK amounts, while reports also
+ * count the voucher payment towards the full product revenue.
  */
 export async function counterSales(
   db: Prisma.TransactionClient,
@@ -16,6 +17,7 @@ export async function counterSales(
       id: true,
       createdAt: true,
       paymentMethod: true,
+      voucherUse: { select: { amountGrosze: true } },
       createdByUserId: true,
       customer: { select: { name: true } },
       lines: {
@@ -40,13 +42,23 @@ export async function counterSales(
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
-  const byMethod = new Map<PaymentMethod, number>();
+  const byMethod = new Map<PaymentMethod | 'voucher', number>();
   let totalGrosze = 0;
   const sales = rows.map((sale) => {
     const total = sale.lines.reduce((sum, l) => sum + l.quantity * l.unitPriceGrosze, 0);
-    byMethod.set(sale.paymentMethod, (byMethod.get(sale.paymentMethod) ?? 0) + total);
+    const voucherGrosze = sale.voucherUse?.amountGrosze ?? 0;
+    const remainder = total - voucherGrosze;
+    const methods: (PaymentMethod | 'voucher')[] = [];
+    if (voucherGrosze) {
+      methods.push('voucher');
+      byMethod.set('voucher', (byMethod.get('voucher') ?? 0) + voucherGrosze);
+    }
+    if (!voucherGrosze || remainder) {
+      methods.push(sale.paymentMethod);
+      byMethod.set(sale.paymentMethod, (byMethod.get(sale.paymentMethod) ?? 0) + remainder);
+    }
     totalGrosze += total;
-    return { ...sale, totalGrosze: total };
+    return { ...sale, totalGrosze: total, voucherGrosze, methods };
   });
   return { sales, byMethod, totalGrosze };
 }

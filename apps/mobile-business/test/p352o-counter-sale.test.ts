@@ -14,6 +14,7 @@ type Control = {
   children?: ReactNode;
   disabled?: boolean;
   onPress?: () => void;
+  onChangeText?: (text: string) => void;
 };
 
 // Keep the real Button (including its synchronous press lock) and checkout layout.
@@ -156,7 +157,7 @@ async function open() {
       ),
     );
   await render(true);
-  return { read, sell, render };
+  return { api, read, sell, render, store };
 }
 
 async function checkout() {
@@ -273,4 +274,77 @@ it('keeps the cart editable after a definite refusal and submits the corrected m
   expect(sell.mock.calls[1]![2]).toEqual({ ...original, paymentMethod: 'cash' });
   expect(sell.mock.calls[1]![3]).not.toBe(key);
   expect(text(fill(w.done, { amount: total }))?.role).toBe('heading');
+});
+
+function typeCode(value: string) {
+  const field = [...controls].find((c) => c.accessibilityLabel === t.checkout.code);
+  if (!field?.onChangeText) throw new Error('Missing voucher field');
+  return act(async () => field.onChangeText!(value));
+}
+
+it('N102 checks the code and requires a fresh top-up choice after a balance change', async () => {
+  const { api, sell } = await open();
+  const lookup = vi
+    .spyOn(api, 'counterVoucherBalance')
+    .mockResolvedValueOnce({ balanceGrosze: 1000, validUntil: null, status: 'active' })
+    .mockResolvedValueOnce({ balanceGrosze: 1001, validUntil: null, status: 'active' });
+  sell
+    .mockRejectedValueOnce(new ApiError(409, 'changed', 'VOUCHER_BALANCE_CHANGED'))
+    .mockResolvedValueOnce({
+      ...receipt,
+      paymentMethod: 'voucher',
+      voucherGrosze: 1001,
+      restMethod: 'blik',
+    });
+  await checkout();
+  await press(t.checkout.voucher);
+  await typeCode('abcd');
+  expect(lookup).not.toHaveBeenCalled();
+  expect(button(sellAll)?.disabled).toBe(true);
+  await typeCode('abcd-2345');
+  expect(lookup).toHaveBeenCalledWith('org', 'loc', 'ABCD2345', expect.any(AbortSignal));
+  expect(button(sellAll)?.disabled).toBe(true);
+  const topUp = (amount: string) =>
+    fill(t.checkout.topUp, { amount }) + ': ' + t.checkout.restBy.blik;
+  await press(topUp('10,01\u00a0zł'));
+  await press(sellAll, 2);
+  expect(sell).toHaveBeenCalledTimes(1);
+  expect(sell.mock.calls[0]![2]).toMatchObject({
+    paymentMethod: 'voucher',
+    voucherCode: 'ABCD2345',
+    voucherGrosze: 1000,
+    restMethod: 'blik',
+  });
+  expect(lookup).toHaveBeenCalledTimes(2);
+  expect(button(sellAll)?.disabled).toBe(true);
+  await press(topUp('10\u00a0zł'));
+  await press(sellAll);
+  expect(sell.mock.calls[1]![2]).toMatchObject({ voucherGrosze: 1001, restMethod: 'blik' });
+  expect(sell.mock.calls[1]![2]).not.toHaveProperty('tipGrosze');
+  expect(text(fill(w.done, { amount: total }))).toBeDefined();
+});
+
+it('N102 retries a fully covered sale with its original key without storing the code or looking it up twice', async () => {
+  const { api, sell, render, store } = await open();
+  const lookup = vi
+    .spyOn(api, 'counterVoucherBalance')
+    .mockResolvedValue({ balanceGrosze: 3000, validUntil: null, status: 'active' });
+  sell
+    .mockRejectedValueOnce(new Error('timeout'))
+    .mockResolvedValueOnce({ ...receipt, paymentMethod: 'voucher', voucherGrosze: 2001 });
+  await checkout();
+  await press(t.checkout.voucher);
+  await typeCode('ABCD2345');
+  await press(sellAll);
+  expect(sell.mock.calls[0]![2]).toMatchObject({ voucherGrosze: 2001, voucherCode: 'ABCD2345' });
+  expect(sell.mock.calls[0]![2]).not.toHaveProperty('restMethod');
+  expect(JSON.stringify([...store.snapshot()])).not.toContain('ABCD2345');
+  await render(false);
+  await render(true);
+  expect(button(w.repeat)?.disabled).toBe(true);
+  await typeCode('ABCD2345');
+  await press(w.repeat);
+  expect(lookup).toHaveBeenCalledTimes(1);
+  expect(sell.mock.calls[1]).toEqual(sell.mock.calls[0]);
+  expect(text(fill(w.done, { amount: total }))).toBeDefined();
 });

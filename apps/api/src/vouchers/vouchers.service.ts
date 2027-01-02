@@ -51,6 +51,22 @@ export function statusOf(v: GiftVoucher, today: string): GiftVoucherResponse['st
   return 'active';
 }
 
+export async function voucherBalance(
+  db: Prisma.TransactionClient,
+  location: Location,
+  code: string,
+): Promise<VisitVoucherBalanceResponse> {
+  const voucher = await db.giftVoucher.findUnique({
+    where: { locationId_code: { locationId: location.id, code } },
+  });
+  if (!voucher) throw notFound('Gift voucher');
+  return {
+    balanceGrosze: voucher.balanceGrosze,
+    validUntil: voucher.validUntil ? dateString(voucher.validUntil) : null,
+    status: statusOf(voucher, localToday(Date.now(), location.timezone)),
+  };
+}
+
 /**
  * Task 490: "Bony podarunkowe" — gift vouchers the salon sells at its own till (no payment
  * systems: the money is taken as for a visit). The client pays with the voucher in parts until
@@ -358,15 +374,7 @@ export class VouchersService {
   ): Promise<VisitVoucherBalanceResponse> {
     const location = await this.access.readable(m, locationId);
     await this.appointments.changeable(m, userId, locationId, appointmentId);
-    const voucher = await this.prisma.giftVoucher.findUnique({
-      where: { locationId_code: { locationId, code } },
-    });
-    if (!voucher) throw notFound('Gift voucher');
-    return {
-      balanceGrosze: voucher.balanceGrosze,
-      validUntil: voucher.validUntil ? dateString(voucher.validUntil) : null,
-      status: statusOf(voucher, localToday(Date.now(), location.timezone)),
-    };
+    return voucherBalance(this.prisma, location, code);
   }
 
   /** "Sprawdź bon": everyone in the salon, by the code the client shows (any letter case, spaces). */
@@ -541,6 +549,12 @@ export class VouchersService {
     if (!voucher) throw notFound('Gift voucher');
     const use = await this.prisma.giftVoucherUse.findFirst({ where: { id: useId, voucherId } });
     if (!use) throw notFound('Gift voucher payment');
+    if (use.counterSaleId && !use.undoneAt)
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'COUNTER_SALE_PAID',
+        'Cancel the sale to undo this payment',
+      );
     if (use.checkout && !use.undoneAt)
       throw new AppException(
         HttpStatus.CONFLICT,

@@ -1,9 +1,18 @@
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
 import { localDateSchema } from '../scheduling/scheduling.schemas';
+import { giftVoucherCodeSchema } from '../vouchers/vouchers.schemas';
 
 /** How a client pays at the counter. */
-const method = z.enum(['cash', 'card', 'blik']);
+const restMethod = z.enum(['cash', 'card', 'blik']);
+const method = restMethod.or(z.literal('voucher'));
+const voucherGrosze = z
+  .number()
+  .int()
+  .min(1)
+  .max(10_000_000)
+  .optional()
+  .describe('The amount covered by the voucher as shown at checkout, in grosze');
 /** As PostgreSQL returns it, so ids can be compared. */
 const uuid = z.uuid().toLowerCase();
 const money = (what: string) => z.number().int().describe(`${what}, in grosze`);
@@ -32,6 +41,9 @@ export const counterSaleInputSchema = z
     paymentMethod: method
       .nullable()
       .describe('null = the client pays with the visit in `appointmentId`, which is not paid yet'),
+    voucherCode: giftVoucherCodeSchema.optional(),
+    voucherGrosze,
+    restMethod: restMethod.optional(),
     saleStaffId: z
       .uuid()
       .nullable()
@@ -46,6 +58,25 @@ export const counterSaleInputSchema = z
       .optional()
       .describe('Sold to another client; only for those who see the client list'),
   })
+  .refine(
+    (v) => {
+      if (v.paymentMethod !== 'voucher')
+        return (
+          v.voucherCode === undefined && v.voucherGrosze === undefined && v.restMethod === undefined
+        );
+      const total = v.items.reduce((sum, item) => sum + item.unitPriceGrosze * item.quantity, 0);
+      return (
+        !!v.voucherCode &&
+        v.voucherGrosze !== undefined &&
+        v.voucherGrosze <= total &&
+        (v.restMethod !== undefined) === v.voucherGrosze < total
+      );
+    },
+    {
+      path: ['voucherCode'],
+      message: 'A voucher needs its code, amount and a payment method for any remainder',
+    },
+  )
   .refine((v) => !(v.appointmentId && v.customerId), {
     path: ['customerId'],
     message: 'Either a visit or a client',
@@ -67,6 +98,8 @@ export const counterSaleSchema = responseSchema(
     appointmentId: z.string().nullable().describe('The visit whose bill has the products'),
     totalGrosze: money('Total'),
     paymentMethod: method.nullable(),
+    voucherGrosze,
+    restMethod: restMethod.optional(),
     sellerName: z.string().nullable().describe('Who is credited; null = the salon'),
     lines: z.array(
       z.strictObject({
@@ -151,9 +184,10 @@ export const daySalesSchema = responseSchema(
             }),
           ),
           totalGrosze: money('Total; an order includes its delivery'),
+          voucherGrosze,
           paymentMethod: z
-            .enum(['cash', 'card', 'blik', 'transfer', 'other'])
-            .describe('Orders count as "other", as in the till'),
+            .enum(['cash', 'card', 'blik', 'transfer', 'other', 'voucher'])
+            .describe('Payment of the remainder, voucher for full coverage, other for orders'),
           sellerName: z.string().nullable().describe('null = the salon'),
           recordedByName: z.string().nullable().describe('Who recorded it; null for an order'),
         }),

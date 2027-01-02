@@ -1484,7 +1484,7 @@ export class ReportsService {
         unitPriceGrosze: true,
         unitCostGrosze: true,
         appointment: { select: { startAt: true, staff: staffName } },
-        counterSale: { select: { paymentMethod: true } },
+        counterSale: { select: { paymentMethod: true, voucherUse: { select: { id: true } } } },
       },
       orderBy: [{ appointment: { startAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -1505,6 +1505,7 @@ export class ReportsService {
           unitCostGrosze: s.unitCostGrosze,
           vatGrosze: rules(local.date).products.vat(s.quantity * s.unitPriceGrosze),
           counterMethod: s.counterSale?.paymentMethod ?? null,
+          counterVoucher: !!s.counterSale?.voucherUse,
         };
       }),
       locale,
@@ -2492,7 +2493,7 @@ export class ReportsService {
           name: line.name,
           quantity: line.quantity,
           staff: line.saleStaff,
-          methods: amount ? [sale.paymentMethod] : [],
+          methods: amount ? sale.methods : [],
           cost: line.unitCostGrosze === null ? null : line.quantity * line.unitCostGrosze,
           from: { kind: 'counter', customerName },
         });
@@ -2506,11 +2507,9 @@ export class ReportsService {
         row.productsGrosze += amount;
         row.totalGrosze += amount;
       }
-      if (sale.totalGrosze)
-        payments.set(
-          sale.paymentMethod,
-          (payments.get(sale.paymentMethod) ?? 0) + sale.totalGrosze,
-        );
+    }
+    for (const [method, amount] of counter.byMethod) {
+      if (amount) payments.set(method, (payments.get(method) ?? 0) + amount);
     }
     // Shop orders are the salon's: no specialist sees or earns them. Paid as the till counts them.
     let ordersGrosze = 0;

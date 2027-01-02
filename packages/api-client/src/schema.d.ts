@@ -2447,6 +2447,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/gift-voucher-balance/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check a voucher for a counter sale
+         * @description Sellers at this location only. Unknown code → 404. Shares the staff limit of 20 checks per hour.
+         */
+        get: operations["CounterSalesController_balance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/locations/{locationId}/counter-sales": {
         parameters: {
             query?: never;
@@ -2458,7 +2478,7 @@ export interface paths {
         put?: never;
         /**
          * Sell products over the counter
-         * @description Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet.
+         * @description Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet. For voucher payment send voucherCode, the displayed voucherGrosze and restMethod only for a shortfall. Balance changes → 409 VOUCHER_BALANCE_CHANGED. Voucher attempts share the staff check limit.
          */
         post: operations["CounterSalesController_sell"];
         delete?: never;
@@ -2478,7 +2498,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a whole counter sale: the money goes and the pieces come back
-         * @description Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED.
+         * @description Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED. Refunds the voucher portion unless cancelled (409 VOUCHER_CANCELLED).
          */
         post: operations["CounterSalesController_cancel"];
         delete?: never;
@@ -7995,8 +8015,11 @@ export interface components {
             appointmentId: string | null;
             /** @description Total, in grosze */
             totalGrosze: number;
-            /** @enum {string|null} */
-            paymentMethod: "cash" | "card" | "blik" | null;
+            paymentMethod: (("cash" | "card" | "blik") | "voucher") | null;
+            /** @description The amount covered by the voucher as shown at checkout, in grosze */
+            voucherGrosze?: number;
+            /** @enum {string} */
+            restMethod?: "cash" | "card" | "blik";
             /** @description Who is credited; null = the salon */
             sellerName: string | null;
             lines: {
@@ -8730,11 +8753,13 @@ export interface components {
                 }[];
                 /** @description Total; an order includes its delivery, in grosze */
                 totalGrosze: number;
+                /** @description The amount covered by the voucher as shown at checkout, in grosze */
+                voucherGrosze?: number;
                 /**
-                 * @description Orders count as "other", as in the till
+                 * @description Payment of the remainder, voucher for full coverage, other for orders
                  * @enum {string}
                  */
-                paymentMethod: "cash" | "card" | "blik" | "transfer" | "other";
+                paymentMethod: "cash" | "card" | "blik" | "transfer" | "other" | "voucher";
                 /** @description null = the salon */
                 sellerName: string | null;
                 /** @description Who recorded it; null for an order */
@@ -11612,7 +11637,7 @@ export interface components {
                 totalGrosze: number;
                 payments: {
                     /** @enum {string} */
-                    method: "cash" | "card" | "blik" | "transfer" | "other";
+                    method: "cash" | "card" | "blik" | "transfer" | "other" | "voucher";
                     /** @description Paid this way, in hundredths of the salon currency */
                     amountGrosze: number;
                 }[];
@@ -18126,6 +18151,28 @@ export interface operations {
             };
         };
     };
+    CounterSalesController_balance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitVoucherBalance"];
+                };
+            };
+        };
+    };
     CounterSalesController_sell: {
         parameters: {
             query?: never;
@@ -18151,7 +18198,12 @@ export interface operations {
                         available: number | null;
                     }[];
                     /** @description null = the client pays with the visit in `appointmentId`, which is not paid yet */
-                    paymentMethod: ("cash" | "card" | "blik") | null;
+                    paymentMethod: (("cash" | "card" | "blik") | "voucher") | null;
+                    voucherCode?: string;
+                    /** @description The amount covered by the voucher as shown at checkout, in grosze */
+                    voucherGrosze?: number;
+                    /** @enum {string} */
+                    restMethod?: "cash" | "card" | "blik";
                     /** @description Owner and manager only: an active specialist, or null for the salon (default) */
                     saleStaffId?: string | null;
                     /**

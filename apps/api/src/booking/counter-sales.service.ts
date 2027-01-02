@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { IDEMPOTENCY_KEY } from '../common/idempotency.interceptor';
+import { RateLimiterService } from '../common/rate-limiter.service';
 import type { MembershipContext } from '../common/request-context';
 import { serializable } from '../common/serializable';
 import type { Location, Prisma } from '../generated/prisma/client';
@@ -18,6 +19,9 @@ import {
   salonSaleMarket,
 } from '../shop/country-settings';
 import { heldQuantities } from '../shop/put-aside';
+import { limitStaffVoucherChecks } from '../vouchers/public-vouchers.controller';
+import { voucherBalance } from '../vouchers/vouchers.service';
+import { takeVoucher } from './checkout';
 import type {
   CancelledCounterSale,
   CounterClients,
@@ -53,6 +57,7 @@ export class CounterSalesService {
     private readonly audit: AuditService,
     private readonly products: ProductsService,
     private readonly customers: CustomersService,
+    private readonly limiter: RateLimiterService,
   ) {}
 
   /** Anyone who works at the location: an active specialist, reception, or who runs the shop. */
@@ -150,6 +155,12 @@ export class CounterSalesService {
     };
   }
 
+  async balance(m: MembershipContext, userId: string, locationId: string, code: string) {
+    const location = await this.seller(m, userId, locationId);
+    limitStaffVoucherChecks(this.limiter, userId);
+    return voucherBalance(this.prisma, location, code);
+  }
+
   async sell(
     m: MembershipContext,
     userId: string,
@@ -169,6 +180,7 @@ export class CounterSalesService {
       if (m.role === 'staff' && !m.permissions.frontDesk) throw forbidden();
       await this.customers.requireListed(m, input.customerId);
     }
+    let counted = false;
     const scope = `counter-sale:${location.id}:${userId}`;
     const requestHash = createHash('sha256').update(JSON.stringify(input)).digest('hex');
     return serializable(this.prisma, async (tx) => {
@@ -182,6 +194,11 @@ export class CounterSalesService {
             'This Idempotency-Key was used for a different request',
           );
         return previous.responseBody as unknown as CounterSaleResponse;
+      }
+      // A direct payment is a code check too. Replays and transaction retries are not new guesses.
+      if (input.paymentMethod === 'voucher' && !counted) {
+        limitStaffVoucherChecks(this.limiter, userId);
+        counted = true;
       }
       if (previous) await tx.idempotencyKey.deleteMany({ where: { id: previous.id } });
       const sold = await this.write(tx, m, userId, location, input);
@@ -277,7 +294,8 @@ export class CounterSalesService {
       const sale = await tx.counterSale.create({
         data: {
           locationId,
-          paymentMethod: input.paymentMethod,
+          paymentMethod:
+            input.paymentMethod === 'voucher' ? (input.restMethod ?? 'other') : input.paymentMethod,
           customerId: visit?.customerId ?? input.customerId ?? null,
           createdByUserId: userId,
           createdAt,
@@ -318,10 +336,27 @@ export class CounterSalesService {
       remaining: available === null ? null : available - quantity,
     }));
     const totalGrosze = lines.reduce((sum, line) => sum + line.totalGrosze, 0);
+    const split =
+      input.paymentMethod === 'voucher'
+        ? {
+            voucherGrosze: input.voucherGrosze,
+            ...(input.restMethod ? { restMethod: input.restMethod } : {}),
+          }
+        : {};
+    if (id && input.paymentMethod === 'voucher')
+      await takeVoucher(
+        tx,
+        location,
+        { counterSaleId: id },
+        { ...input, tipGrosze: 0 },
+        totalGrosze,
+        userId,
+      );
     if (id)
       await this.record(tx, m, userId, 'counter_sale.created', id, {
         totalGrosze,
         paymentMethod: input.paymentMethod,
+        ...split,
         saleStaffId: sellerId,
       });
     return {
@@ -329,6 +364,7 @@ export class CounterSalesService {
       appointmentId: id ? null : visit!.id,
       totalGrosze,
       paymentMethod: input.paymentMethod,
+      ...split,
       sellerName: seller?.displayName ?? null,
       lines,
     };
@@ -355,7 +391,7 @@ export class CounterSalesService {
       await tx.$queryRaw`SELECT id FROM counter_sale WHERE id = ${saleId}::uuid FOR UPDATE`;
       const sale = await tx.counterSale.findUniqueOrThrow({
         where: { id: saleId },
-        include: { lines: { orderBy: { productId: 'asc' } } },
+        include: { voucherUse: true, lines: { orderBy: { productId: 'asc' } } },
       });
       if (sale.cancelledAt) return sale.cancelledAt;
       const date = instantToLocal(sale.createdAt.getTime(), location.timezone).date;
@@ -365,12 +401,25 @@ export class CounterSalesService {
       });
       if (close && close.closedAt >= sale.createdAt)
         throw conflict('DAY_CLOSED', 'The till of that day is already closed');
+      // As in sell, lock products before the voucher.
       const ids = sale.lines.flatMap((line) => line.productId ?? []);
       if (ids.length)
         await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+      const at = new Date();
+      if (sale.voucherUse) {
+        const { id, voucherId, amountGrosze } = sale.voucherUse;
+        const restored = await tx.giftVoucher.updateMany({
+          where: { id: voucherId, locationId, cancelledAt: null },
+          data: { balanceGrosze: { increment: amountGrosze } },
+        });
+        if (!restored.count) throw conflict('VOUCHER_CANCELLED', 'The voucher was cancelled');
+        await tx.giftVoucherUse.update({
+          where: { id },
+          data: { undoneAt: at, undoneByUserId: userId },
+        });
+      }
       await tx.productSale.deleteMany({ where: { counterSaleId: saleId } });
       for (const line of sale.lines) await returnStock(tx, line, userId);
-      const at = new Date();
       await tx.counterSale.update({
         where: { id: saleId },
         data: { cancelledAt: at, cancelledByUserId: userId },
@@ -379,6 +428,7 @@ export class CounterSalesService {
       await this.record(tx, m, userId, 'counter_sale.cancelled', saleId, {
         totalGrosze: sale.lines.reduce((sum, l) => sum + l.quantity * l.unitPriceGrosze, 0),
         paymentMethod: sale.paymentMethod,
+        ...(sale.voucherUse ? { voucherGrosze: sale.voucherUse.amountGrosze } : {}),
         items: sale.lines.map((l) => ({ name: l.name, quantity: l.quantity })),
       });
       return at;
@@ -418,7 +468,11 @@ export class CounterSalesService {
         ms: s.createdAt.getTime(),
         items: items(s.lines),
         totalGrosze: s.totalGrosze,
-        paymentMethod: s.paymentMethod,
+        paymentMethod:
+          s.voucherGrosze && s.voucherGrosze === s.totalGrosze
+            ? ('voucher' as const)
+            : s.paymentMethod,
+        ...(s.voucherGrosze ? { voucherGrosze: s.voucherGrosze } : {}),
         sellerName: s.lines[0]?.saleStaff?.displayName ?? null,
         recordedByName: names.get(s.createdByUserId) ?? null,
       })),

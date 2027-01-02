@@ -109,7 +109,10 @@ export const salonReportSchema = responseSchema(
         sales: z.number().int(),
         totalGrosze: money('Products sold over the counter; also in `products`'),
         payments: z.array(
-          z.strictObject({ method: paymentMethodSchema, amountGrosze: money('Paid this way') }),
+          z.strictObject({
+            method: z.enum([...paymentMethodSchema.options, 'voucher']),
+            amountGrosze: money('Paid this way'),
+          }),
         ),
       })
       .optional()
