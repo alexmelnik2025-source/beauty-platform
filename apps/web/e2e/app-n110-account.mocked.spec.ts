@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
+import { deleteAccountWords } from '../../mobile-client/src/screens/deleteAccountWords';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
+import { oneSalon } from './delete-account-fixture';
 import { serveApp } from './mobile-app';
 
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -121,14 +123,21 @@ for (const locale of ['pl', 'de'] as const) {
             });
 
             await test.step('Delete the client account', async () => {
-              const remove = second.getByRole('button', {
-                name: locale === 'pl' ? /usuń konto/i : /konto löschen/i,
+              const w = deleteAccountWords[locale];
+              const bodies: unknown[] = [];
+              await second.route('**/v1/client/account/deletion', (route) =>
+                route.fulfill({ json: oneSalon }),
+              );
+              await second.route('**/v1/client/account/delete', (route) => {
+                bodies.push(route.request().postDataJSON());
+                return route.fulfill({ json: { visits: oneSalon.visits } });
               });
-              await expect(
-                remove,
-                'Account deletion must be available in the client profile',
-              ).toBeVisible({ timeout: 3000 });
-              await remove.click();
+              await button(second, w.link).click();
+              await button(second, w.forever).click();
+              await expect(second.getByText(w.done, { exact: true })).toBeVisible();
+              expect(bodies).toEqual([{ revision: 'r1' }]);
+              await button(second, w.ready).click();
+              await openVisitsSignIn(second);
               await expect(
                 second.getByRole('textbox', { name: t.signIn.email, exact: true }),
               ).toBeVisible();
