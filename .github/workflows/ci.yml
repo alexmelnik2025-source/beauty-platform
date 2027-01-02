@@ -7,7 +7,8 @@ on:
     # Logs and task lists change nothing that runs. Their pull requests are still checked.
     paths-ignore: ['docs/**']
   # A draft gets only the quick checks (unit tests, format, lint, types, build): it cannot be merged.
-  # "Ready for review" starts all of them.
+  # "Ready for review" starts all of them. Codex's drafts get none (owner 02.01.2027): they are
+  # joined into one pull request a few times a day, and that one gets every check.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
@@ -72,6 +73,7 @@ jobs:
 
   # The tests of the apps and packages, which need no database.
   unit-tests:
+    if: ${{ !(github.event.pull_request.draft == true && startsWith(github.head_ref, 'codex/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -101,6 +103,7 @@ jobs:
           [ "${{ needs.api-tests.result }}" = success ] && [ "${{ needs.unit-tests.result }}" = success ]
 
   static-checks:
+    if: ${{ !(github.event.pull_request.draft == true && startsWith(github.head_ref, 'codex/')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
