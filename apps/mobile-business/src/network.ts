@@ -1,7 +1,11 @@
 import { ApiError, type PermissionCatalog } from './api';
 
+/** A 404 counts only with our server's code: a proxy's empty 404 must not erase a salon's drafts. */
 export function isAccessDenial(error: unknown): error is ApiError {
-  return error instanceof ApiError && (error.status === 403 || error.status === 404);
+  return (
+    error instanceof ApiError &&
+    (error.status === 403 || (error.status === 404 && error.code === 'NOT_FOUND'))
+  );
 }
 
 /** A failed write may already have reached the server. Only reads wait for a retry. */

@@ -94,7 +94,7 @@ for (const width of [320, 390])
             });
           });
           await page.goto(salonUrl());
-          await button(page, /Adam · Strzyżenie$/)
+          await button(page, /Adam · Strzyżenie( · .+)?$/)
             .first()
             .click();
           const checkout = visitCheckout(page, lang);

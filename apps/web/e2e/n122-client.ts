@@ -11,7 +11,7 @@ import { walletWords } from '../../mobile-client/src/screens/walletWords';
 import { cartText, marketText } from '../../mobile-client/src/shop';
 import { mockBookingAccount } from './booking-account';
 import { bookVisit, product } from './booking-done-fixture';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { recentMarketSalons, salonStock, mockCartSchedule } from './market-fixture';
 import { serveApp } from './mobile-app';
 import { button, date, twice } from './n122-doubletap';
@@ -324,9 +324,12 @@ export function clientScenarios(locale: 'pl' | 'de') {
           if (past) {
             const pickup = button(page, visitProductsWords[locale].pickup + ': ' + item.name);
             const next = button(page, t.visitProducts.saveForNext + ': ' + item.name);
+            await putAside(page, item.name, locale).click();
             const first = await twice(pickup, path + '/products/pickup');
             expect(first.postDataJSON()).toEqual({ productId: item.id, quantity: 1 });
             await expect(pickup).toHaveCount(0);
+            // Putting a product aside closes its ways; the other one is still open to the client.
+            if (!(await next.isVisible())) await putAside(page, item.name, locale).click();
             const second = await twice(next, path + '/products/next');
             expect(second.postDataJSON()).toEqual({ productId: item.id, quantity: 1 });
             await expect(next).toHaveCount(0);
