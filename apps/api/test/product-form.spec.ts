@@ -128,9 +128,12 @@ it('keeps drafts private and publishes a single card with independent stock and 
   const list = (await shop()).body;
   expect(list.products).toMatchObject([
     { variantLabel: '100 ml', available: true, priceGrosze: 12000 },
-    { variantLabel: '50 ml', available: false, priceGrosze: 9000, compareAtPriceGrosze: 12000 },
+    { variantLabel: '50 ml', available: false, priceGrosze: 9000 },
   ]);
-  expect(list.products[0]).not.toHaveProperty('compareAtPriceGrosze');
+  for (const offer of list.products) {
+    expect(offer).not.toHaveProperty('compareAtPriceGrosze');
+    expect(offer).not.toHaveProperty('lowestPrice30dGrosze');
+  }
   await verifiedSeller(ctx, locationId, owner.userId);
   const market = (await ctx.http().get('/v1/public/shop/products').expect(200)).body;
   expect(market.products).toMatchObject([
@@ -144,7 +147,7 @@ it('keeps drafts private and publishes a single card with independent stock and 
   ]);
   for (const publicBody of [list, market])
     expect(JSON.stringify(publicBody)).not.toMatch(
-      /purchasePrice|margin|stockQuantity|sku|supplier|draftData/i,
+      /purchasePrice|margin|stockQuantity|sku|supplier|draftData|compareAtPrice|lowestPrice30d/i,
     );
   const inventory = await ctx
     .http()
