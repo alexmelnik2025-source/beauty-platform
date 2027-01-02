@@ -50,8 +50,10 @@ it.each(['   ', 'wysoki', '🍋'.repeat(1000)])(
 it.each(LOCALES)('keeps company, salon and validation prompts distinct in %s', (locale) => {
   const labels = newSalonLabels[locale];
   expect(new Set(Object.values(labels).map((value) => value.trim())).size).toBe(6);
-  expect(labels.orgName).toMatch(/\?$/);
-  expect(labels.locationName).toMatch(/\?$/);
+  // Greek writes its question mark as a semicolon.
+  const question = locale === 'el' ? /;$/ : /\?$/;
+  expect(labels.orgName).toMatch(question);
+  expect(labels.locationName).toMatch(question);
 });
 
 it.each(LOCALES)('preserves long names and the full %s selection count on chips', (locale) => {
