@@ -35,6 +35,7 @@ import { guestOrders, rememberGuestOrder } from './market/guestMarket';
 import { pickupMessage, pickupWords } from './pickupWords';
 import { isActive, orderCode, orderStages, orderWords, statusText } from './orderWords';
 import { marketWords, productCount } from './marketWords';
+import { LinkRow } from './market/LinkRow';
 import { ProductPhoto } from './market/ProductCard';
 import { carrierName, TrackingAction, orderFreshMs, reuseOrders } from './ShippingOrders';
 import { themedStyles, useTheme } from '../theme';
@@ -211,19 +212,7 @@ export function OrdersRow({
   onPress: () => void;
 }) {
   const label = visitCopy[locale].ordersTab + ' (' + count + ')';
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={s.ordersRow}
-    >
-      <Text style={s.ordersLabel}>{label}</Text>
-      <Text aria-hidden style={s.ordersArrow}>
-        ›
-      </Text>
-    </Pressable>
-  );
+  return <LinkRow label={label} onPress={onPress} />;
 }
 
 function when(o: Ticket, locale: Locale) {
@@ -723,18 +712,6 @@ function TicketForm({
 }
 const s = themedStyles(() => ({
   list: { padding: 16, gap: 16, paddingBottom: 50, backgroundColor: colors.background },
-  ordersRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 48,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: colors.background,
-  },
-  ordersLabel: { ...wrapText, flex: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
-  ordersArrow: { fontSize: 20, fontWeight: '600', color: colors.ink },
   tabs: { flexDirection: 'row', backgroundColor: colors.soft, padding: 4, borderRadius: 14 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, padding: 4 },
   selected: { backgroundColor: colors.segment },

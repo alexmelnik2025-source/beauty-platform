@@ -1,7 +1,7 @@
 import type { Locale } from '../../mobile-client/src/api';
 import { basketParts } from '../../mobile-client/src/locales/basketParts';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
-import type { MarketBasket, MarketProfile } from '../../mobile-client/src/api';
+import type { MarketBasket, MarketHome, MarketProfile } from '../../mobile-client/src/api';
 
 const poland: MarketProfile['countries'][number] = {
   country: 'PL',
@@ -43,6 +43,52 @@ export function mockEmptyBasket(page: Page) {
     calculation: null,
   };
   return page.route('**/v1/client/market/basket', (route) => route.fulfill({ json }));
+}
+
+/** The client's basket on the server: what is put into it stays. */
+export async function mockStoredBasket(page: Page, offers: NonNullable<MarketHome['buyAgain']>) {
+  const inside = new Map<string, number>();
+  let revision = 0;
+  await page.route('**/v1/client/market/basket**', (r) => {
+    const id = new URL(r.request().url()).pathname.split('/')[6];
+    if (r.request().method() !== 'GET' && id) {
+      const { quantity } = r.request().postDataJSON() as { quantity: number };
+      if (quantity) inside.set(id, quantity);
+      else inside.delete(id);
+      revision++;
+    }
+    const items = offers
+      .filter((p) => inside.has(p.marketOfferId))
+      .map((p) => ({
+        marketOfferId: p.marketOfferId,
+        catalogProductId: p.catalogProductId,
+        name: p.name,
+        variantLabel: p.variantLabel,
+        brand: p.brand,
+        photoId: null,
+        seller: p.salon.name,
+        quantity: 1,
+        priceGrosze: p.priceGrosze,
+        previousPriceGrosze: null,
+        totalGrosze: p.priceGrosze,
+      }));
+    const totalGrosze = items.reduce((sum, p) => sum + p.totalGrosze, 0);
+    const pickup = { at: null, timezone: 'Europe/Warsaw', lapsed: false };
+    const salon = { ...offers[0]!.salon, addressLine: 'Prosta 1' };
+    return r.fulfill({
+      json: {
+        revision,
+        country: 'PL',
+        currency: 'PLN',
+        parts: items.length ? [{ salon, pickup, items, subtotalGrosze: totalGrosze }] : [],
+        unavailable: [],
+        totalGrosze,
+        calculation: items.length
+          ? { version: String(revision), expiresAt: '', confirmed: false }
+          : null,
+      } as unknown as MarketBasket,
+    });
+  });
 }
 
 export async function recentMarketSalons(page: Page, ...salons: { slug: string; name: string }[]) {

@@ -3499,6 +3499,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client/cosmetics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Moje kosmetyki": used at my visits, recommended by my specialist, bought by me
+         * @description Task N62. Three separate lists, newest first, one line per product; nothing is suggested automatically. `offer` has the current price and only what is on sale.
+         */
+        get: operations["ClientCosmeticsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/client/market/favorites": {
         parameters: {
             query?: never;
@@ -11797,6 +11817,12 @@ export interface components {
                     marketOfferId: string;
                     name: string;
                     variantLabel: string | null;
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    brand: string | null;
+                    photoId: string | null;
                     checkoutSeller?: {
                         legalName: string;
                         registrationNumber: string;
@@ -12118,6 +12144,116 @@ export interface components {
                 visits: number;
                 /** @description Start of the latest of these visits */
                 lastVisitAt: string;
+            }[];
+        };
+        MyCosmetics: {
+            used: {
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+                /** Format: date-time */
+                at: string;
+                timezone: string;
+                /** @description What the client can buy now; null = not on sale. */
+                offer: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                } | null;
+                /** Format: uuid */
+                appointmentId: string;
+                staff: string;
+            }[];
+            recommended: {
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+                /** Format: date-time */
+                at: string;
+                timezone: string;
+                /** @description What the client can buy now; null = not on sale. */
+                offer: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                } | null;
+                /** Format: uuid */
+                appointmentId: string;
+                staff: string;
+            }[];
+            bought: {
+                name: string;
+                brand: string | null;
+                variantLabel: string | null;
+                photoId: string | null;
+                salon: {
+                    slug: string;
+                    name: string;
+                    city: string;
+                };
+                /** Format: date-time */
+                at: string;
+                timezone: string;
+                /** @description What the client can buy now; null = not on sale. */
+                offer: {
+                    /** Format: uuid */
+                    productId: string;
+                    /** Format: uuid */
+                    marketOfferId: string;
+                    /** Format: uuid */
+                    catalogProductId: string;
+                    name: string;
+                    brand: string | null;
+                    variantLabel: string | null;
+                    photoId: string | null;
+                    priceGrosze: number;
+                    currency: string;
+                    salon: {
+                        slug: string;
+                        name: string;
+                        city: string;
+                    };
+                } | null;
             }[];
         };
         MyWaitlist: {
@@ -23132,6 +23268,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientMarketingPreference"];
+                };
+            };
+        };
+    };
+    ClientCosmeticsController_list: {
+        parameters: {
+            query?: {
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyCosmetics"];
                 };
             };
         };

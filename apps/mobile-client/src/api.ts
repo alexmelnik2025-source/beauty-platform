@@ -107,6 +107,8 @@ export type MarketCountry = MarketProfile['countries'][number];
 export type PromoQuote = components['schemas']['PromoQuote'];
 export type ShopList = components['schemas']['PublicShopList'];
 export type MarketHome = components['schemas']['MarketHome'];
+export type MasterPicks = components['schemas']['MasterPicks'];
+export type MyCosmetics = components['schemas']['MyCosmetics'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
 /** Task A20L: the signed-in client's Market basket and the order made from it. */
@@ -555,6 +557,20 @@ export class ClientApi {
       `/v1/client/appointments/${encodeURIComponent(id)}/products`,
       { productId, quantity, ...options },
     );
+  }
+
+  /** What the specialist of this visit recommended and still can be bought. */
+  masterPicks(id: string): Promise<MasterPicks> {
+    return this.authed<MasterPicks>(
+      'GET',
+      `/v1/client/appointments/${encodeURIComponent(id)}/products/picks`,
+    );
+  }
+
+  /** N62: used at my visits, recommended by my specialist and bought by me, each on its own. */
+  myCosmetics(country?: string, signal?: AbortSignal): Promise<MyCosmetics> {
+    const query = country ? '?country=' + encodeURIComponent(country) : '';
+    return this.authed<MyCosmetics>('GET', '/v1/client/cosmetics' + query, undefined, {}, signal);
   }
 
   /** Task Q3 (screen C): products used at my visit, and my next visit in that salon. */

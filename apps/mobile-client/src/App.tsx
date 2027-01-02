@@ -830,6 +830,7 @@ export default function App() {
               onBook={openBooking}
               onSessionEnded={sessionEnded}
               onChanged={reloadVisits}
+              onBuyAgain={repeatOrder}
             />
           )}
           {finder?.kind === 'appearance' ? (

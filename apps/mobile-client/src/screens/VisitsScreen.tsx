@@ -697,6 +697,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       onBook={props.onBook}
       onChanged={visitChanged}
       onSessionEnded={onSessionEnded}
+      onBuyAgain={props.onBuyAgain}
     />
   );
 

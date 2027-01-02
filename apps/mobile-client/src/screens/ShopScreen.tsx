@@ -51,7 +51,10 @@ import { noticeText } from './market/BasketParts';
 import { quantityOf } from './market/sharedBasket';
 import { useSharedBasket } from './market/useSharedBasket';
 import { MarketCatalog, initialCatalog } from './market/MarketCatalog';
+import { LinkRow } from './market/LinkRow';
 import { MarketProduct } from './market/MarketProduct';
+import { MyCosmetics } from './market/MyCosmetics';
+import { marketHomeWords } from './marketHomeWords';
 import { homeBlocks, MarketHome, NearButton, VisitItems } from './market/MarketHome';
 import { homeRow, type HomeItem } from './market/homeItems';
 import { useMarketHome } from './market/useMarketHome';
@@ -256,7 +259,7 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
   const pending = !!market && !profile && !market.error;
   const blocked = !!profile && !country && (!!profile.selection || profile.countries.length !== 1);
   // Everything of the home leads here or to a product; the Market root closes it.
-  const [atVisit, setAtVisit] = useState(false);
+  const [page, setPage] = useState<'visit' | 'mine'>();
   const blocks = useMarketHome(api, {
     country,
     city: profile?.selection?.address?.city,
@@ -264,7 +267,12 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
     active: props.active && !pending && !blocked,
   });
   const { home } = blocks;
-  const visit = atVisit ? home?.nextVisit : undefined;
+  const visit = page === 'visit' ? home?.nextVisit : undefined;
+  const mine = page === 'mine' && props.signedIn;
+  const toggleItem = (item: HomeItem) => {
+    const row = homeRow(item, country);
+    void change(row.id, [row], inBasket(chosen, row.offers[0]!) ? 0 : 1);
+  };
   const openItem = (item: HomeItem) =>
     setOpen({ id: item.catalogProductId, offerId: item.productId });
   const [sheet, setSheet] = useState<{ gone?: string[] } | null>(null);
@@ -527,17 +535,33 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
             onAdd={(card, offer) => add(offer, offerRows(card, country))}
             onDelivery={(card, offer) => add(offer, offerRows(card, country), true)}
           />
-        ) : visit ? (
+        ) : visit || mine ? (
           <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 48 }}>
-            <Button kind="link" label={t.shop.backToShop} onPress={() => setAtVisit(false)} />
-            <VisitItems
-              key={api.sessionId}
-              api={api}
-              visit={visit}
-              locale={locale}
-              t={t}
-              onOpen={openItem}
-            />
+            <Button kind="link" label={t.shop.backToShop} onPress={() => setPage(undefined)} />
+            {visit ? (
+              <VisitItems
+                key={api.sessionId}
+                api={api}
+                visit={visit}
+                locale={locale}
+                t={t}
+                onOpen={openItem}
+              />
+            ) : (
+              <MyCosmetics
+                key={api.sessionId}
+                api={api}
+                locale={locale}
+                t={t}
+                country={country}
+                actions={{ basket: chosen, onOpen: openItem, onToggle: toggleItem }}
+                onSaved={() => {
+                  setCatalog({ ...initialCatalog, savedOnly: true });
+                  setPage(undefined);
+                }}
+                onSessionEnded={props.onSessionEnded}
+              />
+            )}
           </ScrollView>
         ) : null}
         {/* Keep the virtualized list and its scroll position while viewing a product. */}
@@ -545,15 +569,20 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
           <View
             style={{
               flex: 1,
-              display: (open && !pending && !blocked) || visit ? 'none' : 'flex',
+              display: (open && !pending && !blocked) || visit || mine ? 'none' : 'flex',
             }}
           >
             <MarketCatalog
               // A failed read must stay reachable: its message and retry are on the orders screen.
               orders={
-                (orders.rows.length > 0 || !!orders.failure) && (
-                  <OrdersRow locale={locale} count={orders.count} onPress={tabs.onOrders} />
-                )
+                <>
+                  {(orders.rows.length > 0 || !!orders.failure) && (
+                    <OrdersRow locale={locale} count={orders.count} onPress={tabs.onOrders} />
+                  )}
+                  {props.signedIn && (
+                    <LinkRow label={marketHomeWords[locale].mine} onPress={() => setPage('mine')} />
+                  )}
+                </>
               }
               personal={homeBlocks(home).personal}
               folded={homeBlocks(home).personal || blocks.waiting}
@@ -563,16 +592,13 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
                     home={home!}
                     locale={locale}
                     t={t}
-                    onVisit={() => setAtVisit(true)}
+                    onVisit={() => setPage('visit')}
                     actions={{
                       basket: chosen,
                       saved: saved.ids,
                       onSave: saved.toggle,
                       onOpen: openItem,
-                      onToggle: (item) => {
-                        const row = homeRow(item, country);
-                        void change(row.id, [row], inBasket(chosen, row.offers[0]!) ? 0 : 1);
-                      },
+                      onToggle: toggleItem,
                     }}
                   />
                 ) : blocks.waiting ? (
@@ -622,8 +648,8 @@ function ShopContent(props: ShopProps & ReturnType<typeof useShopBasket>) {
                   ? closeSheet
                   : open
                     ? () => setOpen(null)
-                    : visit
-                      ? () => setAtVisit(false)
+                    : visit || mine
+                      ? () => setPage(undefined)
                       : props.onBack
               }
               onRetry={stock.retry}

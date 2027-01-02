@@ -17,6 +17,7 @@ GET /v1/client/appointments/:id/products
 GET /v1/client/appointments/:id/products/picks
 GET /v1/client/appointments/:id/products/used
 GET /v1/client/appointments/:id/review
+GET /v1/client/cosmetics
 GET /v1/client/export
 GET /v1/client/favorite-specialists
 GET /v1/client/favorites

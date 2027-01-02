@@ -119,6 +119,8 @@ async function offers(db: Db, ctx: Context, filter: Prisma.ProductWhereInput) {
       marketOfferId: true,
       name: true,
       variantLabel: true,
+      variantPhotoId: true,
+      catalogProduct: { select: { id: true, brand: true, photo: { select: { id: true } } } },
       priceGrosze: true,
       stockQuantity: true,
       location: { select: { name: true, city: true } },
@@ -184,6 +186,10 @@ export async function clientPicks(db: Db, id: string, email: string) {
       currency: ctx.market.currency,
       items: rows.map((p) => ({
         ...pickView(p),
+        productId: p.id,
+        catalogProductId: p.catalogProduct!.id,
+        brand: p.catalogProduct!.brand,
+        photoId: p.variantPhotoId ?? p.catalogProduct!.photo?.id ?? null,
         checkoutSeller: sellerForCheckout(p.sellerOffer),
         comparisons: others
           .filter((o) => o.sellerOffer?.variantId === p.sellerOffer?.variantId)

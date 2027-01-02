@@ -1,5 +1,6 @@
 import { AccountDeletionController } from './account-deletion.controller';
 import { AccountDeletionService } from './account-deletion.service';
+import { ClientCosmeticsController } from './client-cosmetics.controller';
 import { ClientMarketingController } from './client-marketing.controller';
 import { ClientReturnsController } from '../shop/order-returns.controller';
 import { ClientBasketController } from './client-basket.controller';
@@ -55,6 +56,7 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientOrdersController,
     ClientMarketController,
     ClientMarketingController,
+    ClientCosmeticsController,
     MarketFavoritesController,
     ClientShippingController,
     ClientReturnsController,

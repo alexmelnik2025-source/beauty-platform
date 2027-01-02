@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import type { ClientApi, Locale, MarketHome as Home } from '../../api';
 import { useMarketPrice } from '../../clientMarket';
-import { distanceText, formatInstant, formatMoment } from '../../format';
+import { distanceText, formatMoment } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
 import { inBasket, type Basket } from '../../shop';
 import { colors, Heading, Pressable } from '../../ui';
@@ -15,6 +15,7 @@ import { useLargeText } from '../useLargeText';
 import { BlockTitle } from './BlockTitle';
 import { homeCard, homeRow, type HomeItem } from './homeItems';
 import { ProductCard, ProductPhoto } from './ProductCard';
+import { shortDate } from './shortDate';
 import { VisitPickup } from './VisitPickup';
 
 /** At most four blocks with the categories; "near you" gives its place to what is this person's. */
@@ -27,10 +28,6 @@ export function homeBlocks(home: Home | undefined) {
   };
 }
 
-export function shortDate(iso: string, timeZone: string, locale: Locale) {
-  return formatInstant(iso, locale, { timeZone, day: 'numeric', month: 'long' });
-}
-
 /** One product of a list: its picture and name open it, the button puts it into the basket. */
 export function ProductRow({
   item,
@@ -40,24 +37,30 @@ export function ProductRow({
   action,
   onOpen,
 }: {
-  item: HomeItem;
+  /** Without a price it is not on sale now: there is nothing to open. */
+  item: Pick<HomeItem, 'name' | 'brand' | 'variantLabel' | 'photoId'> &
+    Partial<Pick<HomeItem, 'priceGrosze' | 'currency'>>;
   note?: string;
   first: boolean;
   locale: Locale;
   action?: ReactNode;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
   useTheme();
   const large = useLargeText();
   const marketPrice = useMarketPrice();
   const name = [item.brand, item.name].filter(Boolean).join(' · ');
-  const price = marketPrice(item.priceGrosze, item.currency, locale);
+  const price =
+    item.priceGrosze !== undefined && item.currency
+      ? marketPrice(item.priceGrosze, item.currency, locale)
+      : '';
   const details = [item.variantLabel, note].filter(Boolean).join(' · ');
   return (
     <View style={[styles.row, !first && styles.line, large && styles.stacked]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={[name, details, price].filter(Boolean).join(', ')}
+        disabled={!onOpen}
         onPress={onOpen}
         style={[styles.open, large && { flex: undefined }]}
       >
@@ -67,7 +70,7 @@ export function ProductRow({
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={styles.name}>{name}</Text>
           {!!details && <Text style={styles.muted}>{details}</Text>}
-          <Text style={styles.name}>{price}</Text>
+          {!!price && <Text style={styles.name}>{price}</Text>}
         </View>
       </Pressable>
       {action}

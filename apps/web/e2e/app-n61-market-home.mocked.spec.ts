@@ -4,9 +4,8 @@ import { pl } from '../../mobile-client/src/locales/pl';
 import { buyAgainWords } from '../../mobile-client/src/screens/buyAgainWords';
 import { marketHomeWords } from '../../mobile-client/src/screens/marketHomeWords';
 import { marketWords } from '../../mobile-client/src/screens/marketWords';
-import type { MarketBasket } from '../../mobile-client/src/api';
 import { enlargeText } from './app-audit-client-fixture';
-import { mockClientMarket, mockMarketCountries } from './market-fixture';
+import { mockClientMarket, mockMarketCountries, mockStoredBasket } from './market-fixture';
 import { serveApp } from './mobile-app';
 
 const w = marketHomeWords.pl;
@@ -72,50 +71,6 @@ const catalogue = Array.from({ length: 8 }, (_, i) => ({
   ],
 }));
 
-/** The client's basket on the server: what is put into it stays. */
-async function mockBasket(page: Page) {
-  const inside = new Map<string, number>();
-  let revision = 0;
-  await page.route('**/v1/client/market/basket**', (r) => {
-    const id = new URL(r.request().url()).pathname.split('/')[6];
-    if (r.request().method() !== 'GET' && id) {
-      const { quantity } = r.request().postDataJSON() as { quantity: number };
-      if (quantity) inside.set(id, quantity);
-      else inside.delete(id);
-      revision++;
-    }
-    const items = mine.masterPicks.items
-      .filter((p) => inside.has(p.marketOfferId))
-      .map((p) => ({
-        marketOfferId: p.marketOfferId,
-        catalogProductId: p.catalogProductId,
-        name: p.name,
-        variantLabel: p.variantLabel,
-        brand: p.brand,
-        photoId: null,
-        seller: 'Studio L',
-        quantity: 1,
-        priceGrosze: p.priceGrosze,
-        previousPriceGrosze: null,
-        totalGrosze: p.priceGrosze,
-      }));
-    const totalGrosze = items.reduce((sum, p) => sum + p.totalGrosze, 0);
-    const pickup = { at: null, timezone: 'Europe/Warsaw', lapsed: false };
-    const salon = { ...visit.items[0]!.salon, addressLine: 'Prosta 1' };
-    return r.fulfill({
-      json: {
-        revision,
-        country: 'PL',
-        currency: 'PLN',
-        parts: items.length ? [{ salon, pickup, items, subtotalGrosze: totalGrosze }] : [],
-        unavailable: [],
-        totalGrosze,
-        calculation: null,
-      } as unknown as MarketBasket,
-    });
-  });
-}
-
 async function open(page: Page, signedIn: boolean, home: object | null) {
   const asked: URLSearchParams[] = [];
   const reserved: unknown[] = [];
@@ -123,7 +78,7 @@ async function open(page: Page, signedIn: boolean, home: object | null) {
   if (signedIn) {
     await page.addInitScript(() => localStorage.setItem('beauty.client.session', 'n61-test'));
     await mockClientMarket(page, 'n61-test');
-    await mockBasket(page);
+    await mockStoredBasket(page, mine.masterPicks.items);
     await page.route('**/v1/client/me', (r) =>
       r.fulfill({ json: { id: 'client', email: 'client@example.test', locale: 'pl' } }),
     );
