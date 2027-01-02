@@ -1,8 +1,9 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
-import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, Text, View } from 'react-native';
 import { useKeyboardFooter } from '../../KeyboardSafe';
 import { Button, colors } from '../../ui';
 import { useLargeText } from '../useLargeText';
+import { themedStyles } from '../../theme';
 
 /** A new screen: a screen reader goes to its heading, again when the title changes. */
 export function useFocusHeading(title: string) {
@@ -123,7 +124,7 @@ export function StepFooter(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   header: { gap: 8 },
   nav: {
     flexDirection: 'row',
@@ -156,4 +157,4 @@ const styles = StyleSheet.create({
   price: { maxWidth: '100%', fontSize: 18, fontWeight: '700', color: colors.ink },
   service: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
   details: { flexShrink: 1, fontSize: 14, color: colors.muted },
-});
+}));

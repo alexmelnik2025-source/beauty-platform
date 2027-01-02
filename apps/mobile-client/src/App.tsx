@@ -1,16 +1,7 @@
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { StatusBar } from 'expo-status-bar';
 import { Activity, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AppState,
-  BackHandler,
-  Linking,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AppState, BackHandler, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import {
   SafeAreaInsetsContext,
   SafeAreaProvider,
@@ -55,6 +46,10 @@ import { rememberViewed, type RecentSalon } from './recent';
 import { recentOwner } from './recentOwner';
 import { recentSalonsStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
+import type { ThemeName } from './palette';
+import { AppearanceScreen } from './screens/AppearanceScreen';
+import { BrandContext, ThemeContext, themedStyles } from './theme';
+import { chooseTheme, startTheme } from './themeChoice';
 
 type Stage =
   | { kind: 'loading' }
@@ -73,6 +68,7 @@ type Finder =
     }
   | { kind: 'pushVisit'; id: string }
   | { kind: 'deleteAccount' }
+  | { kind: 'appearance' }
   | { kind: 'buyVoucher'; salon?: VoucherSalon }
   | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
@@ -131,6 +127,9 @@ export default function App() {
     [],
   );
   const [locale, setLocale] = useState<Locale>(deviceLocale);
+  // The whole app is drawn again from here, and every open screen stays where it is.
+  const [theme, setTheme] = useState(startTheme);
+  const changeTheme = useCallback((next: ThemeName) => setTheme(chooseTheme(next)), []);
   const [stage, setStage] = useState<Stage>({ kind: 'loading' });
   const [finderPath, setFinderPath] = useState<Finder[]>([]);
   const finder = finderPath.at(-1);
@@ -425,6 +424,7 @@ export default function App() {
     sessionVersion.current++;
     signedOut();
   }, [signedOut]);
+  const openAppearance = useCallback(() => setFinderPath([{ kind: 'appearance' }]), []);
   const openDeleteAccount = useCallback(() => setFinderPath([{ kind: 'deleteAccount' }]), []);
 
   const signingOut = useRef<Promise<void> | null>(null);
@@ -500,6 +500,7 @@ export default function App() {
         person={stage.person}
         onLocale={changeLocale}
         onSignOut={signOut}
+        onAppearance={openAppearance}
         onDeleteAccount={openDeleteAccount}
         onSessionEnded={sessionEnded}
         onBook={openBooking}
@@ -513,7 +514,7 @@ export default function App() {
   const content = (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root}>
-        <StatusBar style="dark" />
+        <StatusBar style={colors.dark ? 'light' : 'dark'} />
         <View style={styles.content}>
           <View
             style={
@@ -603,7 +604,7 @@ export default function App() {
                       accountScreen('visits')
                     ) : (
                       <View style={styles.guest}>
-                        <TabIcon id="visits" color={colors.accent} />
+                        <TabIcon id="visits" color={colors.ink} />
                         <Text role="heading" style={styles.title}>
                           {t.discovery.emptyVisits}
                         </Text>
@@ -674,6 +675,9 @@ export default function App() {
               onChanged={reloadVisits}
             />
           )}
+          {finder?.kind === 'appearance' ? (
+            <AppearanceScreen t={t} locale={locale} onTheme={changeTheme} onBack={back} />
+          ) : null}
           {/* Stays after the account is gone: it says what was cancelled. */}
           {finder?.kind === 'deleteAccount' ? (
             <DeleteAccountScreen
@@ -727,24 +731,26 @@ export default function App() {
             />
           ) : null}
           {finder?.kind === 'book' && (stage.kind === 'signIn' || stage.kind === 'visits') ? (
-            <BookingScreen
-              key={finder.salon.slug}
-              api={api}
-              t={t}
-              locale={locale}
-              salon={finder.salon}
-              person={stage.kind === 'visits' ? stage.person : undefined}
-              onSignedIn={signedIn}
-              onSessionEnded={sessionEnded}
-              preset={finder.preset}
-              onBack={back}
-              onChanged={reloadVisits}
-              onFinished={() => {
-                setFinderPath([]);
-                setBaseTab('visits');
-                reloadVisits();
-              }}
-            />
+            <BrandContext.Provider value={finder.salon.brandColor ?? null}>
+              <BookingScreen
+                key={finder.salon.slug}
+                api={api}
+                t={t}
+                locale={locale}
+                salon={finder.salon}
+                person={stage.kind === 'visits' ? stage.person : undefined}
+                onSignedIn={signedIn}
+                onSessionEnded={sessionEnded}
+                preset={finder.preset}
+                onBack={back}
+                onChanged={reloadVisits}
+                onFinished={() => {
+                  setFinderPath([]);
+                  setBaseTab('visits');
+                  reloadVisits();
+                }}
+              />
+            </BrandContext.Provider>
           ) : null}
           {finder?.kind === 'salon' ? (
             <SalonScreen
@@ -794,14 +800,18 @@ export default function App() {
       </SafeAreaView>
     </SafeAreaProvider>
   );
-  return <ClientMarketContext.Provider value={market}>{content}</ClientMarketContext.Provider>;
+  return (
+    <ThemeContext.Provider value={theme}>
+      <ClientMarketContext.Provider value={market}>{content}</ClientMarketContext.Provider>
+    </ThemeContext.Provider>
+  );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: colors.background },
   content: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' },
   fill: { flex: 1 },
   guest: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 16 },
   title: { fontSize: 22, fontWeight: '700', color: colors.ink },
   hidden: { display: 'none' },
-});
+}));

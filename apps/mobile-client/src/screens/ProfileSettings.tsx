@@ -10,7 +10,7 @@ import {
   useEffect,
   useRef,
 } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Switch, Text, View } from 'react-native';
 import { ApiError, myDataFileName, type ClientApi, type ClientPerson, type Locale } from '../api';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { API_URL } from '../config';
@@ -22,7 +22,9 @@ import { Button, Pressable, ErrorText, colors, switchTouchTarget } from '../ui';
 
 import { ProfileIcon } from './profile/ProfileIcon';
 import { profileWords } from './profile/words';
+import { appearanceWords } from './appearanceWords';
 import { deleteAccountWords } from './deleteAccountWords';
+import { themedStyles, useTheme } from '../theme';
 
 function sessionEnded(api: ClientApi, cause: unknown) {
   return !api.signedIn || (cause instanceof ApiError && cause.status === 401);
@@ -81,12 +83,14 @@ type SettingsProps = {
   onLocale: (locale: Locale) => void | Promise<void>;
   onSignOut: () => Promise<void>;
   onSessionEnded: () => void;
+  onAppearance: () => void;
   onDeleteAccount: () => void;
   busy: ReadonlySet<string>;
   runAction: (key: string, action: () => Promise<void>) => Promise<void>;
 };
 
 export const ProfileSettings = memo(function ProfileSettings(props: SettingsProps) {
+  const theme = useTheme();
   const { api, t, locale, onSessionEnded, busy, runAction } = props;
   // Task 97: "Download my data" (GDPR), as on the site.
   const [downloadError, setDownloadError] = useState<{ cause: unknown } | null>(null);
@@ -173,6 +177,20 @@ export const ProfileSettings = memo(function ProfileSettings(props: SettingsProp
               </Pressable>
             )}
           />
+          <View style={styles.divider}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={appearanceWords[locale].title}
+              accessibilityValue={{ text: theme }}
+              onPress={props.onAppearance}
+              style={styles.row}
+            >
+              <ProfileIcon name="appearance" />
+              <Text style={styles.label}>{appearanceWords[locale].title}</Text>
+              <Text style={styles.value}>{theme}</Text>
+              <Chevron />
+            </Pressable>
+          </View>
           <View style={styles.divider}>
             <MarketAddress locale={locale} t={t} />
           </View>
@@ -262,6 +280,7 @@ const SummarySetting = memo(function SummarySetting({
   locale,
   onSessionEnded,
 }: Pick<SettingsProps, 'api' | 't' | 'locale' | 'onSessionEnded'>) {
+  useTheme();
   const words = profileWords[locale];
   const summaryErrorId = useId();
   const [summary, setSummary] = useState<boolean>();
@@ -384,9 +403,9 @@ const SummarySetting = memo(function SummarySetting({
         <ProfileIcon name="summary" />
         <Text style={styles.label}>{words.summary}</Text>
         <Switch
-          {...(Platform.OS === 'web' ? { activeThumbColor: colors.card } : {})}
-          trackColor={{ true: colors.ink, false: colors.placeholder }}
-          thumbColor={colors.card}
+          {...(Platform.OS === 'web' ? { activeThumbColor: colors.onAccent } : {})}
+          trackColor={{ true: colors.accent, false: colors.placeholder }}
+          thumbColor={(summary ?? true) ? colors.onAccent : colors.card}
           accessibilityRole={Platform.OS === 'web' ? undefined : 'switch'}
           style={Platform.OS === 'web' ? styles.webSwitch : switchTouchTarget}
           accessibilityHint={summaryMessage}
@@ -426,7 +445,7 @@ function Chevron({ open = false }: { open?: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   // RN Web sizes the thumb from height. Keep the input's touch area larger.
   webSwitch: { height: 24, minHeight: 44, justifyContent: 'center' },
   heading: {
@@ -451,4 +470,4 @@ const styles = StyleSheet.create({
   hint: { ...wrapText, fontSize: 14, lineHeight: 20, color: colors.muted, paddingBottom: 14 },
   logout: { minHeight: 50, justifyContent: 'center', alignItems: 'center', paddingVertical: 10 },
   danger: { ...wrapText, fontSize: 15, fontWeight: '700', color: colors.danger },
-});
+}));

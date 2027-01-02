@@ -1,10 +1,11 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { setRequestLocale, type Locale } from './api';
 import { formFailure, validationField } from './errors';
 import { FieldGroup, FormFeedback } from './FormFeedback';
 import { DICTIONARIES, LANGUAGE_NAMES, LOCALES } from './i18n';
 import { Button, colors, Pressable } from './ui';
+import { themedStyles, useTheme } from './theme';
 
 function languageCode(locale: Locale) {
   return locale === 'uk' ? 'UA' : locale.toUpperCase();
@@ -26,6 +27,7 @@ export const LanguageRow = memo(function LanguageRow(props: {
   locale: Locale;
   onLocale: (locale: Locale) => void | Promise<void>;
 }) {
+  useTheme();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -125,9 +127,9 @@ export const LanguageRow = memo(function LanguageRow(props: {
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   languages: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   languageButton: { justifyContent: 'center', paddingHorizontal: 4, maxWidth: '100%' },
   language: { flexShrink: 1, color: colors.muted, fontSize: 14 },
   languageActive: { color: colors.ink, fontWeight: '700', textDecorationLine: 'underline' },
-});
+}));

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { BackHandler, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Linking, Platform, Text, View } from 'react-native';
 import {
   ApiError,
   type BookingConfirmed,
@@ -30,6 +30,7 @@ import { withTax } from '../../clientTax';
 import { SoftButton } from './SoftButton';
 import { formatPhone } from '../../phone';
 import { clockText } from '../../us';
+import { themedStyles } from '../../theme';
 
 /** The last screen of the booking: the visit can still be changed or cancelled right here. */
 type BookingDoneProps = {
@@ -421,13 +422,13 @@ function VisitDetails(props: BookingDoneProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: -16 },
   brand: {
     flex: 1,
     minWidth: 0,
-    color: colors.accent,
+    color: colors.ink,
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 2,
@@ -457,4 +458,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     columnGap: 20,
   },
-});
+}));

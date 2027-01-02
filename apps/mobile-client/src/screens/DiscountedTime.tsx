@@ -1,8 +1,9 @@
 import { useSingleTap } from './profile/useSingleTap';
 import { useLargeText } from './useLargeText';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 export function timeDiscount(percent: number | null) {
   return percent !== null && Number.isInteger(percent) && percent > 0 && percent <= 100
@@ -51,8 +52,9 @@ export function DiscountedTime({
   );
 }
 
-const price = { maxWidth: '100%', textAlign: 'center', color: colors.muted, fontSize: 12 } as const;
-const styles = StyleSheet.create({
+const price = () =>
+  ({ maxWidth: '100%', textAlign: 'center', color: colors.muted, fontSize: 12 }) as const;
+const styles = themedStyles(() => ({
   wide: { width: '100%' },
   slot: {
     minHeight: 44,
@@ -74,6 +76,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 14,
   },
-  price,
-  listPrice: { ...price, textDecorationLine: 'line-through' },
-});
+  price: price(),
+  listPrice: { ...price(), textDecorationLine: 'line-through' },
+}));

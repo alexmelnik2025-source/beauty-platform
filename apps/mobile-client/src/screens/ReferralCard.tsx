@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { bookingUrl, type ClientLoyaltyCard, type Locale } from '../api';
 import { WEB_URL } from '../config';
 import { fill } from '../i18n';
@@ -9,6 +9,7 @@ import { shareSalon } from '../share';
 import { Button, Card, colors } from '../ui';
 import { wrapText } from './profile/text';
 import { shareTools } from './shareTools';
+import { themedStyles, useTheme } from '../theme';
 
 type ReferralCardProps = {
   card: ClientLoyaltyCard;
@@ -21,6 +22,7 @@ type ReferralCardProps = {
  * came with the code. Nothing is drawn when the salon has it switched off.
  */
 export const ReferralCard = memo(function ReferralCard({ card, locale }: ReferralCardProps) {
+  useTheme();
   const name = card.organization?.name;
   if (!card.referral || typeof name !== 'string' || !name.trim()) return null;
 
@@ -194,7 +196,7 @@ function ReferralContent({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   cards: { gap: 12, marginTop: 12 },
   group: { gap: 10 },
   title: { ...wrapText, fontSize: 16, fontWeight: '700', color: colors.ink },
@@ -251,4 +253,4 @@ const styles = StyleSheet.create({
     borderColor: colors.successBorder,
     backgroundColor: colors.successSurface,
   },
-});
+}));

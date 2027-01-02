@@ -142,6 +142,7 @@ function openWallet(
         onBook: vi.fn(),
         onOpenSalon: vi.fn(),
         onSessionEnded: vi.fn(),
+        onAppearance: () => {},
         onDeleteAccount: vi.fn(),
         onSignOut: async () => {},
         onVoucherOrder: vi.fn(),

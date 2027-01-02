@@ -30,7 +30,7 @@ export function WalletProgress(props: {
         height: 6,
         borderRadius: 3,
         overflow: 'hidden',
-        backgroundColor: props.dark ? colors.muted : colors.line,
+        backgroundColor: props.dark ? colors.heroTrack : colors.line,
       }}
     >
       <View
@@ -38,7 +38,7 @@ export function WalletProgress(props: {
           height: 6,
           borderRadius: 3,
           width: `${percent}%`,
-          backgroundColor: props.dark ? colors.card : colors.ink,
+          backgroundColor: props.dark ? colors.onHero : colors.ink,
         }}
       />
     </View>

@@ -9,7 +9,6 @@ import {
   Modal,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -23,6 +22,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, Pressable, colors, ErrorText } from '../ui';
 import { compactVoucherCode, voucherLookupCode, voucherStatus } from '../voucherCode';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { themedStyles, useTheme } from '../theme';
 
 export { voucherLookupCode };
 
@@ -155,6 +155,7 @@ type VoucherProps = {
 };
 
 export const VoucherCheck = memo(function VoucherCheck(props: VoucherProps) {
+  useTheme();
   const [open, setOpen] = useState(false);
   const { t } = props;
   return (
@@ -341,7 +342,7 @@ function VoucherForm({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.42)' },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 32, gap: 12 },
@@ -411,4 +412,4 @@ const styles = StyleSheet.create({
     minHeight: 44,
     minWidth: 44,
   },
-});
+}));

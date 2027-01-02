@@ -7,6 +7,7 @@ import { Button, Pressable } from '../src/ui';
 import { DICTIONARIES } from '../src/i18n';
 import { tokenStore } from '../src/storage';
 
+vi.mock('expo-secure-store', () => ({ getItem: () => null }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },

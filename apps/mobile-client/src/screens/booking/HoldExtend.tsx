@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Platform,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -14,6 +13,7 @@ import type { Dictionary } from '../../i18n';
 import { Button, colors } from '../../ui';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { useAnnounceSelection } from './useAnnounceSelection';
+import { themedStyles } from '../../theme';
 
 const ASK_MS = 120_000;
 const LESS_MS = 60_000;
@@ -147,7 +147,7 @@ export function HoldExtend(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   said: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 },
   strip: {
     flexDirection: 'row',
@@ -163,4 +163,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   text: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
-});
+}));

@@ -13,6 +13,7 @@ import { VisitsScreen } from '../src/screens/VisitsScreen';
 import { Button, ErrorText, LoadingCards } from '../src/ui';
 
 const initial = vi.fn<() => Promise<string | null>>(async () => null);
+vi.mock('expo-secure-store', () => ({ getItem: () => null }));
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   AppState: { addEventListener: () => ({ remove: vi.fn() }) },

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
-import { BackHandler, Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Keyboard, ScrollView, Text, View } from 'react-native';
 import type { Locale } from '../api';
 import type { FormFailure, WishField } from '../errors';
 import { FormFeedback } from '../FormFeedback';
@@ -9,6 +9,7 @@ import type { VisitWishes, WishQuestions } from '../wishes';
 import { WishesPicker } from '../WishesPicker';
 import { useLargeText } from './useLargeText';
 import { visitCardWords } from './visitCardWords';
+import { themedStyles } from '../theme';
 
 /** "Wishes · Coffee, in silence ›": one line that opens the questions while they can change. */
 export function WishesRow(props: { locale: Locale; summary: string; onPress?: () => void }) {
@@ -163,7 +164,7 @@ export function WishesPage(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -194,4 +195,4 @@ const styles = StyleSheet.create({
   },
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   answer: { flexGrow: 1, flexBasis: 130 },
-});
+}));

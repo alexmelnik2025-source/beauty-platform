@@ -64,6 +64,7 @@ it('ignores a second tap, rolls back a stalled summary save and ignores its late
           t: pl,
           locale: 'pl',
           onLocale: () => {},
+          onAppearance: () => {},
           onDeleteAccount: () => {},
           onSessionEnded: jest.fn(),
           onSignOut: async () => {},

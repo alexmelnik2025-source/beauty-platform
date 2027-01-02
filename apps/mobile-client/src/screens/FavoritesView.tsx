@@ -3,7 +3,7 @@ import { errorText } from '../errors';
 import { favoriteLabel } from './clientAccessibility';
 import { ProfileEmpty } from './ProfileEmpty';
 import { type ReactNode, memo, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { ApiError, type ClientApi, type FavoriteSalon, type Locale } from '../api';
 import { distinctFavoriteSalons } from '../favorite';
@@ -11,6 +11,7 @@ import type { Dictionary } from '../i18n';
 import { OpenNow } from '../OpenNow';
 import { addressText } from '../salon';
 import { Button, Card, colors, Disclosure } from '../ui';
+import { themedStyles, useTheme } from '../theme';
 
 // The signed-in visits tab stays mounted while discovery screens are open.
 // Share its session reset with both hearts, scoped to this app's API instance.
@@ -69,6 +70,7 @@ export const FavoritesView = memo(function FavoritesView(props: {
   /** Resolves when the server has removed it (the list then reloads). */
   onRemove: (slug: string) => Promise<void>;
 }) {
+  useTheme();
   const { t } = props;
   const items = useMemo(() => {
     if (!Array.isArray(props.items)) return [];
@@ -188,6 +190,7 @@ const FavoriteInfo = memo(function FavoriteInfo({
   t: Dictionary;
   locale: Locale;
 }) {
+  useTheme();
   return (
     <>
       <Text role="heading" aria-level={2} style={styles.name}>
@@ -210,9 +213,9 @@ const FavoriteInfo = memo(function FavoriteInfo({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   name: { ...wrapText, color: colors.ink, fontSize: 17, fontWeight: '700' },
   muted: { ...wrapText, color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 8 },
   status: { marginBottom: 8 },
   paused: { ...wrapText, color: colors.muted, fontSize: 14, fontStyle: 'italic', marginBottom: 8 },
-});
+}));

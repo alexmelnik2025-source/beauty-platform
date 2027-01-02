@@ -1,7 +1,8 @@
 import { useRef, useState, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View, type TextInput } from 'react-native';
+import { Text, useWindowDimensions, View, type TextInput } from 'react-native';
 import { colors, FieldInput } from '../../ui';
 import { useLargeText } from '../useLargeText';
+import { themedStyles } from '../../theme';
 
 type Input = ComponentRef<typeof TextInput> | null;
 
@@ -66,7 +67,7 @@ export function FieldPair({ children }: { children: [ReactNode, ReactNode] }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   above: { fontSize: 15, color: colors.muted },
   beside: {
     position: 'absolute',
@@ -89,4 +90,4 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 16,
   },
-});
+}));

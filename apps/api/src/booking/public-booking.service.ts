@@ -1444,6 +1444,7 @@ export class PublicBookingService {
         postalCode: a.location.postalCode,
         state: a.location.state,
         phone: a.location.phone,
+        brandColor: a.location.brandColor,
       },
       changeableUntil: new Date(until).toISOString(),
       canChange: a.status === 'confirmed' && Date.now() < until,

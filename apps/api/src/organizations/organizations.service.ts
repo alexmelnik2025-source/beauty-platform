@@ -10,7 +10,7 @@ import { menuItem, menuQuery, saveDrinkMenu, type MenuRow } from './location-dri
 import { wishQuestions } from '../booking/visit-wishes';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
-import { AppException } from '../common/app-exception';
+import { AppException, forbidden } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
@@ -376,6 +376,7 @@ export class OrganizationsService {
         ? 'manageSettings'
         : undefined,
     );
+    if (input.brandColor !== undefined && membership.role !== 'owner') throw forbidden();
 
     const { version, drinkMenu, controlledAccounting, settlementMode, countCash, ...fields } =
       input;

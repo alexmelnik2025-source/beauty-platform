@@ -6640,6 +6640,8 @@ export interface components {
                     /** @description "TX" in the USA, null elsewhere */
                     state: string | null;
                     phone: string | null;
+                    /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+                    brandColor?: string | null;
                 };
                 /** @description Until when the client can still move or cancel online */
                 changeableUntil: string;
@@ -7104,6 +7106,8 @@ export interface components {
                 /** @description "TX" in the USA, null elsewhere */
                 state: string | null;
                 phone: string | null;
+                /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+                brandColor?: string | null;
             };
             /** @description Until when the client can still move or cancel online */
             changeableUntil: string;
@@ -7253,6 +7257,8 @@ export interface components {
                     /** @description "TX" in the USA, null elsewhere */
                     state: string | null;
                     phone: string | null;
+                    /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+                    brandColor?: string | null;
                 };
                 /** @description Until when the client can still move or cancel online */
                 changeableUntil: string;
@@ -9666,6 +9672,8 @@ export interface components {
             askNote: boolean;
             /** @description Languages the salon speaks with clients, in the salon’s order */
             languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+            /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+            brandColor?: string | null;
             description: string | null;
             /** @description The salon’s own booking terms (regulamin), Markdown; null = the base text */
             bookingTerms: string | null;
@@ -9773,6 +9781,8 @@ export interface components {
             askNote: boolean;
             /** @description Languages the salon speaks with clients, in the salon’s order */
             languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+            /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+            brandColor?: string | null;
             description: string | null;
             /** @description The salon’s own booking terms (regulamin), Markdown; null = the base text */
             bookingTerms: string | null;
@@ -11407,6 +11417,8 @@ export interface components {
                 /** @description "TX" in the USA, null elsewhere */
                 state: string | null;
                 phone: string | null;
+                /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+                brandColor?: string | null;
             };
             /** @description Until when the client can still move or cancel online */
             changeableUntil: string;
@@ -11505,6 +11517,8 @@ export interface components {
             defaultLocale: string;
             /** @description Languages the salon speaks with clients, in the salon’s order */
             languages: ("pl" | "uk" | "ru" | "be" | "en" | "sq" | "ar" | "hy" | "az" | "bn" | "bg" | "zh" | "hr" | "cs" | "da" | "nl" | "et" | "fi" | "fr" | "ka" | "de" | "el" | "he" | "hi" | "hu" | "it" | "ja" | "kk" | "ko" | "lv" | "lt" | "mk" | "no" | "fa" | "pt" | "ro" | "sr" | "sk" | "sl" | "es" | "sv" | "th" | "tr" | "uz" | "vi")[];
+            /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+            brandColor?: string | null;
             /** @description What the salon writes about itself */
             description: string | null;
             /** @description Gift vouchers a client can order in the app; null = not sold there */
@@ -14583,6 +14597,8 @@ export interface operations {
                     description?: string | null;
                     bookingTerms?: string | null;
                     privacyPolicy?: string | null;
+                    /** @description Owner only. The colour clients see on the salon page and in the booking */
+                    brandColor?: ("#111111" | "#A72B61" | "#761F35" | "#52674A" | "#086965" | "#7352A3" | "#BBDFF9" | "#F8E492" | "#DFD2BA") | null;
                     shopLowStockAt?: number | null;
                     shopPaused?: boolean;
                     /** @description For older apps. A changed value sets settlementMode and countCash: true = required and counting, false = managers and no counting. Ignored next to the new fields. */

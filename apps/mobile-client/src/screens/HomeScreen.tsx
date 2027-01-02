@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type DirectorySalon, type Locale, type Specialty } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -28,6 +28,7 @@ import { fallbackCity, hasPlaceName, placesFor } from './home/homePlaces';
 import { homePosition } from './home/homePosition';
 import { useRecentDetails } from './home/useRecentDetails';
 import { homeWords } from './homeWords';
+import { themedStyles, useTheme } from '../theme';
 
 function homeSalons(items: DirectorySalon[]) {
   if (!Array.isArray(items)) throw new Error('Missing salon list');
@@ -48,6 +49,7 @@ const SalonCard = memo(function SalonCard({
 }: ComponentProps<typeof HomeSalonCard> & {
   toggle?: (slug: string, saved: boolean) => void;
 }) {
+  useTheme();
   return <HomeSalonCard {...props} onFavorite={() => toggle?.(props.salon.slug, !!props.saved)} />;
 });
 
@@ -373,11 +375,11 @@ export function HomeScreen(props: {
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : loadedLocale !== locale ? (
-          <Text role="status" aria-live="polite">
+          <Text style={{ color: colors.plain }} role="status" aria-live="polite">
             {t.loading}
           </Text>
         ) : !hasRecommended ? (
-          <Text role="status" aria-live="polite">
+          <Text style={{ color: colors.plain }} role="status" aria-live="polite">
             {t.discovery.noRecommendations}
           </Text>
         ) : (
@@ -423,7 +425,7 @@ export function HomeScreen(props: {
     </ScrollView>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 20 },
   section: { gap: 10 },
   row: { flexDirection: 'row', gap: 12 },
@@ -454,12 +456,12 @@ const styles = StyleSheet.create({
   searchButton: {
     flexShrink: 0,
     marginLeft: 'auto',
-    backgroundColor: colors.ink,
-    color: colors.card,
+    backgroundColor: colors.accent,
+    color: colors.onAccent,
     fontWeight: '700',
     borderRadius: 24,
     paddingHorizontal: 14,
     paddingVertical: 10,
     overflow: 'hidden',
   },
-});
+}));

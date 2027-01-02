@@ -1,3 +1,4 @@
+import { brandColorField } from '../common/brand-color';
 import { wishQuestionsSchema } from '../booking/visit-wishes';
 import { portfolioSchema } from './profile-photos.schemas';
 import { z } from 'zod';
@@ -43,6 +44,7 @@ export const publicLocationSchema = responseSchema(
       languages: z
         .array(languageSchema)
         .describe('Languages the salon speaks with clients, in the salon’s order'),
+      brandColor: brandColorField,
       description: z.string().nullable().describe('What the salon writes about itself'),
       voucherOffer: voucherOfferSchema
         .nullable()

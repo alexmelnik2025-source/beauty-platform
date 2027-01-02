@@ -1,5 +1,6 @@
 import { menuItemSchema } from './location-drinks';
 import { clientShopFlag } from '../booking/products.schemas';
+import { brandColorField } from '../common/brand-color';
 import { offeredDrinkSchema } from '../booking/visit-wishes';
 import { z } from 'zod';
 import { languageSchema, localeSchema, membershipRoleSchema } from '../common/enums.schemas';
@@ -153,6 +154,7 @@ export const locationSchema = responseSchema(
     languages: z
       .array(languageSchema)
       .describe('Languages the salon speaks with clients, in the salon’s order'),
+    brandColor: brandColorField,
     description: z.string().nullable(),
     bookingTerms: z
       .string()

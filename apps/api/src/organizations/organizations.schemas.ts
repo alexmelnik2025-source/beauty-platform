@@ -46,6 +46,19 @@ const legalText = z
   .transform((value) => (value === '' ? null : value))
   .nullable();
 
+/** The brand colours a salon can choose; "#111111" is the same as none and is kept as null. */
+export const BRAND_COLORS = [
+  '#111111',
+  '#A72B61',
+  '#761F35',
+  '#52674A',
+  '#086965',
+  '#7352A3',
+  '#BBDFF9',
+  '#F8E492',
+  '#DFD2BA',
+] as const;
+
 /** The reminder times a salon can choose (task 22). */
 export const REMINDER_HOURS = [0, 2, 3, 6, 12, 24, 48] as const;
 /** Task 164: minutes a freed time is held for the first client on the waiting list; 0 = off. */
@@ -197,6 +210,12 @@ export const updateLocationSchema = z
   .object(locationFields)
   .partial()
   .extend({
+    brandColor: z
+      .enum(BRAND_COLORS)
+      .nullable()
+      .transform((color) => (color === '#111111' ? null : color))
+      .optional()
+      .describe('Owner only. The colour clients see on the salon page and in the booking'),
     shopLowStockAt: z.number().int().min(0).max(100_000).nullable().optional(),
     shopPaused: z.boolean().optional(),
     controlledAccounting: z

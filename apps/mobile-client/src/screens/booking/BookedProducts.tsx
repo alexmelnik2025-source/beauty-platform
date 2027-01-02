@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { ClientApi, Locale, VisitProducts } from '../../api';
 import { missingProducts } from '../../bookedVisit';
 import { withTax } from '../../clientTax';
@@ -15,6 +15,7 @@ import { useVisitQuantity, VisitProductPicker } from '../VisitProductsCard';
 import { visitProductsWords } from '../visitProductsWords';
 import { bookingDoneWords } from './bookingDoneWords';
 import { SoftButton } from './SoftButton';
+import { themedStyles } from '../../theme';
 
 const hasText = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
 const isPrice = (value: number) => Number.isSafeInteger(value) && value >= 0;
@@ -205,7 +206,7 @@ function VisitProductsCard(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   content: { gap: 12 },
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
@@ -214,4 +215,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   text: { fontSize: 15, lineHeight: 21, color: colors.ink },
   muted: { fontSize: 14, lineHeight: 20, color: colors.muted },
-});
+}));

@@ -1,6 +1,6 @@
 import { useLargeText } from './useLargeText';
 import { memo, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type UsedProducts } from '../api';
 import type { BookingPreset } from '../booking';
 import { API_URL } from '../config';
@@ -16,6 +16,7 @@ import {
 import { Button, colors } from '../ui';
 import { clockText } from '../us';
 import { americanWords } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 /** Products marked by the specialist. Pickup orders use the completed visit;
  * only products selected for a future visit accompany a new booking. */
@@ -284,6 +285,7 @@ const ProductDetails = memo(function ProductDetails({
   locale: Locale;
   status: string;
 }) {
+  useTheme();
   const large = useLargeText();
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const price = formatPrice(amount, currency, locale);
@@ -316,7 +318,7 @@ const ProductDetails = memo(function ProductDetails({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -334,4 +336,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   saved: { fontSize: 15, fontWeight: '600', color: colors.ink },
-});
+}));

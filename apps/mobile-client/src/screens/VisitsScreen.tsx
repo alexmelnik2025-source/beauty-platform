@@ -27,7 +27,6 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -66,6 +65,7 @@ import { WaitlistOfferCard, type OfferResult } from './WaitlistOfferCard';
 import { waitlistOfferWords } from './waitlistOfferWords';
 import { windowLabel } from '../waitlistOffer';
 import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 type Tab = Scope | 'orders' | 'bonuses' | 'vouchers' | 'favorites';
 
@@ -312,10 +312,12 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   offerEntryId?: string;
   onDetailChange?: (open: boolean) => void;
   onSignOut: () => Promise<void>;
+  onAppearance: () => void;
   onDeleteAccount: () => void;
   /** The server no longer accepts the session (signed out elsewhere, or it ended). */
   onSessionEnded: () => void;
 }) {
+  useTheme();
   const { api, t, locale, onSessionEnded, visible = true } = props;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const target = useRef(props.offerEntryId);
@@ -865,7 +867,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                     </Text>
                   )}
                   {outcome && outcome !== 'confirm' && (
-                    <Text role="status" accessibilityLiveRegion="polite">
+                    <Text
+                      style={{ color: colors.plain }}
+                      role="status"
+                      accessibilityLiveRegion="polite"
+                    >
                       {
                         waitlistOfferWords[locale][
                           outcome === 'decline' ? 'declinedStay' : 'offerGone'
@@ -1010,6 +1016,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             locale={locale}
             onLocale={props.onLocale}
             onSignOut={props.onSignOut}
+            onAppearance={props.onAppearance}
             onDeleteAccount={props.onDeleteAccount}
             onSessionEnded={onSessionEnded}
             busy={busy}
@@ -1223,6 +1230,7 @@ export const VisitCard = memo(function VisitCard({
   onOpen: (visit: ClientAppointment) => void;
   onBook: (slug: string, name: string, preset: BookingPreset) => void;
 }) {
+  useTheme();
   const large = useLargeText();
   const statusId = useId();
   const status = visit.awaitingApproval
@@ -1308,7 +1316,7 @@ export const VisitCard = memo(function VisitCard({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   orderGroup: { ...wrapText, fontSize: 15, fontWeight: '600', color: colors.muted, paddingLeft: 2 },
   profileHeader: { gap: 16 },
   identity: {
@@ -1328,9 +1336,9 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
   },
-  initials: { color: colors.card, fontSize: 19, fontWeight: '800' },
+  initials: { color: colors.onAccent, fontSize: 19, fontWeight: '800' },
   profileName: { fontSize: 18, fontWeight: '700', color: colors.ink },
   tiles: { flexDirection: 'row', gap: 10 },
   tile: {
@@ -1369,7 +1377,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 4,
   },
-  tabActive: { backgroundColor: colors.card },
+  tabActive: { backgroundColor: colors.segment },
   tabText: {
     maxWidth: '100%',
     color: colors.muted,
@@ -1377,7 +1385,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  tabTextActive: { color: colors.ink, fontWeight: '700' },
+  tabTextActive: { color: colors.onSegment, fontWeight: '700' },
   salonChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   salonChip: {
     maxWidth: '100%',
@@ -1428,11 +1436,11 @@ const styles = StyleSheet.create({
   repeat: {
     minHeight: 44,
     borderRadius: 12,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
-  repeatLabel: { textAlign: 'center', fontSize: 13, fontWeight: '700', color: colors.card },
+  repeatLabel: { textAlign: 'center', fontSize: 13, fontWeight: '700', color: colors.onAccent },
   time: { fontSize: 22, fontWeight: '700', color: colors.ink },
   service: { fontSize: 17, fontWeight: '600', color: colors.ink },
   salon: { fontSize: 15, fontWeight: '600', color: colors.ink, marginTop: 6 },
@@ -1449,4 +1457,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
-});
+}));

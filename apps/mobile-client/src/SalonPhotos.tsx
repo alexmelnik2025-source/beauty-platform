@@ -13,6 +13,7 @@ import type { PublicLocation } from './api';
 import { API_URL } from './config';
 import type { Dictionary } from './i18n';
 import { Button, Pressable, colors } from './ui';
+import { useTheme } from './theme';
 
 const ViewerContainer = Platform.OS === 'ios' ? SafeAreaView : View;
 
@@ -38,6 +39,7 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
   unavailable?: string;
   viewerLoaded?: boolean;
 }) {
+  useTheme();
   const container = useRef<ComponentRef<typeof View>>(null);
   const [visible, setVisible] = useState(false);
   const [failedUrl, setFailedUrl] = useState('');
@@ -72,7 +74,7 @@ export const PhotoThumbnail = memo(function PhotoThumbnail({
       >
         <Text
           accessibilityLabel={label ? label + ', ' + unavailable : undefined}
-          style={{ width: '100%', textAlign: 'center' }}
+          style={{ color: colors.plain, width: '100%', textAlign: 'center' }}
         >
           {unavailable}
         </Text>
@@ -107,6 +109,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
   staff: Pick<Staff, 'displayName' | 'portfolio'>;
   t: Dictionary['salon'];
 }) {
+  useTheme();
   const [active, setActive] = useState<number | null>(null);
   const [result, setResult] = useState<{ url: string; loaded: boolean }>();
   const touch = useRef({ x: 0, y: 0 });
@@ -128,7 +131,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
   };
   return (
     <View style={{ gap: 6 }}>
-      <Text role="heading" aria-level={3} style={{ fontWeight: '600' }}>
+      <Text role="heading" aria-level={3} style={{ color: colors.plain, fontWeight: '600' }}>
         {t.portfolio}
       </Text>
       <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
@@ -156,7 +159,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
               viewerLoaded={result?.url === work.url && result.loaded}
               unavailable={active === null ? t.photoUnavailable : undefined}
             />
-            <Text>{work.caption}</Text>
+            <Text style={{ color: colors.plain }}>{work.caption}</Text>
             <Text style={{ color: colors.muted }}>{work.serviceName}</Text>
           </Pressable>
         ))}
@@ -180,7 +183,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
               }}
             >
               {result?.url === photo.url && !result.loaded ? (
-                <Text>{t.photoUnavailable}</Text>
+                <Text style={{ color: colors.plain }}>{t.photoUnavailable}</Text>
               ) : (
                 <Image
                   key={photo.id}
@@ -195,7 +198,7 @@ export const StaffPortfolio = memo(function StaffPortfolio({
               )}
             </View>
             <ScrollView key={photo.id} style={{ maxHeight: '35%', flexGrow: 0 }}>
-              <Text accessibilityLiveRegion="polite">
+              <Text style={{ color: colors.plain }} accessibilityLiveRegion="polite">
                 {[photo.caption, photo.serviceName, `${active + 1}/${works.length}`]
                   .filter(Boolean)
                   .join(' · ')}

@@ -175,6 +175,7 @@ export class PublicLocationsController {
         location.languages,
         listed.map((s) => s.languages),
       ),
+      brandColor: location.brandColor,
       description: location.description,
       voucherOffer: voucherOffer(vouchers, location),
       openingHours: openingHours(listed.flatMap((s) => s.workingHours)),

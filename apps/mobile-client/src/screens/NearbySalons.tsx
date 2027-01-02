@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import type { ClientApi, DirectorySalon, Locale } from '../api';
 import { distanceText, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -10,6 +10,7 @@ import { nearestSalons } from '../location';
 import { addressText } from '../salon';
 import { errorText } from '../errors';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { themedStyles, useTheme } from '../theme';
 
 const NEARBY_COUNT = 3;
 
@@ -25,6 +26,7 @@ export const NearbySalons = memo(function NearbySalons(props: {
   slug: string;
   onOpen: (salon: DirectorySalon) => void;
 }) {
+  useTheme();
   const { api, t, locale, slug } = props;
   const [salons, setSalons] = useState<DirectorySalon[]>([]);
 
@@ -160,10 +162,10 @@ function NearbyLink({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   item: { gap: 4, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
-  name: { color: colors.accent, fontSize: 16, fontWeight: '700' },
+  name: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   small: { color: colors.muted, fontSize: 14 },
   strong: { color: colors.ink, fontSize: 14, fontWeight: '600' },
-});
+}));
