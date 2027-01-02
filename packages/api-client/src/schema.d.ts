@@ -7778,6 +7778,8 @@ export interface components {
                     current: {
                         name: string;
                         discountPercent: number;
+                        /** @description 15 = ×1.5; 10 = no more than usual */
+                        bonusTenths?: number;
                     } | null;
                     /** @description null = the highest tier reached */
                     next: {
@@ -7787,6 +7789,15 @@ export interface components {
                         missing: number;
                     } | null;
                 } | null;
+                /** @description Every tier of the salon, the lowest first; empty = no tiers */
+                tiers?: {
+                    name: string;
+                    /** @description Visits or hundredths of `tier.currency` */
+                    threshold: number;
+                    discountPercent: number;
+                    /** @description 10 = ×1, 15 = ×1.5 */
+                    bonusTenths: number;
+                }[];
                 /** @description Extra stamps or points the salon gives (task 19); empty when the program is off */
                 bonuses: {
                     name: string;
@@ -9906,6 +9917,8 @@ export interface components {
                 current: {
                     name: string;
                     discountPercent: number;
+                    /** @description 15 = ×1.5; 10 = no more than usual */
+                    bonusTenths?: number;
                 } | null;
                 /** @description null = the highest tier reached */
                 next: {
@@ -10058,6 +10071,8 @@ export interface components {
             current: {
                 name: string;
                 discountPercent: number;
+                /** @description 15 = ×1.5; 10 = no more than usual */
+                bonusTenths?: number;
             } | null;
             /** @description null = the highest tier reached */
             next: {
@@ -10082,6 +10097,8 @@ export interface components {
                 /** @description Visits or hundredths of the currency */
                 threshold: number;
                 discountPercent: number;
+                /** @description More bonuses for a visit, in tenths: 10 = ×1, 15 = ×1.5, 30 = ×3 */
+                bonusTenths?: number;
             }[];
         };
         LoyaltyTransaction: {
@@ -18828,6 +18845,7 @@ export interface operations {
                         name: string;
                         threshold: number;
                         discountPercent: number;
+                        bonusTenths?: number;
                     }[];
                 };
             };
