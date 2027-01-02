@@ -660,7 +660,7 @@ export function SalonScreen(props: {
                     : null;
                 const about = [
                   rating && ratingText(m, '★ {rating} ({n})', locale),
-                  ...skillNames(cardSkills(m, undefined), searchWords[locale]),
+                  ...skillNames(cardSkills(m), searchWords[locale]),
                 ]
                   .filter(Boolean)
                   .join(' · ');

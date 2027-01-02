@@ -168,10 +168,14 @@ export function skillNames(skills: readonly string[] | undefined, words: SearchW
   return (skills ?? []).flatMap((code) => (Object.hasOwn(names, code) ? names[code]! : []));
 }
 
-/** On a card: the skills that were asked for, otherwise the first two. */
-export function cardSkills(offer: Pick<Offer, 'skills'>, asked: readonly string[] | undefined) {
-  const wanted = offer.skills.filter((skill) => asked?.includes(skill));
-  return wanted.length ? wanted : offer.skills.slice(0, 2);
+/**
+ * On a card: the skills that were asked for, otherwise the first two. A server older than the app
+ * does not send them yet: the card is shown without them.
+ */
+export function cardSkills(offer: Partial<Pick<Offer, 'skills'>>, asked?: readonly string[]) {
+  const skills = offer.skills ?? [];
+  const wanted = skills.filter((skill) => asked?.includes(skill));
+  return wanted.length ? wanted : skills.slice(0, 2);
 }
 
 const clock = (minute: number) =>

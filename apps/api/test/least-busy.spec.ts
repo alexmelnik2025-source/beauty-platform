@@ -28,13 +28,15 @@ async function hours(staffId: string, startMinute: number, endMinute: number) {
   });
 }
 
+let booked = 0;
 const visit = async (staffId: string, hour: number, minutes: number, date = day) => {
-  const { id } = await bookInSalon(ctx, salon, at(date, hour));
+  // Booked on a free day first, then put where the test wants it.
+  const { id } = await bookInSalon(ctx, salon, at(dayAhead(6), 9 + (booked++ % 6)));
   const startAt = new Date(at(date, hour));
   const end = new Date(startAt.getTime() + minutes * 60_000);
   await ctx.prisma.appointment.update({
     where: { id },
-    data: { staffId, endAt: end, blockedUntil: end, durationMinutes: minutes },
+    data: { staffId, startAt, endAt: end, blockedUntil: end, durationMinutes: minutes },
   });
   return id;
 };
