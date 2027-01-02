@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type Product, type StockDelivery } from '../api';
 import { errorText } from '../errors';
+import { byCode, scannedDelivery, type DeliveryDraft } from '../scan';
 import { useFormDraft } from '../formDrafts';
 import { FieldError } from '../formFields';
 import { fill, type Dictionary } from '../i18n';
@@ -29,14 +30,12 @@ import { Button, colors, ErrorText, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import { DeliveryDetails } from './DeliveryDetails';
 import { DeliverySupplierPicker } from './DeliverySupplierPicker';
+import { ProductScanner } from './ProductScanner';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 import { themedStyles } from '../theme';
 
-const EMPTY_DELIVERY: { supplier: string; pieces: Record<string, string> } = {
-  supplier: '',
-  pieces: {},
-};
+const EMPTY_DELIVERY: DeliveryDraft = { supplier: '', pieces: {} };
 
 export function withDeliverySupplier(current: typeof EMPTY_DELIVERY, supplier: string) {
   return { ...current, supplier };
@@ -109,9 +108,12 @@ export function DeliveryCard(props: {
   onRefresh?: (products: Product[]) => void;
   held?: ReadonlyMap<string, number>;
   sold30: ReadonlyMap<string, number>;
+  vat?: number | null;
+  /** A product with a scanned code was added: read the list again. */
+  onAdded?: () => void;
   onSaved: (result: StockDelivery) => void;
 }) {
-  const { api, t, salon, onSaved } = props;
+  const { api, t, salon, onSaved, locale = 'pl' } = props;
   const { fontScale } = useWindowDimensions();
   // Browser text adjustment changes the input height without changing fontScale.
   const [largeInput, setLargeInput] = useState(false);
@@ -197,7 +199,7 @@ export function DeliveryCard(props: {
       draft.pieces[product.id] ??
       (submitted.has(product.id)
         ? String(submitted.get(product.id))
-        : !sameList && needsReorder(free)
+        : !sameList && !draft.scanned && needsReorder(free)
           ? String(orderQuantity(free, props.sold30.get(product.id) ?? 0))
           : '');
     return { product, value, n: parseDelivery(value) };
@@ -355,6 +357,20 @@ export function DeliveryCard(props: {
             ))}
           </View>
         ) : null}
+        <ProductScanner
+          t={t}
+          locale={locale}
+          disabled={busy}
+          onScan={(code) => {
+            const found = byCode(active, code);
+            if (!found) return 'unknown';
+            const next = scannedDelivery(draft, found);
+            setDraft((current) => scannedDelivery(current, found));
+            setError('');
+            return { text: `${found.name}: ${next.pieces[found.id]}` };
+          }}
+          add={props.onAdded && { api, salon, vat: props.vat, onSaved: props.onAdded }}
+        />
         {parsed.length === 0 ? <Text style={styles.muted}>{p.empty}</Text> : null}
         {parsed.map(({ product: x, value, n }, index) => (
           <DeliveryRow
@@ -372,7 +388,7 @@ export function DeliveryCard(props: {
         ))}
         <DeliveryDetails
           t={t}
-          locale={props.locale ?? 'pl'}
+          locale={locale}
           salonCurrency={salon.currency}
           listSupplier={supplier}
           products={parsed.filter((r) => typeof r.n === 'number').map((r) => r.product)}

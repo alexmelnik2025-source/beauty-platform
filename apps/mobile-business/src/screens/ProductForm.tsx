@@ -88,10 +88,12 @@ type Props = {
   salon: SalonChoice;
   /** VAT inside product prices, %; null = the salon does not pay it, undefined = not known yet. */
   vat?: number | null;
+  /** N74: the code just scanned: its card is looked up in the catalogue at once. */
+  barcode?: string;
   onCancel: () => void;
   onSaved: () => void;
 };
-export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: Props) {
+export function ProductForm({ api, t, locale, salon, vat, barcode, onCancel, onSaved }: Props) {
   const fontScale = PixelRatio.getFontScale();
   // Browser text adjustment can double the rendered text without changing fontScale.
   const [largeText, setLargeText] = useState(false);
@@ -267,6 +269,9 @@ export function ProductForm({ api, t, locale, salon, vat, onCancel, onSaved }: P
         fail(e instanceof ApiError && e.code === 'INVALID_EAN' ? w.invalidEan : errorText(e, t));
     }
   }
+  useEffect(() => {
+    if (barcode) void search(barcode, true);
+  }, [barcode]);
   async function scan() {
     try {
       const module = await import('expo-camera');

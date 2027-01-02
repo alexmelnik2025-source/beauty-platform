@@ -13,6 +13,7 @@ import { Button, colors, ErrorText } from '../ui';
 import { csvTools, orderShareTools } from './csvTools';
 import { DeliveryCard } from './DeliveryCard';
 import { withNetworkTimeout } from './HistoryScreen';
+import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
 import { StockGroup, stockNumbers, StockRow, StockTiles } from './StockParts';
 import { StocktakeCard } from './StocktakeCard';
@@ -88,6 +89,15 @@ export function StockToolsSection({
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [deliveryDone, setDeliveryDone] = useState('');
   const money = (hundredths: number) => formatPrice(hundredths, salon.currency, locale);
+
+  /** N74: a product with a scanned code was added while receiving or counting. */
+  const readAgain = () => {
+    invalidateSaleStock(salon, false);
+    void withNetworkTimeout(api.products(salon.orgId, salon.locationId)).then(
+      (list) => onProductsChanged(list.products),
+      () => undefined,
+    );
+  };
 
   const downloadCsv = async (kind: 'stock' | 'history') => {
     if (exporting.current) return;
@@ -197,6 +207,8 @@ export function StockToolsSection({
                     salon={salon}
                     products={products}
                     sold30={sold30}
+                    vat={inventory?.productVatPercent}
+                    onAdded={readAgain}
                     onSaved={(result) => {
                       onProductsChanged(result.list);
                       setDeliveryOpen(false);
@@ -227,6 +239,9 @@ export function StockToolsSection({
                     onRefresh={onProductsChanged}
                     api={api}
                     t={t}
+                    locale={locale}
+                    vat={inventory?.productVatPercent}
+                    onAdded={readAgain}
                     salon={salon}
                     products={products}
                     onSaved={(result) => {

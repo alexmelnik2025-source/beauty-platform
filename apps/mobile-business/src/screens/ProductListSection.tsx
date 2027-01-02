@@ -1,9 +1,11 @@
+import { countWords } from '../../../shared/countWords';
 import { simpleShopWords } from './simpleShopWords';
 import { currencySign } from '../money';
 import { formWords } from './productFormWords';
 import { DeliveryPrices } from './DeliveryDetails';
 import { InternalUseForm, type InternalUseDraft } from './InternalUseForm';
 import { ProductForm } from './ProductForm';
+import { ProductScanner } from './ProductScanner';
 import { RecentMoves, StockMoveLine } from './StockMoves';
 import { StockGroup, stockNumbers, StockRow, StockTiles } from './StockParts';
 import { stockWorkWords } from './stockWorkWords';
@@ -38,6 +40,7 @@ import { errorText } from '../errors';
 import { pluralForm } from '../plural';
 import { fill, type Dictionary } from '../i18n';
 import { isBarcodeTaken, matchesProductSearch, parseBarcode } from '../barcode';
+import { byCode } from '../scan';
 import { forOrder, needsReorder, newStockKey, parseDelivery, parseStock } from '../stock';
 import { parseTip as parseAmount, tipInput as amountInput } from '../tip';
 
@@ -116,6 +119,7 @@ export function ProductListSection(props: {
   const { expandedId, onSelect } = props;
   const words = simpleShopWords[props.locale];
   const work = stockWorkWords[props.locale];
+  const countText = countWords[props.locale];
   const [showMore, setShowMore] = useState(false);
   const [filter, setFilter] = useState<ProductFilter>('all');
   const [adding, setAdding] = useFormDraft('products.adding', false);
@@ -224,6 +228,11 @@ export function ProductListSection(props: {
     ]
       .filter(Boolean)
       .join(' · ');
+  };
+
+  const added = () => {
+    invalidateSaleStock(salon, false);
+    void onReload().catch((cause) => setError(errorText(cause, t)));
   };
 
   const closeHistory = () => {
@@ -458,6 +467,20 @@ export function ProductListSection(props: {
                 testID="products-search"
               />
             ) : null}
+            {products && products.length > 0 ? (
+              <ProductScanner
+                single
+                t={t}
+                locale={props.locale}
+                onScan={(code) => {
+                  const found = byCode(products, code);
+                  if (!found) return 'unknown';
+                  onSelect(found.id);
+                  return 'close';
+                }}
+                add={{ api, salon, vat, onSaved: added }}
+              />
+            ) : null}
             {hasInactive ? (
               <View style={styles.row}>
                 <Switch
@@ -499,8 +522,7 @@ export function ProductListSection(props: {
         onCancel={() => setAdding(false)}
         onSaved={() => {
           setAdding(false);
-          invalidateSaleStock(salon, false);
-          void onReload().catch((cause) => setError(errorText(cause, t)));
+          added();
         }}
       />
     );
@@ -812,6 +834,24 @@ export function ProductListSection(props: {
                 ) : writeOffId === x.id ? (
                   // Task 445: "Odpis" — used in the salon, damaged or lost.
                   <FormView style={{ gap: 6, marginTop: 6 }}>
+                    <ProductScanner
+                      t={t}
+                      locale={props.locale}
+                      disabled={busy}
+                      onScan={(code) => {
+                        const found = byCode(products ?? [], code);
+                        if (!found) return 'unknown';
+                        if (found.id !== x.id)
+                          return {
+                            text: fill(countText.other, { name: found.name }),
+                            problem: true,
+                          };
+                        const count = (writeOffCount ?? 0) + 1;
+                        setWriteOff((current) => ({ ...current, quantity: String(count) }));
+                        return { text: `${x.name}: ${count}` };
+                      }}
+                      add={{ api, salon, vat, onSaved: added }}
+                    />
                     <FormField
                       error={writeOffCount === undefined ? p.deliveryInvalid : undefined}
                       accessibilityLabel={fill(p.writeOffFor, { name: x.name })}

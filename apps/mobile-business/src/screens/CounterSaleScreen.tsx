@@ -36,6 +36,7 @@ import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
 import { screenRead } from '../network';
+import { byCode } from '../scan';
 import { pluralForm } from '../plural';
 import { taxOf } from '../salesTax';
 import { useTabPage } from '../tabPage';
@@ -44,6 +45,7 @@ import { typedVoucher, voucherRefusal } from '../vouchers';
 import { CounterProductList, saleStyles } from './CounterProductList';
 import { counterSaleWords, productCount } from './counterSaleWords';
 import { LoadingSkeleton, withNetworkTimeout } from './HistoryScreen';
+import { ProductScanner } from './ProductScanner';
 import { invalidateSaleStock } from './ProductSalesSection';
 import { offeredMethods } from '../payment';
 import type { SalonChoice } from './SalonsScreen';
@@ -673,6 +675,32 @@ export function CounterSaleScreen(props: {
           <ErrorText>{loadError}</ErrorText>
           <Button kind="secondary" label={t.retry} onPress={() => void load()} />
         </>
+      ) : null}
+      {products ? (
+        <ProductScanner
+          t={t}
+          locale={locale}
+          onScan={(code) => {
+            const found = byCode(products, code);
+            if (!found) return 'unknown';
+            if (!mayAdd(cart, found)) return { text: `${found.name}: ${w.none}`, problem: true };
+            setError('');
+            setCart((current) => changeCount(current, found, 1));
+            return { text: `${found.name}: ${(cart[found.id] ?? 0) + 1}` };
+          }}
+          add={
+            manages
+              ? {
+                  api,
+                  salon,
+                  onSaved: () => {
+                    invalidateSaleStock(salon, false);
+                    void load();
+                  },
+                }
+              : undefined
+          }
+        />
       ) : null}
       {products ? (
         <CounterProductList

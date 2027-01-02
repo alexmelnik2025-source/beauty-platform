@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import type { Product, ProductList, Stocktake } from '@/lib/types';
+import { countWords } from '../../../shared/countWords';
 import { FieldError } from '../ui';
 
 /** "" → null (not counted now), "12" → 12; anything else → undefined (wrong). */
@@ -38,8 +39,9 @@ export function StocktakePanel({
   products: Product[];
   onSaved: (result: Stocktake) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const p = t.products;
+  const w = countWords[locale];
   // A refresh of the parent list must not turn untouched defaults into corrections.
   const [baseline, setBaseline] = useState(
     () => new Map(products.map((x) => [x.id, x.stockQuantity])),
@@ -202,6 +204,33 @@ export function StocktakePanel({
           </li>
         ))}
       </ul>
+      {changes.length ? (
+        <div data-testid="stocktake-differences">
+          <h4>{w.differences}</h4>
+          <ul className="list small">
+            {changes.map(({ productId, quantity, expectedQuantity }) => {
+              const diff = quantity - (expectedQuantity ?? quantity);
+              return (
+                <li key={productId} className="commission-row">
+                  <span style={{ flex: '1 1 12rem' }}>
+                    {products.find((x) => x.id === productId)?.name}
+                    <span className="muted">
+                      {' · '}
+                      {expectedQuantity === null
+                        ? p.stocktakeWasNone
+                        : fill(w.expected, { n: String(expectedQuantity) })}
+                    </span>
+                  </span>
+                  <strong>
+                    {quantity}
+                    {diff === 0 ? '' : ` · ${diff > 0 ? '+' : '−'}${Math.abs(diff)}`}
+                  </strong>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
       <p>
         <button
           type="button"

@@ -67,6 +67,7 @@ export function StockRow({
   expanded,
   disabled,
   last,
+  warn,
   testID,
   onPress,
 }: {
@@ -77,6 +78,8 @@ export function StockRow({
   expanded?: boolean;
   disabled?: boolean;
   last?: boolean;
+  /** The value needs a look. */
+  warn?: boolean;
   testID?: string;
   onPress?: () => void;
 }) {
@@ -88,7 +91,10 @@ export function StockRow({
       </View>
       <View style={styles.rowValue}>
         {value ? (
-          <Text style={[styles.name, { textAlign: 'right' }]} testID={testID && testID + '-value'}>
+          <Text
+            style={[styles.name, { textAlign: 'right' }, warn && { color: colors.danger }]}
+            testID={testID && testID + '-value'}
+          >
             {value}
           </Text>
         ) : null}
