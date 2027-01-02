@@ -26,6 +26,16 @@ export async function heldQuantities(tx: Prisma.TransactionClient, productIds: s
   return result;
 }
 
+/**
+ * Call after putting pieces of these locked products aside. A hold is a row of its own, so the till,
+ * whose serializable snapshot is older than its wait for the product's lock, would not see it and
+ * would sell the same piece. A write to the product makes PostgreSQL send that sale to start again.
+ */
+export async function markHeld(tx: Prisma.TransactionClient, productIds: string[]) {
+  await tx.$executeRaw`UPDATE product SET location_id = location_id
+    WHERE id = ANY(${productIds}::uuid[])`;
+}
+
 interface Visit {
   id: string;
   locationId: string;
@@ -113,6 +123,7 @@ export async function putAside(
       recommendedById,
     },
   });
+  await markHeld(tx, [productId]);
   // An order to pick up after the visit is not a reservation for a visit: nothing moves.
   if (moving && visit.customerId) {
     // "Przenieść produkty na nowy termin?": the same product waiting on a cancelled visit of this

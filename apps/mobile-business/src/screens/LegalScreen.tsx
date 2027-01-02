@@ -45,7 +45,9 @@ export function LegalScreen(props: {
   const [loadError, setLoadError] = useState('');
   const active = useRef(true);
 
+  const reads = useRef(0);
   const load = useCallback(async () => {
+    const read = ++reads.current;
     setLoadError('');
     try {
       const [texts, org] = await withNetworkTimeout(
@@ -54,11 +56,12 @@ export function LegalScreen(props: {
           api.organization(salon.orgId),
         ]),
       );
-      if (!active.current) return;
+      if (!active.current || read !== reads.current) return;
       setTemplates(texts);
       setCompany(org);
     } catch (e) {
-      if (active.current) setLoadError(errorText(e, t) || t.error.network);
+      if (active.current && read === reads.current)
+        setLoadError(errorText(e, t) || t.error.network);
     }
   }, [api, salon, t]);
   // The base text follows the booking rules, so it is read again after every save.
@@ -150,6 +153,11 @@ export function LegalScreen(props: {
         {notice ? (
           <Text role="alert" style={styles.note}>
             {notice}
+          </Text>
+        ) : null}
+        {!base ? (
+          <Text role="note" style={styles.note}>
+            {t.salonCountry.polishText}
           </Text>
         ) : null}
         {props.error && page.kind !== 'edit' ? <ErrorText>{props.error}</ErrorText> : null}

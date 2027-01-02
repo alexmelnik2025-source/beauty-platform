@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { countryName } from '../../mobile-business/src/country';
 import { DICTIONARIES, LOCALES } from '../../mobile-business/src/i18n';
 import {
   auditBase,
@@ -29,6 +30,9 @@ for (const locale of LOCALES)
     test.describe('CN ' + locale + ' ' + width, () => {
       test.use({ locale, isMobile: true, viewport: { width, height: 800 } });
       const t = DICTIONARIES[locale];
+      // The app names a country in its own language, whatever the server calls it.
+      const poland = countryName(polishMarket.country, locale);
+      const german = countryName(germany.country, locale);
       test.beforeEach(async ({ page }) => {
         await installAuditSession(page, 'owner');
         await page.route('**' + salonCountriesPath, (route) =>
@@ -88,9 +92,9 @@ for (const locale of LOCALES)
           await button(t.salon.choiceChange + ': ' + label).click();
           await page.getByRole('radio', { name, exact: true }).click();
         };
-        await choose(t.salonCountry.company, polishMarket.name);
-        await choose(t.salonCountry.location, polishMarket.name);
-        await choose(t.salonCountry.location, germany.name);
+        await choose(t.salonCountry.company, poland);
+        await choose(t.salonCountry.location, poland);
+        await choose(t.salonCountry.location, german);
         await expect(page.getByLabel(t.salon.currency + ': EUR')).toBeVisible();
         const create = button(t.newSalon.create);
         await create.click();
@@ -138,7 +142,7 @@ for (const locale of LOCALES)
         await page.addStyleTag({ content: '* { -webkit-text-size-adjust: 130% !important }' });
         await button(t.salon.country).click();
         await button(t.salon.choiceChange + ': ' + t.salonCountry.location).click();
-        await page.getByRole('radio', { name: germany.name, exact: true }).click();
+        await page.getByRole('radio', { name: german, exact: true }).click();
         await button(t.salon.save).click();
         const postal = page.getByRole('textbox', { name: t.salon.postalCode, exact: true });
         await expect(postal).toHaveValue('00-001');

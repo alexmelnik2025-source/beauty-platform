@@ -34,16 +34,32 @@ it.each<[(typeof LOCALES)[number], string, string]>([
   ['en', 'Thu 31 Dec', '-€1,000,000.01'],
   ['uk', 'чт, 31 груд.', '-1 000 000,01 EUR'],
   ['ru', 'чт, 31 дек.', '-1 000 000,01 €'],
+  ['lt', '12-31, kt', '−1 000 000,01 €'],
+  ['de', 'Do., 31. Dez.', '-1.000.000,01 €'],
+  ['fr', 'jeu. 31 déc.', '-1 000 000,01 €'],
+  ['es', 'jue, 31 dic', '-1.000.000,01 €'],
+  ['it', 'gio 31 dic', '-1.000.000,01 €'],
+  ['pt', 'quinta, 31/12', '-1 000 000,01 €'],
 ])('uses the reader’s date and foreign currency separators in %s', (locale, date, refund) => {
   expect(shortDay('2026-12-31', locale)).toBe(date);
   expect(spaces(reportMoney('EUR', locale)(-100_000_001))).toBe(refund);
 });
 
 it.each(LOCALES)('truncates fractional counts before selecting the form in %s', (locale) => {
-  const many = locale === 'en' ? 'other' : 'many';
+  // French counts 0 as one; Lithuanian has "few" and "other", the western languages only "other".
+  const slavic = ['pl', 'uk', 'ru'].includes(locale);
+  const many = slavic ? 'many' : 'other';
+  // Romanian puts 0 and 12 with "few"; only from 20 on does it need "de".
+  const teen = locale === 'ro' ? 'few' : many;
   expect(
     [0.01, -1.99, -1_000_002.01, 1_000_012.99, 1_000_000].map((n) => pluralForm(locale, n)),
-  ).toEqual([many, 'one', locale === 'en' ? 'other' : 'few', many, many]);
+  ).toEqual([
+    locale === 'fr' ? 'one' : teen,
+    'one',
+    slavic || ['lt', 'hr', 'sl', 'ro'].includes(locale) ? 'few' : 'other',
+    teen,
+    many,
+  ]);
 });
 
 const mockLines = new Set<string>();
@@ -82,10 +98,17 @@ it.each(LOCALES)(
       window: { HTMLIFrameElement: class {} },
       IS_REACT_ACT_ENVIRONMENT: true,
     });
+    const clocks: Partial<Record<typeof locale, readonly [string, string]>> = {
+      en: ['12:05 AM', '01:05 PM'],
+      el: ['12:05 π.μ.', '01:05 μ.μ.'],
+      da: ['00.05', '13.05'],
+      fi: ['00.05', '13.05'],
+    };
+    const clock = clocks[locale] ?? ['00:05', '13:05'];
     try {
       for (const [reloads, closedAt, time] of [
-        [0, '2026-12-30T23:05:00Z', locale === 'en' ? '12:05 AM' : '00:05'],
-        [1, '2026-12-31T12:05:00Z', locale === 'en' ? '01:05 PM' : '13:05'],
+        [0, '2026-12-30T23:05:00Z', clock[0]],
+        [1, '2026-12-31T12:05:00Z', clock[1]],
       ] as const) {
         read.mockResolvedValueOnce({
           date,

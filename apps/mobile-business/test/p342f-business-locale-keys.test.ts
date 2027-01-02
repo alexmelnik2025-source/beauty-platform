@@ -4,13 +4,13 @@ import { en } from '../src/locales/en';
 import { es } from '../src/locales/es';
 import { fr } from '../src/locales/fr';
 import { it as italian } from '../src/locales/it';
+import { lt } from '../src/locales/lt';
 import { pl } from '../src/locales/pl';
 import { pt } from '../src/locales/pt';
 import { ru } from '../src/locales/ru';
 import { uk } from '../src/locales/uk';
 
-// Include dictionaries that are not in the language picker yet.
-const dictionaries = { pl, de, en, es, fr, it: italian, pt, ru, uk };
+const dictionaries = { pl, de, en, es, fr, it: italian, lt, pt, ru, uk };
 
 // Brands, units and words intentionally spelled the same in these languages.
 const shared: Record<keyof typeof dictionaries, string[]> = {
@@ -55,6 +55,7 @@ const shared: Record<keyof typeof dictionaries, string[]> = {
     'Gratis: {service}',
     'saldo: {count}',
   ],
+  lt: ['Barbershop', 'Kasa', 'A–Z', 'Last Minute', 'po {days}'],
   pt: [
     'Marketing',
     'Lista',
@@ -105,8 +106,10 @@ for (const locale of Object.keys(dictionaries) as (keyof typeof dictionaries)[])
         const allowed = new Set(['BLIK', 'NIP', 'SMS', 'Base', ...shared[locale]]);
         const untranslated = [...strings].filter(([key, text]) => {
           const words = text.replace(/\{\w+\}|zł/g, '');
+          // Lithuanian has ą and ę of its own.
+          const polish = locale === 'lt' ? /[ćłńóśźż]/iu : /[ąćęłńśźż]/iu;
           return (
-            /[ąćęłńśźż]/iu.test(words) ||
+            polish.test(words) ||
             (text === base.get(key) && /\p{L}/u.test(words) && !allowed.has(text))
           );
         });

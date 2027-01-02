@@ -8,6 +8,7 @@ import { pluralForm, type PluralForm } from '../src/plural';
 const counts = [0, 1, 2, 5, 11, 21, 22, 111] as const;
 const simple = ['other', 'one', 'other', 'other', 'other', 'other', 'other', 'other'] as const;
 const eastern = ['many', 'one', 'few', 'many', 'many', 'one', 'few', 'many'] as const;
+const czech = ['other', 'one', 'few', 'other', 'other', 'other', 'other', 'other'] as const;
 const forms = {
   pl: ['many', 'one', 'few', 'many', 'many', 'many', 'few', 'many'],
   uk: eastern,
@@ -15,6 +16,26 @@ const forms = {
   en: simple,
   tr: simple,
   sq: simple,
+  lt: ['other', 'one', 'few', 'few', 'other', 'one', 'few', 'other'],
+  de: simple,
+  fr: ['one', 'one', 'other', 'other', 'other', 'other', 'other', 'other'],
+  es: simple,
+  it: simple,
+  pt: simple,
+  lv: ['other', 'one', 'other', 'other', 'other', 'one', 'other', 'other'],
+  et: simple,
+  cs: czech,
+  sk: czech,
+  nl: simple,
+  ro: ['few', 'one', 'few', 'few', 'few', 'other', 'other', 'few'],
+  bg: simple,
+  hr: ['other', 'one', 'few', 'other', 'other', 'one', 'few', 'other'],
+  sl: ['other', 'one', 'few', 'other', 'other', 'other', 'other', 'other'],
+  da: simple,
+  sv: simple,
+  fi: simple,
+  el: simple,
+  hu: simple,
 } satisfies Record<Locale, readonly PluralForm[]>;
 
 const unknown = 'zz' as Locale;
@@ -30,8 +51,7 @@ it.each([...LOCALES, unknown])('selects plural categories and day units for %s',
   counts.forEach((count, index) => {
     const form = expected[index];
     expect(pluralForm(locale, count), String(count)).toBe(form);
-    // Polish days share a unit for few and many.
-    const unit = form === 'one' ? 'ONE' : form === 'few' && locale !== 'pl' ? 'FEW' : 'OTHER';
+    const unit = form === 'one' ? 'ONE' : form === 'few' ? 'FEW' : 'OTHER';
     expect(fill(message, { days: String(count), limit: '120' })).toBe(`${count} ${unit} / 120`);
   });
 });

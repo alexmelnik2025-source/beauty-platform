@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { pickLocale } from '@/lib/i18n/locales';
+import { pickLocale } from '@/lib/i18n/languages';
 
 /**
  * Short booking link for an Instagram bio, a QR code or a business card: /s/{salon}.

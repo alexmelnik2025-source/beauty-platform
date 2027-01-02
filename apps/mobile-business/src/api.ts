@@ -1,3 +1,4 @@
+import { readServerClock } from './serverClock';
 import type { ShopStock, StockChange } from '../../shared/shopStock';
 import type { BusinessNetwork } from './network';
 import type { BonusRulesSave } from './bonusRules';
@@ -63,7 +64,31 @@ export type CounterSale = components['schemas']['CounterSale'];
 export type CounterSaleBody =
   paths['/v1/organizations/{orgId}/locations/{locationId}/counter-sales']['post']['requestBody']['content']['application/json'];
 export type ShopOrders = components['schemas']['ShopOrders'];
-export type Locale = 'pl' | 'uk' | 'ru' | 'en';
+export type Locale =
+  | 'pl'
+  | 'uk'
+  | 'ru'
+  | 'en'
+  | 'lt'
+  | 'de'
+  | 'fr'
+  | 'es'
+  | 'it'
+  | 'pt'
+  | 'lv'
+  | 'et'
+  | 'cs'
+  | 'sk'
+  | 'nl'
+  | 'ro'
+  | 'bg'
+  | 'hr'
+  | 'sl'
+  | 'da'
+  | 'sv'
+  | 'fi'
+  | 'el'
+  | 'hu';
 export type LocationList = components['schemas']['LocationList'];
 export type LocationCountry = components['schemas']['LocationCountries'][number];
 export type { LegalTemplates };
@@ -378,8 +403,13 @@ export class BusinessApi {
     init: RequestInit,
     decode: (response: Response) => T | Promise<T>,
   ): Promise<T> {
-    const send = async () =>
-      decode(await checkedResponse(await this.fetchFn(this.baseUrl + path, init)));
+    const send = async () => {
+      const sentAt = Date.now();
+      const response = await this.fetchFn(this.baseUrl + path, init);
+      // A read can be answered by a cache with the time of an older answer.
+      if (init.method !== 'GET') readServerClock(response, sentAt);
+      return decode(await checkedResponse(response));
+    };
     return this.network
       ? this.network.send(
           send,
@@ -2259,9 +2289,11 @@ export class BusinessApi {
     points: number,
     reason: string,
     idempotencyKey?: string,
+    /** The branch's: which of the client's balances; only for a server that lists them. */
+    currency?: string,
   ): Promise<LoyaltyAccount> {
     return this.withSession(() => {
-      const init = this.requestInit('POST', { points, reason }, true);
+      const init = this.requestInit('POST', { points, reason, currency }, true);
       if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `${loyaltyPath(orgId)}/accounts/${enc(customerId)}/adjustments`,
@@ -2364,7 +2396,7 @@ export class BusinessApi {
   ): Promise<LoyaltyTransaction[]> {
     return this.authed<LoyaltyTransaction[]>(
       'GET',
-      `${loyaltyPath(orgId)}/transactions?${new URLSearchParams({ limit: String(limit) }).toString()}`,
+      `${loyaltyPath(orgId)}/transactions?${new URLSearchParams({ limit: String(limit), currencies: 'all' }).toString()}`,
       undefined,
       signal,
     );

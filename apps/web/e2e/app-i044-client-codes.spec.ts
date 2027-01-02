@@ -41,7 +41,7 @@ for (const locale of LOCALES) {
       const person: ClientPerson = {
         id: 'i044',
         email: 'i044@example.test',
-        locale,
+        locale: locale,
         birthday: null,
         receiveVisitSummary: false,
       };

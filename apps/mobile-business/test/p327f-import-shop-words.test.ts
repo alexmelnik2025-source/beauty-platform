@@ -8,6 +8,12 @@ it.each([
   ['en', 'Product import', 'Search or enter a barcode', 'Missing name'],
   ['uk', 'Завантаження товарів', 'Пошук або штрихкод', 'Немає назви'],
   ['ru', 'Загрузка товаров', 'Поиск или штрихкод', 'Нет названия'],
+  ['lt', 'Prekių importas', 'Paieška arba brūkšninis kodas', 'Nėra pavadinimo'],
+  ['de', 'Produktimport', 'Suche oder Barcode', 'Name fehlt'],
+  ['fr', 'Import de produits', 'Rechercher ou code-barres', 'Nom manquant'],
+  ['es', 'Importación de productos', 'Buscar o código de barras', 'Falta el nombre'],
+  ['it', 'Importazione prodotti', 'Cerca o codice a barre', 'Manca il nome'],
+  ['pt', 'Importação de produtos', 'Nome ou código de barras', 'Falta o nome'],
 ] as const)('checks import and shop labels in %s', (locale, entry, search, noName) => {
   const words = importWords[locale];
   const shop = simpleShopWords[locale];
@@ -28,24 +34,30 @@ it.each([
 });
 
 it.each([
-  [0, 'produktów', 'products', 'товарів', 'Найдено 0 товаров'],
-  [1, 'produkt', 'product', 'товар', 'Найден 1 товар'],
-  [2, 'produkty', 'products', 'товари', 'Найдено 2 товара'],
-  [5, 'produktów', 'products', 'товарів', 'Найдено 5 товаров'],
-  [11, 'produktów', 'products', 'товарів', 'Найдено 11 товаров'],
-  [12, 'produktów', 'products', 'товарів', 'Найдено 12 товаров'],
-  [13, 'produktów', 'products', 'товарів', 'Найдено 13 товаров'],
-  [14, 'produktów', 'products', 'товарів', 'Найдено 14 товаров'],
-  [21, 'produktów', 'products', 'товар', 'Найден 21 товар'],
-  [22, 'produkty', 'products', 'товари', 'Найдено 22 товара'],
-] as const)('formats %i products in all salon languages', (n, pl, en, uk, ru) => {
+  [0, 'produktów', 'products', 'товарів', 'Найдено 0 товаров', 'prekių'],
+  [1, 'produkt', 'product', 'товар', 'Найден 1 товар', 'prekė'],
+  [2, 'produkty', 'products', 'товари', 'Найдено 2 товара', 'prekės'],
+  [5, 'produktów', 'products', 'товарів', 'Найдено 5 товаров', 'prekės'],
+  [11, 'produktów', 'products', 'товарів', 'Найдено 11 товаров', 'prekių'],
+  [12, 'produktów', 'products', 'товарів', 'Найдено 12 товаров', 'prekių'],
+  [13, 'produktów', 'products', 'товарів', 'Найдено 13 товаров', 'prekių'],
+  [14, 'produktów', 'products', 'товарів', 'Найдено 14 товаров', 'prekių'],
+  [21, 'produktów', 'products', 'товар', 'Найден 21 товар', 'prekė'],
+  [22, 'produkty', 'products', 'товари', 'Найдено 22 товара', 'prekės'],
+] as const)('formats %i products in all salon languages', (n, pl, en, uk, ru, lt) => {
   const expected = {
     pl: `Znaleziono ${n} ${pl}`,
     en: `${n} ${en} found`,
     uk: `Знайдено ${n} ${uk}`,
     ru,
-  } satisfies Record<Locale, string>;
-  for (const locale of Object.keys(expected) as Locale[]) {
+    lt: `Rasta: ${n} ${lt}`,
+    de: `${n} ${n === 1 ? 'Produkt' : 'Produkte'} gefunden`,
+    fr: `${n} ${n < 2 ? 'produit' : 'produits'}\u00a0: voici le résultat`,
+    es: `Resultado: ${n} ${n === 1 ? 'producto' : 'productos'}`,
+    it: `Risultato: ${n} ${n === 1 ? 'prodotto' : 'prodotti'}`,
+    pt: `Resultado: ${n} ${n === 1 ? 'produto' : 'produtos'}`,
+  };
+  for (const locale of Object.keys(expected) as (keyof typeof expected)[]) {
     const message = foundProducts(locale, n);
     expect(message.split('.')[0]).toBe(expected[locale]);
     expect(message).not.toMatch(/[{}]|undefined/);

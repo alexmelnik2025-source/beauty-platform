@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import { pickLocale } from './i18n';
+import { firstLocale, pickLocale } from './i18n';
 import type { Locale, TokenStore } from './api';
 
 const KEY = 'beauty.business.refreshToken';
@@ -51,9 +51,10 @@ async function readPreference(key: string) {
 
 export async function readLocale(): Promise<Locale> {
   try {
-    return pickLocale(await readPreference(localeKey));
+    const saved = await readPreference(localeKey);
+    return saved ? pickLocale(saved) : firstLocale();
   } catch {
-    return 'pl';
+    return firstLocale();
   }
 }
 

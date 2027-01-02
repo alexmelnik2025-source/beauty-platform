@@ -418,6 +418,18 @@ fieldset.field > legend {
   font-weight: 600;
 }
 
+/* The public pages offer every language: three across, so that the list fits a small phone. */
+.lang-menu__list--all {
+  grid-template-columns: repeat(3, 48px);
+}
+
+.lang-menu__list--all a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0;
+}
+
 /* ── App shell ────────────────────────────────────────── */
 
 .shell {
@@ -640,6 +652,13 @@ fieldset.field > legend {
 .voucher-words > .link-btn,
 .voucher-check > .btn {
   max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* The sum and the date of a gift card go to the next line: beside the menu on a tablet (768 px)
+   "Zostało 99 999,99 zł z 100 000,00 zł" was cut off after the first number. */
+.voucher-words .list-row .grow > * {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
@@ -2048,6 +2067,21 @@ fieldset.field > legend {
 @media (max-width: 760px) {
   .day-row {
     grid-template-columns: 1fr;
+  }
+}
+
+/* A clock with AM/PM needs more room than "10:00": at 320 px its last letter was cut off. */
+@media (max-width: 380px) {
+  .interval {
+    gap: 4px;
+  }
+
+  .interval input {
+    padding: 6px 4px;
+  }
+
+  .interval input::-webkit-calendar-picker-indicator {
+    margin-inline-start: 0;
   }
 }
 
@@ -4231,6 +4265,11 @@ ul.wish-photos {
 @media (max-width: 480px) {
   .client-nav-link {
     white-space: nowrap;
+  }
+
+  /* "As minhas marcações" at 200% text is wider than a 320 px screen. */
+  :lang(pt) .client-nav-link {
+    white-space: normal;
   }
 
   .client-nav-hint {

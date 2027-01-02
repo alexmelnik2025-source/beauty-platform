@@ -425,7 +425,12 @@ export class ReportsService {
           totals.discountGrosze += a.discountGrosze;
           const method: PaymentKey = a.paymentMethod ?? 'unknown';
 
-          const cash = Math.min(a.splitCashGrosze, paid - a.bonusServiceGrosze);
+          // A voucher is "other" here, also when only a part was paid with it.
+          const voucher = splitVoucherService(a);
+          const cash = Math.max(
+            0,
+            Math.min(a.splitCashGrosze, paid - a.bonusServiceGrosze - voucher),
+          );
           if (cash) {
             const row =
               payments.get('cash') ??
@@ -433,8 +438,6 @@ export class ReportsService {
             row.paid++;
             row.revenueGrosze += cash;
           }
-          // A voucher is "other" here, also when only a part was paid with it.
-          const voucher = splitVoucherService(a);
           if (voucher) {
             const row =
               payments.get('other') ??
@@ -459,20 +462,27 @@ export class ReportsService {
     totals.clients = clients.size;
     totals.averageTicketGrosze =
       totals.paid > 0 ? Math.round(totals.revenueGrosze / totals.paid) : 0;
+    // The last completed visit before this period also tells us who is new.
+    // Use all specialists here, even when the period rows belong to one specialist.
+    const previousDay = new Map<string, string>();
     if (clients.size > 0) {
-      // A client is new when their first visit that took place at this salon is in the period.
-      const earlier = await this.prisma.appointment.findMany({
+      const earlier = await this.prisma.appointment.groupBy({
+        by: ['customerId'],
         where: {
           locationId,
           status: 'completed',
           customerId: { in: [...clients] },
           startAt: { lt: rangeStart },
         },
-        select: { customerId: true },
-        distinct: ['customerId'],
+        _max: { startAt: true },
       });
-      totals.newClients = clients.size - earlier.length;
+      for (const { customerId, _max } of earlier) {
+        if (customerId && _max.startAt)
+          previousDay.set(customerId, instantToLocal(_max.startAt.getTime(), tz).date);
+      }
     }
+    const newClients = [...clients].filter((id) => !previousDay.has(id));
+    totals.newClients = newClients.length;
 
     // A recommendation can earn a payout in a period without any visits of one's own.
     const { products, paid: productPaid } = await this.products(
@@ -693,12 +703,14 @@ export class ReportsService {
       discounts: discounts(rows),
       marketing: await this.marketing(own ? new Set() : clients, rangeStart, rangeEnd),
       busyHours: [...busy.values()].sort((a, b) => a.weekday - b.weekday || a.hour - b.hour),
-      newcomers: await this.newcomers(locationId, staffIds, tz, clients, rangeStart),
+      newcomers: await this.newcomers(locationId, staffIds, tz, newClients, rangeStart),
       returnInterval: await this.returnInterval(
         locationId,
         staffIds,
         tz,
         clients,
+        rows,
+        previousDay,
         rangeStart,
         rangeEnd,
       ),
@@ -788,15 +800,14 @@ export class ReportsService {
       customerIds.length === 0
         ? []
         : (
-            await this.prisma.appointment.findMany({
+            await this.prisma.appointment.groupBy({
               where: {
                 locationId,
                 customerId: { in: customerIds },
                 status: { notIn: ['held', 'expired'] },
                 startAt: { lt: rangeStart },
               },
-              select: { customerId: true },
-              distinct: ['customerId'],
+              by: ['customerId'],
             })
           ).map((a) => a.customerId!),
     );
@@ -851,35 +862,43 @@ export class ReportsService {
     staffIds: string[] | null,
     tz: string,
     clients: Set<string>,
+    rows: {
+      status: string;
+      customerId: string | null;
+      startAt: Date;
+      staff: { id: string; displayName: string };
+    }[],
+    previousDay: Map<string, string>,
     rangeStart: Date,
     rangeEnd: Date,
   ): Promise<SalonReport['returnInterval']> {
     const all: number[] = [];
     const byStaff = new Map<string, { id: string; displayName: string; days: number[] }>();
     if (clients.size > 0) {
-      const visits = await this.prisma.appointment.findMany({
-        // Task 621: only visits up to the end of the period — a return after it belongs to a
-        // later period (a past month must not grow with the visits made since).
-        where: {
-          locationId,
-          customerId: { in: [...clients] },
-          status: 'completed',
-          startAt: { lt: rangeEnd },
-        },
-        orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
-        select: {
-          customerId: true,
-          startAt: true,
-          staff: { select: { id: true, displayName: true } },
-        },
-      });
-      const previousDay = new Map<string, string>();
+      // The main query is already in (startAt, id) order. A specialist also
+      // needs intervening visits to other specialists, but only within this period.
+      const visits = staffIds
+        ? await this.prisma.appointment.findMany({
+            where: {
+              locationId,
+              customerId: { in: [...clients] },
+              status: 'completed',
+              startAt: { gte: rangeStart, lt: rangeEnd },
+            },
+            orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+            select: {
+              customerId: true,
+              startAt: true,
+              staff: { select: { id: true, displayName: true } },
+            },
+          })
+        : rows.filter((a) => a.status === 'completed');
       for (const a of visits) {
         if (!a.customerId) continue;
         const day = instantToLocal(a.startAt.getTime(), tz).date;
         const before = previousDay.get(a.customerId);
         previousDay.set(a.customerId, day);
-        if (!before || before === day || a.startAt < rangeStart) continue;
+        if (!before || before === day) continue;
         if (staffIds && !staffIds.includes(a.staff.id)) continue;
         const days = daysBetween(before, day);
         all.push(days);
@@ -918,15 +937,16 @@ export class ReportsService {
     locationId: string,
     staffIds: string[] | null,
     tz: string,
-    clients: Set<string>,
+    clients: string[],
     rangeStart: Date,
   ): Promise<SalonReport['newcomers']> {
     const empty = { clients: 0, returned: 0, booked: 0, percent: 0, staff: [] };
-    if (clients.size === 0) return empty;
+    if (clients.length === 0) return empty;
     const visits = await this.prisma.appointment.findMany({
       where: {
         locationId,
-        customerId: { in: [...clients] },
+        customerId: { in: clients },
+        startAt: { gte: rangeStart },
         status: { in: ['confirmed', 'completed'] },
       },
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
@@ -2104,47 +2124,36 @@ export class ReportsService {
     rangeStart: Date,
     rangeEnd: Date,
   ): Promise<SalonReport['idleProducts']> {
-    const products = await this.prisma.product.findMany({
-      where: {
-        locationId,
-        active: true,
-        stockQuantity: { gt: 0 },
-        sales: {
-          none: {
-            OR: [
-              { appointment: { startAt: { gte: rangeStart, lt: rangeEnd } } },
-              { appointmentId: null, createdAt: { gte: rangeStart, lt: rangeEnd } },
-            ],
-          },
-        },
-      },
-      select: { id: true, name: true, priceGrosze: true, stockQuantity: true },
-    });
-    const earlier = await this.prisma.productSale.findMany({
-      where: {
-        productId: { in: products.map((p) => p.id) },
-        OR: [
-          { appointment: { startAt: { lt: rangeStart } } },
-          { appointmentId: null, createdAt: { lt: rangeStart } },
-        ],
-      },
-      select: { productId: true, createdAt: true, appointment: { select: { startAt: true } } },
-    });
-    const last = new Map<string, number>();
-    for (const s of earlier) {
-      const at = (s.appointment?.startAt ?? s.createdAt).getTime();
-      if (s.productId && at > (last.get(s.productId) ?? -Infinity)) last.set(s.productId, at);
-    }
-    const items = products.map((p) => {
-      const stock = p.stockQuantity ?? 0;
-      const at = last.get(p.id);
-      return {
-        name: p.name,
-        stock,
-        valueGrosze: stock * p.priceGrosze,
-        lastSoldOn: at === undefined ? null : instantToLocal(at, tz).date,
-      };
-    });
+    // A visit sale belongs to the visit date, other sales to their creation date.
+    // Ignore later sales and keep only products with no sales in the period.
+    const products = await this.prisma.$queryRaw<
+      {
+        name: string;
+        stock: number;
+        price: number;
+        last: Date | null;
+      }[]
+    >`
+      SELECT p.name, p.stock_quantity AS stock, p.price_grosze AS price,
+             MAX(COALESCE(a.start_at, s.created_at)) FILTER (
+               WHERE COALESCE(a.start_at, s.created_at) < ${rangeStart}
+             ) AS last
+      FROM product p
+      LEFT JOIN product_sale s ON s.product_id = p.id AND s.location_id = p.location_id
+      LEFT JOIN appointment a ON a.id = s.appointment_id
+      WHERE p.location_id = ${locationId}::uuid AND p.active AND p.stock_quantity > 0
+      GROUP BY p.id
+      HAVING COUNT(*) FILTER (
+        WHERE COALESCE(a.start_at, s.created_at) >= ${rangeStart}
+          AND COALESCE(a.start_at, s.created_at) < ${rangeEnd}
+      ) = 0
+    `;
+    const items = products.map(({ name, stock, price, last }) => ({
+      name,
+      stock,
+      valueGrosze: stock * price,
+      lastSoldOn: last ? instantToLocal(last.getTime(), tz).date : null,
+    }));
     return {
       quantity: items.reduce((sum, i) => sum + i.stock, 0),
       valueGrosze: items.reduce((sum, i) => sum + i.valueGrosze, 0),

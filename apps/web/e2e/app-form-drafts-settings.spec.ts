@@ -1,4 +1,5 @@
 import { mockSalonCountries } from './location-countries';
+import { fill } from '../../mobile-business/src/i18n';
 import { expect, test, type Page } from '@playwright/test';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp, stayWithEdits } from './mobile-app';
@@ -224,7 +225,7 @@ test('release notes belong to the marked client and disappear after cancellation
   await openBusinessMenu(page, pl.guard.open);
   const release = (name: string) =>
     button(page, pl.guard.releaseOne.replace('{name}', name)).click();
-  const note = field(page, pl.guard.note);
+  const note = field(page, fill(pl.guard.note, { currency: 'zł' }));
   await release('Anna');
   await note.fill('Rozmowa w salonie');
   await button(page, pl.guard.releaseYes).click();

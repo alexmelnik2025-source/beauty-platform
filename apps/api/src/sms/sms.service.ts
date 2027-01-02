@@ -3,8 +3,15 @@ import { AppException } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { SmtpMailService } from '../mail/mail.service';
 
-// Leave time to roll back within Prisma's five-second transaction timeout.
-const LOGIN_SMS_TIMEOUT_MS = 3000;
+// A silent gateway must not keep the person waiting for the code.
+const CODE_SMS_TIMEOUT_MS = 3000;
+
+const smsUnavailable = (): AppException =>
+  new AppException(
+    HttpStatus.SERVICE_UNAVAILABLE,
+    'SMS_UNAVAILABLE',
+    'Could not send the SMS. Try again or choose email',
+  );
 
 export interface SmsMessage {
   /** E.164, e.g. +48600100200. */
@@ -27,22 +34,21 @@ export abstract class SmsService {
   }
 
   async sendLoginCode(to: string, text: string): Promise<void> {
-    const unavailable = new AppException(
-      HttpStatus.SERVICE_UNAVAILABLE,
-      'SMS_UNAVAILABLE',
-      'Could not send the SMS. Try again or choose email',
-    );
-    if (!this.loginAvailable) throw unavailable;
+    if (!this.loginAvailable) throw smsUnavailable();
+    await this.sendCode(to, text);
+  }
 
+  /** A one-time code: a rejected or silent gateway is 503 SMS_UNAVAILABLE. */
+  async sendCode(to: string, text: string): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(reject, LOGIN_SMS_TIMEOUT_MS);
+      timer = setTimeout(reject, CODE_SMS_TIMEOUT_MS);
     });
     try {
       await Promise.race([this.send({ to, text }), timeout]);
     } catch {
       // A gateway error may contain the message body. Never pass it to the server log.
-      throw unavailable;
+      throw smsUnavailable();
     } finally {
       clearTimeout(timer);
     }

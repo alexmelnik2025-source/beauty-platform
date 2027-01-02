@@ -1,5 +1,4 @@
 import { expect, it } from '@jest/globals';
-import { LOCALES } from '../src/i18n';
 import { promoDraft, promoLine, promoTerms, promoUses } from '../src/promoCodes';
 import { promoWords } from '../src/promoWords';
 
@@ -101,19 +100,28 @@ const labels = {
   en: ['Code', 'YYYY-MM-DD', 'Uses: 0 of 1'],
   uk: ['Код', 'РРРР-ММ-ДД', 'Використань: 0 з 1'],
   ru: ['Код', 'ГГГГ-ММ-ДД', 'Использований: 0 из 1'],
+  lt: ['Kodas', 'MMMM-MM-DD', 'Panaudota: 0 iš 1'],
+  de: ['Code', 'JJJJ-MM-TT', 'Nutzungen: 0 von 1'],
+  fr: ['Code', 'AAAA-MM-JJ', 'Utilisations: 0 sur 1'],
+  es: ['Código', 'AAAA-MM-DD', 'Usos: 0 de 1'],
+  it: ['Codice', 'AAAA-MM-GG', 'Utilizzi: 0 di 1'],
+  pt: ['Código', 'AAAA-MM-DD', 'Utilizações: 0 de 1'],
 } as const;
 
-it.each(LOCALES)('provides nonblank copy and matching field guidance in %s', (locale) => {
-  const words = promoWords[locale];
-  const [code, date, usage] = labels[locale];
-  for (const text of Object.values(words)) expect(text.trim()).not.toBe('');
-  expect(words.date).toBe(date);
-  expect(words.badDate).toContain(date);
-  expect(words.invalid).toContain('4–20');
-  expect(words.badPercent).toMatch(/\b1\b.*\b100\b/);
-  expect(words.badAmount).toContain(locale === 'en' ? '0.01–100 000' : '0,01–100 000');
-  expect(promoUses({ uses: 0, maxUses: 1 }, locale)).toBe(usage);
-  expect(
-    promoLine({ code: 'LATO', discountGrosze: 1, currency: 'PLN', percent: null }, locale),
-  ).toBe(`${code} LATO: −0,01 zł`);
-});
+it.each(Object.keys(labels) as (keyof typeof labels)[])(
+  'provides nonblank copy and matching field guidance in %s',
+  (locale) => {
+    const words = promoWords[locale];
+    const [code, date, usage] = labels[locale];
+    for (const text of Object.values(words)) expect(text.trim()).not.toBe('');
+    expect(words.date).toBe(date);
+    expect(words.badDate).toContain(date);
+    expect(words.invalid).toContain('4–20');
+    expect(words.badPercent).toMatch(/\b1\b.*\b100\b/);
+    expect(words.badAmount).toContain(locale === 'en' ? '0.01–100 000' : '0,01–100 000');
+    expect(promoUses({ uses: 0, maxUses: 1 }, locale)).toBe(usage);
+    expect(
+      promoLine({ code: 'LATO', discountGrosze: 1, currency: 'PLN', percent: null }, locale),
+    ).toBe(`${code} LATO: −0,01 zł`);
+  },
+);

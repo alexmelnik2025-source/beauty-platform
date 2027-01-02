@@ -212,9 +212,13 @@ export async function birthdayMessages(
       update: {},
     });
     if (!program.maxDiscountPercent) return null;
-    const accountKey = { programId: program.id, customerId: customer.id };
+    const accountKey = {
+      programId: program.id,
+      customerId: customer.id,
+      currency: location.currency,
+    };
     const account = await tx.loyaltyAccount.upsert({
-      where: { programId_customerId: accountKey },
+      where: { programId_customerId_currency: accountKey },
       create: accountKey,
       update: {},
     });

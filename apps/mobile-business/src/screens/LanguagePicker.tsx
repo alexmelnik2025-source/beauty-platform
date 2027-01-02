@@ -5,7 +5,32 @@ import type { Locale } from '../api';
 import { LANGUAGE_NAMES, LOCALES, pickLocale, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Pressable } from '../ui';
 
-const codes: Record<Locale, string> = { pl: 'PL', uk: 'UA', ru: 'RU', en: 'EN' };
+const codes: Record<Locale, string> = {
+  pl: 'PL',
+  uk: 'UA',
+  ru: 'RU',
+  en: 'EN',
+  lt: 'LT',
+  de: 'DE',
+  fr: 'FR',
+  es: 'ES',
+  it: 'IT',
+  pt: 'PT',
+  lv: 'LV',
+  et: 'ET',
+  cs: 'CS',
+  sk: 'SK',
+  nl: 'NL',
+  ro: 'RO',
+  bg: 'BG',
+  hr: 'HR',
+  sl: 'SL',
+  da: 'DA',
+  sv: 'SV',
+  fi: 'FI',
+  el: 'EL',
+  hu: 'HU',
+};
 
 export const LanguagePicker = memo(function LanguagePicker({
   t,

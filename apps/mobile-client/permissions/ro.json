@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Vă arătăm saloanele din apropiere.",
+    "NSPhotoLibraryUsageDescription": "Adăugați fotografii la programare ca să arătați salonului rezultatul dorit."
+  }
+}

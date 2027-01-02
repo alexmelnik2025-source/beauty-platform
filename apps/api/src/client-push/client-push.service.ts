@@ -16,7 +16,34 @@ import type { ClientPushType, PushText } from './client-push.texts';
 /** Expo's push token as the app gets it from `getExpoPushTokenAsync`. */
 export const EXPO_TOKEN = /^Expo(?:nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
 
-const LOCALES = ['pl', 'en', 'uk', 'ru', 'tr', 'sq'] as const satisfies readonly Locale[];
+const LOCALES = [
+  'pl',
+  'en',
+  'uk',
+  'ru',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] as const satisfies readonly Locale[];
 
 export const registerPushDeviceSchema = z.object({
   token: z

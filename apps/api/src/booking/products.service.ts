@@ -7,9 +7,11 @@ import type { Prisma, Product } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  clientShopOpened,
   productMarket,
+  requireMarketCountry,
   requireMatchingMarket,
-  requirePurchaseMarket,
+  requireSalonSaleMarket,
 } from '../shop/country-settings';
 import { offerFields } from '../shop/import-fields';
 import { heldQuantities } from '../shop/put-aside';
@@ -210,7 +212,7 @@ export class ProductsService {
       orderBy: [{ active: 'desc' }, { name: 'asc' }, { id: 'asc' }],
     });
     const seesPurchase = seesPurchasePrice(m);
-    const [vat, sold, held] = await Promise.all([
+    const [vat, sold, held, clientShop] = await Promise.all([
       // Of the owner's VAT settings only the rate, and only with the purchase prices it belongs to.
       seesPurchase ? vatHistory(this.prisma, locationId) : null,
       this.sold30Days(locationId),
@@ -218,13 +220,19 @@ export class ProductsService {
         this.prisma,
         products.map((p) => p.id),
       ),
+      clientShopOpened(this.prisma, location.country),
     ]);
     const permille = vat?.(localToday(Date.now(), location.timezone)).products.permille;
     return {
       ...(vat ? { productVatPercent: permille == null ? null : permille / 10 } : {}),
+      ...(clientShop ? {} : { clientShop }),
       products: products.map((p) => ({
         ...toProduct(p, location.shopLowStockAt, seesPurchase),
-        ...(p.courier !== null ? { canPublishToMarket: location.marketVerified } : {}),
+        ...(!clientShop
+          ? { canPublishToMarket: false }
+          : p.courier !== null
+            ? { canPublishToMarket: location.marketVerified }
+            : {}),
       })),
       sold30Days: [...sold]
         .map(([productId, quantity]) => ({ productId, quantity }))
@@ -316,6 +324,7 @@ export class ProductsService {
       await this.writeProduct(transaction, async (tx) => {
         if (input.catalogProductId) await this.cardExists(tx, input.catalogProductId);
         const market = await productMarket(tx, locationId);
+        if (input.inMarketplace) await requireMarketCountry(tx, market.country);
         const product = await tx.product.create({ data: { ...input, locationId, ...market } });
         if (product.stockQuantity !== null && product.stockQuantity > 0) {
           await movement(
@@ -352,6 +361,7 @@ export class ProductsService {
         if (!before) throw notFound('Product');
         if (before.courier !== null && input.inMarketplace && !location.marketVerified)
           throw forbidden();
+        if (input.inMarketplace) await requireMarketCountry(tx, location.country);
         if (input.priceGrosze !== undefined || input.purchasePriceGrosze !== undefined)
           await productMarket(tx, locationId, before);
         checkOffer({ ...before, ...input });
@@ -814,7 +824,8 @@ export class ProductsService {
     });
     if (!product) throw notFound('Product');
     // A reservation already agreed the price in the product's original market.
-    if (!reservationId) requireMatchingMarket(product, await requirePurchaseMarket(tx, locationId));
+    if (!reservationId)
+      requireMatchingMarket(product, await requireSalonSaleMarket(tx, locationId));
     if (!product.country || !product.currency)
       throw new AppException(409, 'MARKET_UNAVAILABLE', 'Unknown product market');
     if (input.saleStaffId !== undefined)

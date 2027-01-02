@@ -1166,14 +1166,16 @@ export function useShopInventory(base: string) {
         onToggle={(e) => setMoreOpen(e.currentTarget.open)}
       >
         <summary>{p.moreFields}</summary>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={inSalonShop}
-            onChange={(e) => setInSalonShop(e.target.checked)}
-          />
-          {t.shop.inSalonShop}
-        </label>
+        {location.clientShop === false ? null : (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={inSalonShop}
+              onChange={(e) => setInSalonShop(e.target.checked)}
+            />
+            {t.shop.inSalonShop}
+          </label>
+        )}
         <div className="row" style={{ alignItems: 'end', flexWrap: 'wrap' }}>
           <label className="field">
             <span>
