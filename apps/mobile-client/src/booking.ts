@@ -165,6 +165,8 @@ export interface BookingPreset {
   at?: Slot;
   /** With `at`, from the search: held for a guest too, who then gives their details. */
   holdForGuest?: boolean;
+  /** N24: booked from a work in InVib — its specialist sees the photo at the visit. */
+  invibWork?: { id: string; smallUrl: string; staffId: string; specialistName: string };
   /** With `at`: the wishes of the last visit, to be sent again unless the client changes them. */
   wishes?: VisitWishes;
 }

@@ -1198,6 +1198,7 @@ model InvibWork {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  exampleFor  Appointment[] @relation("ExampleWork")
   location    Location    @relation(fields: [locationId], references: [id], onDelete: Cascade)
   staff       StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
   photo       Photo?      @relation(fields: [photoId], references: [id], onDelete: SetNull)
@@ -1512,6 +1513,9 @@ model ConsentRecord {
 /// exclusion constraint "appointment_no_overlap" (see the migration).
 model Appointment {
   invibWork      InvibWork?
+  /// N24: the work the client booked from; the specialist sees its photo in the visit.
+  exampleWorkId  String?           @map("example_work_id") @db.Uuid
+  exampleWork    InvibWork?        @relation("ExampleWork", fields: [exampleWorkId], references: [id], onDelete: SetNull)
   recommendation Recommendation?
   autoCompletedAt        DateTime?         @map("auto_completed_at") @db.Timestamptz(3)
   reservedBonusGrosze    Int               @default(0) @map("reserved_bonus_grosze")
@@ -1648,6 +1652,7 @@ model Appointment {
   nextVisitProducts   NextVisitProduct[]
   voucherUses         GiftVoucherUse[]
 
+  @@index([exampleWorkId])
   @@index([locationId, startAt])
   @@index([staffId, startAt])
   @@index([customerId])

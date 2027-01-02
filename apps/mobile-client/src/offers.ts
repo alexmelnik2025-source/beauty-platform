@@ -52,7 +52,7 @@ export interface Conditions {
 export const NO_CONDITIONS: Conditions = { sort: 'soonest' };
 
 /** How the results are shown. Another view (photos of works) joins the list and its screen. */
-export type SearchView = 'list' | 'map';
+export type SearchView = 'list' | 'invib' | 'map';
 
 export const MORNING_END = 12 * 60;
 export const EVENING = 17 * 60;

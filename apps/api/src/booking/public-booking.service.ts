@@ -21,6 +21,7 @@ import { CancellationGuardService } from '../cancellation-guard/cancellation-gua
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
 import { HappyHoursService } from '../scheduling/happy-hours';
+import { PUBLIC_PHOTO, SHOWN_WORK } from '../invib/visible';
 import { MailService } from '../mail/mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { refundVisitVouchers } from '../vouchers/voucher-refund';
@@ -633,6 +634,7 @@ export class PublicBookingService {
         owedGrosze,
         products: input.products,
         promoCode: input.promoCode,
+        invibWorkId: input.invibWorkId,
         // Booked by a client the app is signed in for from this moment on: the session the server
         // gives with it is what counts, as for a client who signed in first.
         bookedInApp: signIn && input.clientType === 'mobile',
@@ -707,6 +709,7 @@ export class PublicBookingService {
         bookedInApp,
         products: input.products,
         promoCode: input.promoCode,
+        invibWorkId: input.invibWorkId,
       });
       if (input.bonusGrosze) {
         if (confirmed.startAt.getTime() <= Date.now()) throw tooLate();
@@ -988,6 +991,7 @@ export class PublicBookingService {
       promoCode?: PromoRequest;
       /** "Dodaj produkt do wizyty" (owner 06.12.2026): products to put aside for this visit. */
       products?: readonly { productId: string; quantity: number }[];
+      invibWorkId?: string;
     },
   ): Promise<ClientAppointment & { chosenProducts: ChosenProductResult[] }> {
     const {
@@ -1090,10 +1094,23 @@ export class PublicBookingService {
           : []),
       ],
     });
+    // The consent may have been taken back since the client saw it: the visit is booked anyway.
+    const example =
+      opts.invibWorkId &&
+      (await tx.invibWork.findFirst({
+        where: {
+          id: opts.invibWorkId,
+          staffId: hold.staffId,
+          ...SHOWN_WORK,
+          photo: { is: PUBLIC_PHOTO },
+        },
+        select: { id: true },
+      }));
     const appointment = await tx.appointment.update({
       where: { id: hold.id },
       data: {
         customerId: customer.id,
+        ...(example ? { exampleWorkId: example.id } : {}),
         ...(opts.promoCode
           ? await promoFields(tx, { ...hold, customerId: customer.id }, opts.promoCode)
           : {}),

@@ -58,6 +58,8 @@ import { rememberSearch } from './searchHistory';
 import { recentSalonsStore, searchHistoryStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
 import type { ThemeName } from './palette';
+import type { Place } from './location';
+import { WorkScreen } from './screens/invib/WorkScreen';
 import { AppearanceScreen } from './screens/AppearanceScreen';
 import { BrandContext, ThemeContext, themedStyles } from './theme';
 import { chooseTheme, startTheme } from './themeChoice';
@@ -87,6 +89,7 @@ type Finder =
   | { kind: 'voucherOrder'; order: ClientVoucherOrder }
   | { kind: 'shop'; cardId?: string }
   | { kind: 'salon'; slug: string; name: string }
+  | { kind: 'work'; id: string; place: Place | null }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
 
@@ -266,6 +269,8 @@ export default function App() {
         },
       },
     ]);
+  const openWork = (id: string, place: Place | null) =>
+    setFinderPath([...finderPath, { kind: 'work', id, place }]);
   const bookSpecialist = (offer: Offer) =>
     setFinderPath([
       ...finderPath,
@@ -800,6 +805,7 @@ export default function App() {
                 onFavoriteChanged={favoriteChanged}
                 onTime={openOffer}
                 onBook={bookSpecialist}
+                onWork={openWork}
                 api={api}
                 t={t}
                 locale={locale}
@@ -902,6 +908,22 @@ export default function App() {
                 }}
               />
             </BrandContext.Provider>
+          ) : null}
+          {finder?.kind === 'work' ? (
+            <WorkScreen
+              key={finder.id}
+              api={api}
+              t={t}
+              locale={locale}
+              id={finder.id}
+              place={finder.place}
+              onBack={back}
+              onWork={(id) => openWork(id, finder.place)}
+              onSalon={openSalon}
+              onBook={({ slug, name }, preset) =>
+                setFinderPath([...finderPath, { kind: 'open', slug, name, preset }])
+              }
+            />
           ) : null}
           {finder?.kind === 'salon' ? (
             <SalonScreen

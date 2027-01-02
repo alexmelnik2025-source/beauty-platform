@@ -417,6 +417,10 @@ export class CustomerPrivacyService {
       await tx.appointmentAccessToken.deleteMany({ where: { appointmentId: { in: ids } } });
       // Task 80b: the client's example photos.
       await tx.visitPhoto.deleteMany({ where: { appointmentId: { in: ids } } });
+      await tx.appointment.updateMany({
+        where: { id: { in: ids } },
+        data: { exampleWorkId: null },
+      });
     }
     // "Refer a friend": the personal code goes, so it stops working and no reward is owed for
     // friends still to come. Their visits keep the discount; what was credited stays in the

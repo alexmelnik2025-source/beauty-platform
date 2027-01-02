@@ -1,4 +1,5 @@
 import { ServiceCard } from './ServiceCard';
+import { ExampleCard } from './invib/ExampleCard';
 import { VisitBonus } from './booking/VisitBonus';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { choiceLabel, filterLabel } from './clientAccessibility';
@@ -362,6 +363,8 @@ export function BookingScreen(props: {
   );
   const [wishes, setWishes] = useState<VisitWishes>(lastWishes);
   const [photosOpen, setPhotosOpen] = useState(false);
+  // N24: the work the client came from goes only to the specialist who made it.
+  const [exampleLeftOut, setExampleLeftOut] = useState(false);
   /** Task 81: "Speaks EN" — only the specialists who speak the chosen language. */
   // Task 192: several languages at once (anyone speaking one of them).
   const [speaksOpen, setSpeaksOpen] = useState(false);
@@ -381,6 +384,8 @@ export function BookingScreen(props: {
     amount: ReturnType<typeof paymentNoticeAmount>;
   } | null>(null);
   const currentNotice = hold && hold.holdId === payNotice?.holdId ? payNotice : null;
+  const work = props.preset?.invibWork;
+  const example = work && hold?.staffId === work.staffId && !exampleLeftOut ? work : undefined;
   const [form, setForm] = useState<ContactForm>({
     name: '',
     phone: `+${dialForTimeZone(salon.timezone)} `,
@@ -948,6 +953,7 @@ export function BookingScreen(props: {
           bonus?.id === hold.holdId ? fitBonus(bonus.amount) : undefined,
           quote ? { code: quote.code, expectedTotalGrosze: quote.totalGrosze } : undefined,
           sentProducts.current.items,
+          example?.id,
         )
         .finally(() => {
           settled = true;
@@ -1623,6 +1629,15 @@ export function BookingScreen(props: {
           />
         )}
 
+        {step === 'summary' && ready && hold && example ? (
+          <ExampleCard
+            work={example}
+            locale={locale}
+            remove={t.catalog.clearLanguages}
+            busy={busy || !!failure?.confirmationPending}
+            onRemove={() => setExampleLeftOut(true)}
+          />
+        ) : null}
         {step === 'summary' && ready && hold ? (
           <View onLayout={(event) => (promoTop.current = event.nativeEvent.layout.y)}>
             <PromoCard

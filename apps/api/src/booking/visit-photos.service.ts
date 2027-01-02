@@ -14,6 +14,7 @@ import { hashToken } from '../common/crypto';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Appointment, Prisma, VisitPhoto } from '../generated/prisma/client';
+import { photoLink, PUBLIC_PHOTO, SHOWN_WORK } from '../invib/visible';
 import { PrismaService } from '../prisma/prisma.service';
 import { resizePhoto } from '../scheduling/photos.service';
 import { AppointmentsService } from './appointments.service';
@@ -171,7 +172,13 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
     const removed = await this.prisma.visitPhoto.deleteMany({
       where: { id: photoId, appointmentId: visit.id },
     });
-    if (removed.count !== 1) throw notFound('Photo');
+    const example =
+      !removed.count &&
+      (await this.prisma.appointment.updateMany({
+        where: { id: visit.id, exampleWork: { is: { photoId } } },
+        data: { exampleWorkId: null },
+      }));
+    if (!removed.count && !(example && example.count)) throw notFound('Photo');
   }
 
   // ── The salon ─────────────────────────────────────────
@@ -250,7 +257,20 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
       select: fields,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    return rows.map((p) => this.toResponse(p));
+    // N24: the work from InVib the client booked from, as long as everybody may see it.
+    const visit = await this.prisma.appointment.findFirst({
+      where: {
+        id: appointmentId,
+        NOT: dueForDeletion(Date.now()),
+        exampleWork: { is: { ...SHOWN_WORK, photo: { is: PUBLIC_PHOTO } } },
+      },
+      select: { exampleWork: { select: { photo: { select: fields } } } },
+    });
+    const example = visit?.exampleWork?.photo;
+    return [
+      ...(example ? [{ ...this.toResponse(example), url: photoLink(example.id) }] : []),
+      ...rows.map((p) => this.toResponse(p)),
+    ];
   }
 
   private deleteAfter(visit: Pick<Appointment, 'endAt'>): string {

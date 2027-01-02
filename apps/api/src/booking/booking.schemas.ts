@@ -110,6 +110,8 @@ export const confirmSchema = z.object({
   payNoticeAccepted,
   products: chosenProducts,
   promoCode: applyPromoSchema.optional(),
+  /** N24: booked from a work in InVib; one that is no longer shown is left out. */
+  invibWorkId: z.uuid().optional(),
 });
 
 /**
@@ -128,6 +130,8 @@ export const signedInConfirmSchema = z.object({
   payNoticeAccepted,
   products: chosenProducts,
   promoCode: applyPromoSchema.optional(),
+  /** N24: booked from a work in InVib; one that is no longer shown is left out. */
+  invibWorkId: z.uuid().optional(),
 });
 
 export const releaseHoldSchema = z.object({ holdToken: token });

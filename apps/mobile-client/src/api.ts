@@ -157,6 +157,18 @@ export const MAX_WISH_PHOTOS = 3;
 /** The catalogue shows this many salons at a time (the API allows up to 50). */
 export const PAGE_SIZE = 20;
 
+export type InvibWork = components['schemas']['InvibWork'];
+export type InvibFeed = components['schemas']['InvibFeed'];
+export type InvibPicture = InvibFeed['items'][number];
+export type InvibStyle = components['schemas']['InvibStyles']['styles'][number];
+export type InvibFeedQuery = {
+  style?: string;
+  city?: string;
+  latitude?: number;
+  longitude?: number;
+  radiusKm?: number;
+};
+
 /** The web booking page of a salon (the app books inside itself; this is for sharing). */
 export function bookingUrl(webUrl: string, locale: Locale, slug: string): string {
   return `${webUrl.replace(/\/+$/, '')}/${locale}/b/${encodeURIComponent(slug)}`;
@@ -876,6 +888,7 @@ export class ClientApi {
     /** Booked only at this price: another one is answered with PROMO_PRICE_CHANGED. */
     promoCode?: { code: string; expectedTotalGrosze: number },
     products?: { productId: string; quantity: number }[],
+    invibWorkId?: string,
   ): Promise<BookingConfirmed> {
     return this.authed<BookingConfirmed>(
       'POST',
@@ -887,11 +900,14 @@ export class ClientApi {
         ...(bonusGrosze ? { bonusGrosze } : {}),
         ...(promoCode ? { promoCode } : {}),
         ...(products ? { products } : {}),
+        ...(invibWorkId ? { invibWorkId } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },
       {
-        'idempotency-key': `confirm-signed-in-${hold.holdId}${payNoticeAccepted ? '-notice' : ''}`,
+        'idempotency-key': `confirm-signed-in-${hold.holdId}${payNoticeAccepted ? '-notice' : ''}${
+          invibWorkId ? '-work' : ''
+        }`,
       },
     );
   }
@@ -1210,6 +1226,38 @@ export class ClientApi {
 
   removeSearchAlert(id: string): Promise<void> {
     return this.authed<void>('DELETE', `/v1/client/search-alerts/${encodeURIComponent(id)}`);
+  }
+
+  /** N24: the ready list of haircuts that have the typed words; `name` in the client's language. */
+  invibStyles(q: string, locale: Locale, signal?: AbortSignal): Promise<{ styles: InvibStyle[] }> {
+    const params = new URLSearchParams({ locale, q });
+    return this.publicRead(`/v1/public/invib/styles?${params.toString()}`, signal);
+  }
+
+  /** N24: photos of works, the newest first; `next` opens the following page. */
+  invibFeed(query: InvibFeedQuery & { cursor?: string }, signal?: AbortSignal): Promise<InvibFeed> {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query))
+      if (value !== undefined) params.set(key, String(value));
+    return this.publicRead(`/v1/public/invib?${params.toString()}`, signal);
+  }
+
+  /** N24: one work; not found once it is no longer shown. */
+  invibWork(
+    id: string,
+    locale: Locale,
+    near?: { latitude: number; longitude: number } | null,
+  ): Promise<InvibWork> {
+    const params = new URLSearchParams({ locale });
+    if (near) {
+      params.set('latitude', String(near.latitude));
+      params.set('longitude', String(near.longitude));
+    }
+    return this.publicRead(`/v1/public/invib/${encodeURIComponent(id)}?${params.toString()}`);
+  }
+
+  private publicRead<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return this.call<T>('GET', path, undefined, undefined, {}, signal);
   }
 
   /** N97: a complaint about a photo or a review; the same one again changes nothing. */

@@ -18661,6 +18661,8 @@ export interface operations {
                         code: string;
                         expectedTotalGrosze?: number;
                     };
+                    /** Format: uuid */
+                    invibWorkId?: string;
                 };
             };
         };
@@ -22317,6 +22319,8 @@ export interface operations {
                         code: string;
                         expectedTotalGrosze?: number;
                     };
+                    /** Format: uuid */
+                    invibWorkId?: string;
                 };
             };
         };
