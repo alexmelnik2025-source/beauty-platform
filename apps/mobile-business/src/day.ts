@@ -170,7 +170,9 @@ export function visitTimeRange(
   const from = offset(Date.parse(visit.start));
   const to = offset(Date.parse(visit.end));
   const end = timeIn(visit.end, timeZone);
-  return from && to && from !== to ? `${visit.time} ${from}–${end} ${to}` : `${visit.time}–${end}`;
+  return from && to && from !== to
+    ? { start: `${visit.time} ${from}`, end: `${end} ${to}` }
+    : { start: visit.time, end };
 }
 
 export type DayVisit = {

@@ -1477,9 +1477,12 @@ const VisitHeader = memo(function VisitHeader({
 }) {
   // A newer server may know a way to pay that this version of the app does not.
   const method = visit.paymentMethod && v.paymentMethods[visit.paymentMethod];
+  const range = visitTimeRange(visit, timeZone);
   return (
     <View style={styles.summary}>
-      <Heading>{visitTimeRange(visit, timeZone)}</Heading>
+      <Heading>
+        {range.start}–{range.end}
+      </Heading>
       <Text style={styles.muted}>{dayTitle(visit.date, locale)}</Text>
 
       <View style={styles.chips}>
