@@ -252,6 +252,31 @@ export class BaseApi {
     });
   }
 
+  get stockWritesEnabled(): boolean {
+    return this.config.BASE_STOCK_WRITE;
+  }
+
+  /** https://api.baselinker.com/index.php?method=updateInventoryProductsStock
+   * Absolute quantities, keyed by catalogue product then warehouse. A successful
+   * envelope alone does not mean that Base accepted the product.
+   */
+  async setStock(
+    token: string,
+    inventoryId: string,
+    productId: string,
+    warehouseId: string,
+    quantity: number,
+  ): Promise<void> {
+    if (!this.stockWritesEnabled) throw baseError('Stock writes disabled');
+    const body = await this.call(token, 'updateInventoryProductsStock', {
+      inventory_id: Number(inventoryId),
+      products: { [productId]: { [warehouseId]: quantity } },
+    });
+    if (num(body.counter) !== 1 || (body.warnings && Object.keys(body.warnings).length)) {
+      throw baseError('Stock update was not confirmed');
+    }
+  }
+
   /** Maker id → name. */
   async manufacturers(token: string): Promise<Map<string, string>> {
     const body = await this.call(token, 'getInventoryManufacturers', {});

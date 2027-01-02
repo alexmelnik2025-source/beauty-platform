@@ -59,6 +59,14 @@ export const updateProductSchema = z
     name: createProductSchema.shape.name,
     priceGrosze: createProductSchema.shape.priceGrosze,
     stockQuantity: z.number().int().min(0).max(100_000).nullable(),
+    expectedStockQuantity: createProductSchema.shape.stockQuantity
+      .unwrap()
+      .describe(
+        'Stock seen before editing, including null for uncounted. Omit only for legacy writes.',
+      ),
+    baseStockMode: z
+      .enum(['manual', 'base'])
+      .describe('Confirm a manual stock change or resume Base stock updates on the next sync.'),
     lowStockAt: z.number().int().min(0).max(100_000).nullable(),
     purchasePriceGrosze: z.number().int().min(0).max(10_000_000).nullable(),
     supplier: z.string().trim().min(1).max(80).nullable(),
@@ -68,7 +76,19 @@ export const updateProductSchema = z
     inSalonShop: z.boolean(),
     inMarketplace: z.boolean(),
   })
-  .partial();
+  .partial()
+  .refine(
+    (value) => value.expectedStockQuantity === undefined || value.stockQuantity !== undefined,
+    'Expected stock requires a stock edit',
+  )
+  .refine(
+    (value) => value.baseStockMode !== 'manual' || value.expectedStockQuantity !== undefined,
+    'Manual mode requires a checked stock edit',
+  )
+  .refine(
+    (value) => value.baseStockMode !== 'base' || value.stockQuantity === undefined,
+    'Resume Base without setting stock',
+  );
 
 /** Task 394: a product sold at the visit; the price is the product's at this moment. */
 export const addProductSaleSchema = z.object({
@@ -166,6 +186,10 @@ export const clientShopFlag = z
 const product = z.strictObject({
   status: z.enum(['draft', 'active']).optional(),
   canPublishToMarket: z.boolean().optional(),
+  baseStockMode: z
+    .enum(['manual', 'base'])
+    .optional()
+    .describe('Stock source for Base products in the shop manager’s product list'),
   variantLabel: z.string().nullable().optional(),
   sku: z.string().nullable().optional(),
   weightGrams: z.number().int().nullable().optional(),

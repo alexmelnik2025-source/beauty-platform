@@ -251,27 +251,25 @@ it('does not save a new appointment while the owner is erasing the selected card
     .set(owner.auth)
     .send(customer)
     .expect(201);
+  const book = () => a.book({ customer: undefined, customerId: card.id, note: customer.phone });
   const requests: Promise<Response>[] = [];
   await ctx.prisma.$transaction(
     async (tx) => {
-      // Pause erasure after it locks the card, then let the booking reach that same lock.
+      // Pause erasure after it locks the card. A booking does not wait for that lock (N100).
       await tx.$executeRaw`LOCK TABLE cancellation_guard_release IN SHARE MODE`;
       const waiting = () => ctx.prisma.$queryRaw<unknown[]>`
       SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
       AND (query LIKE '%cancellation_guard_release%' OR query LIKE '%customer%')`;
       requests.push(erase(card.id).then((r) => r));
       await expect.poll(waiting, { timeout: 3000 }).toHaveLength(1);
-      requests.push(
-        a.book({ customer: undefined, customerId: card.id, note: customer.phone }).then((r) => r),
-      );
-      await expect.poll(waiting, { timeout: 3000 }).toHaveLength(2);
+      expectError((await book().expect(409)).body, 'VERSION_CONFLICT');
+      expect(await waiting()).toHaveLength(1);
     },
     { timeout: 10000 },
   );
-  const [erased, booked] = await Promise.all(requests);
+  const [erased] = await Promise.all(requests);
   expect(erased!.status).toBe(200);
-  expect(booked!.status).toBe(409);
-  expectError(booked!.body, 'CUSTOMER_ANONYMIZED');
+  expectError((await book().expect(409)).body, 'CUSTOMER_ANONYMIZED');
   expect(await ctx.prisma.appointment.count()).toBe(0);
 });
 

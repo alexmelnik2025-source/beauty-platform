@@ -783,7 +783,7 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
           .expect(200)
       ).body;
     expect((await till(localToday(Date.now(), TZ))).expectedCashGrosze).toBe(-400);
-    const receipts = await till(localToday(a.startAt.getTime(), TZ));
+    const receipts = await till(localToday(Date.now(), TZ));
     expect(receipts.otherPayments).toContainEqual(
       expect.objectContaining({ method: 'card', totalGrosze: 6000 }),
     );
@@ -825,7 +825,7 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
         await ctx
           .http()
           .get(base + '/reports/' + name)
-          .query({ date })
+          .query({ date: name === 'till-close' ? localToday(Date.now(), TZ) : date })
           .set(owner.auth)
           .expect(200)
       ).body;
@@ -889,7 +889,7 @@ describe('CO1 – visit completion, payment and reserved bonuses', () => {
         await ctx
           .http()
           .get(base + '/reports/' + name)
-          .query({ date })
+          .query({ date: name === 'till-close' ? localToday(Date.now(), TZ) : date })
           .set(owner.auth)
           .expect(200)
       ).body;

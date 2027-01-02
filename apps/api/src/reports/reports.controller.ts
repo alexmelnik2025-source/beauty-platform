@@ -18,6 +18,7 @@ import {
 import {
   ApiBearerAuth,
   ApiExcludeEndpoint,
+  ApiHeader,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -41,12 +42,14 @@ import {
   staffCommissionsSchema,
   teamRatesSchema,
   tillCloseSchema,
+  tillHistorySchema,
   type DayNet,
   type DayReport,
   type SalonReport,
   type StaffCommissionsResponse,
   type TeamRatesResponse,
   type TillCloseResponse,
+  type TillHistoryResponse,
 } from './reports.responses';
 import {
   closeTillSchema,
@@ -425,6 +428,22 @@ export class ReportsController {
     res.send(csv);
   }
 
+  @Get('till-history')
+  @ApiOperation({
+    summary: 'Counts, recounts and removed cash movements for a salon day',
+    description:
+      'Owners and managers of this location only. Includes the original cashiers, amounts and times.',
+  })
+  @ApiQuery({ name: 'date', example: '2026-11-07' })
+  @ApiZodResponse(tillHistorySchema)
+  tillHistory(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+  ): Promise<TillHistoryResponse> {
+    return this.till.history(m, locationId, query.date);
+  }
+
   @Get('till-close')
   @ApiOperation({
     summary: "The day's till: what the visits paid in cash brought and the cash counted",
@@ -446,7 +465,7 @@ export class ReportsController {
   @ApiOperation({
     summary: '"Zamknij kasę": note the cash counted in the till at the end of a day',
     description:
-      'Task 232. Owners and managers only. Counting the same day again replaces the note. 409 DAY_NOT_STARTED for a day after today (salon time). Only a note — no payment systems.',
+      'Task 232. Owners and managers only. Recounting keeps the previous count in till-history. 409 DAY_NOT_STARTED for a day after today (salon time). Only a note — no payment systems.',
   })
   @ApiZodBody(closeTillSchema)
   @ApiZodResponse(tillCloseSchema)
@@ -460,6 +479,12 @@ export class ReportsController {
   }
 
   @Post('till-movements')
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description:
+      '8–100 letters, digits, - or _. Reuse for retries of the same movement within 24 hours.',
+  })
   @ApiOperation({
     summary: '"Wpłata / wypłata": note cash put into or taken out of the till on a day',
     description:
@@ -484,11 +509,12 @@ export class ReportsController {
   })
   @ApiZodResponse(tillCloseSchema)
   removeTillMovement(
+    @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', locationIdPipe) locationId: string,
     @Param('movementId', movementIdPipe) movementId: string,
   ): Promise<TillCloseResponse> {
-    return this.till.removeMovement(m, locationId, movementId);
+    return this.till.removeMovement(m, auth.userId, locationId, movementId);
   }
 
   // Private business app views. Keep the existing fixed commission API unchanged.

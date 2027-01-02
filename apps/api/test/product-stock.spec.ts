@@ -348,3 +348,284 @@ it('refuses another salon’s product, specialist or visit without recording a s
   expect(await ctx.prisma.productSale.count()).toBe(0);
   expect(await ctx.prisma.stockMovement.count({ where: { kind: 'sale' } })).toBe(0);
 });
+
+it.each(['restock', 'write-off'])(
+  'applies concurrent retries of a single %s once',
+  async (action) => {
+    const id = await product('Oil', 5);
+    const send = () =>
+      post(id + '/' + action, { quantity: 2 }).set('Idempotency-Key', 'single-stock-change');
+    const replies = await Promise.all([send(), send()]);
+    expect(replies.some((r) => r.status === 200)).toBe(true);
+    for (const res of replies)
+      if (res.status !== 200) {
+        expect(res.status).toBe(409);
+        expectError(res.body, 'REQUEST_IN_PROGRESS');
+      }
+    await send().expect(200);
+    expect(await stock(id)).toBe(action === 'restock' ? 7 : 3);
+  },
+);
+
+it('keeps the journal and stock reports in their original branch after removal and barcode reuse', async () => {
+  const { base, owner, manager } = salon;
+  const {
+    body: { id },
+  } = await ctx
+    .http()
+    .post(base + '/products')
+    .set(owner.auth)
+    .send({
+      name: 'Oil',
+      priceGrosze: 2500,
+      purchasePriceGrosze: 900,
+      supplier: 'Lab',
+      barcode: 'OIL69',
+    })
+    .expect(201);
+  await post(id + '/restock', { quantity: 5 }).expect(200);
+  await post(id + '/write-off', { quantity: 1, note: 'Damaged' }).expect(200);
+  await post('stocktake', { counts: [{ productId: id, quantity: 3 }] }).expect(200);
+  const path = '/products/' + id + '/stock-history';
+  const query = { from: dayAhead(-1), to: dayAhead(0) };
+  const read = (url: string) =>
+    ctx
+      .http()
+      .get(base + url)
+      .set(manager.auth);
+  const history = (await read(path).expect(200)).body;
+  expect(history.movements).toHaveLength(3);
+  const report = async () => (await read('/reports').query(query).expect(200)).body;
+  const { deliveries, writeOffs, stocktakes } = await report();
+  expect(deliveries).toMatchObject({ quantity: 5, costGrosze: 4500 });
+  expect(writeOffs.quantity).toBe(1);
+  expect(stocktakes.missingQuantity).toBe(1);
+  await ctx
+    .http()
+    .delete(base + '/products/' + id)
+    .set(owner.auth)
+    .expect(204);
+  await ctx
+    .http()
+    .post(base + '/products')
+    .set(owner.auth)
+    .send({ name: 'Other', priceGrosze: 100, barcode: 'OIL69' })
+    .expect(201);
+  expect((await read(path).expect(200)).body).toEqual(history);
+  expect(await report()).toMatchObject({ deliveries, writeOffs, stocktakes });
+  expect((await read('/reports/stock-history-csv').query(query).expect(200)).text).toContain(
+    'Damaged',
+  );
+  await post(id + '/restock', { quantity: 1 }).expect(404);
+  const other = await createOrgWithLocation(ctx, await signUp(ctx, 'another@example.org'), 'Other');
+  await ctx
+    .http()
+    .get(`/v1/organizations/${other.orgId}/locations/${other.locationId}${path}`)
+    .set(owner.auth)
+    .expect(404);
+  const branch = await ctx.prisma.location.create({
+    data: {
+      organizationId: salon.orgId,
+      name: 'Branch',
+      country: 'PL',
+      slug: 'another-branch',
+      city: 'Warszawa',
+      addressLine: 'Testowa 2',
+      postalCode: '00-001',
+    },
+  });
+  const url = `/v1/organizations/${salon.orgId}/locations/${branch.id}${path}`;
+  for (const member of [owner, manager]) await ctx.http().get(url).set(member.auth).expect(404);
+});
+
+it('requires both reports and shop for purchase prices, margins and suppliers, including CSV', async () => {
+  const { owner, manager, orgId, locationId, base } = salon;
+  const {
+    body: { id: productId },
+  } = await ctx
+    .http()
+    .post(base + '/products')
+    .set(owner.auth)
+    .send({ name: 'Gel', priceGrosze: 2500, purchasePriceGrosze: 900, supplier: 'Lab' })
+    .expect(201);
+  await post(productId + '/restock', { quantity: 2 }).expect(200);
+  await ctx
+    .http()
+    .post(base + '/counter-sales')
+    .set(owner.auth)
+    .set('Idempotency-Key', 'report-sale')
+    .send({
+      paymentMethod: 'card',
+      items: [{ productId, quantity: 1, available: 2, unitPriceGrosze: 2500 }],
+    })
+    .expect(201);
+  const member = await signUp(ctx, 'reports@example.org');
+  const { id } = await ctx.prisma.membership.create({
+    data: {
+      userId: member.userId,
+      organizationId: orgId,
+      role: 'staff',
+      staffAccess: 'reception',
+      locations: { create: { locationId } },
+    },
+  });
+  const query = { from: dayAhead(-1), to: dayAhead(0) };
+  const check = async (auth: typeof owner.auth, status: number, prices = false) => {
+    const report = await ctx
+      .http()
+      .get(base + '/reports')
+      .set(auth)
+      .query(query)
+      .expect(status);
+    const csv = await ctx
+      .http()
+      .get(base + '/reports/products-csv')
+      .set(auth)
+      .query({ ...query, locale: 'en' })
+      .expect(status);
+    if (status !== 200) return;
+    const { products, deliveries } = report.body;
+    expect(products.totalGrosze).toBe(2500);
+    expect(products.items[0].marginGrosze).toBe(prices ? 1600 : null);
+    expect(products.margin?.costGrosze ?? null).toBe(prices ? 900 : null);
+    expect(deliveries.costGrosze).toBe(prices ? 1800 : null);
+    expect(JSON.stringify(report.body).includes('"Lab"')).toBe(prices);
+    expect(csv.text.includes('Purchase price;Margin')).toBe(prices);
+    expect(csv.text.includes(';9.00;16.00')).toBe(prices);
+  };
+  await check(owner.auth, 200, true);
+  await check(manager.auth, 200, true);
+  await check(member.auth, 403);
+  for (const [viewReports, manageShop] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ] as const) {
+    await ctx.prisma.membership.update({
+      where: { id },
+      data: { staffAccess: 'specialist_pro', permissionOverrides: { viewReports, manageShop } },
+    });
+    await check(member.auth, viewReports ? 200 : 403, manageShop);
+  }
+  await ctx.prisma.membership.delete({ where: { id } });
+  await check(member.auth, 404);
+});
+
+it('accepts only one concurrent correction and rejects a stale retry without changing the name', async () => {
+  const id = await product('Foam', 10);
+  const edit = (stockQuantity: number) =>
+    ctx
+      .http()
+      .patch(salon.base + '/products/' + id)
+      .set(salon.owner.auth)
+      .send({ name: 'Foam ' + stockQuantity, stockQuantity, expectedStockQuantity: 10 });
+  const results = await Promise.all([edit(6), edit(7)]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  const current = results.find((r) => r.status === 200)!.body.stockQuantity;
+  const stale = results.find((r) => r.status === 409)!.body;
+  expectError(stale, 'STOCK_CHANGED');
+  expect(stale.changedProducts).toEqual([
+    { productId: id, expectedQuantity: 10, currentQuantity: current },
+  ]);
+  await edit(9).expect(409);
+  expect(await ctx.prisma.product.findUniqueOrThrow({ where: { id } })).toMatchObject({
+    name: 'Foam ' + current,
+    stockQuantity: current,
+  });
+  // The initial count is also a correction. Only the winning edit may add another one.
+  expect(
+    await ctx.prisma.stockMovement.findMany({
+      where: { productId: id },
+      orderBy: { id: 'asc' },
+      select: { kind: true, change: true, quantityAfter: true },
+    }),
+  ).toEqual([
+    { kind: 'correction', change: 10, quantityAfter: 10 },
+    { kind: 'correction', change: current - 10, quantityAfter: current },
+  ]);
+});
+
+it('checks untracked stock separately from zero and supports legacy corrections', async () => {
+  const id = await product('Foam', null);
+  const edit = (data: object) =>
+    ctx
+      .http()
+      .patch(salon.base + '/products/' + id)
+      .set(salon.owner.auth)
+      .send(data);
+  await edit({ stockQuantity: 5, expectedStockQuantity: 0 }).expect(409);
+  await edit({ stockQuantity: 0, expectedStockQuantity: null }).expect(200);
+  await edit({ stockQuantity: 3, expectedStockQuantity: null }).expect(409);
+  await edit({ stockQuantity: null, expectedStockQuantity: 0 }).expect(200);
+  await edit({ stockQuantity: 4 }).expect(200);
+  await edit({ name: 'Mousse' }).expect(200);
+  await edit({ stockQuantity: 2, expectedStockQuantity: -1 }).expect(400);
+  await edit({ baseStockMode: 'base' }).expect(409);
+  expect(await stock(id)).toBe(4);
+});
+
+it('checks shop rights and location before exposing or changing Base stock control', async () => {
+  const id = await product('Foam', 10);
+  await ctx.prisma.product.update({ where: { id }, data: { externalRef: 'base:4:2' } });
+  const path = salon.base + '/products/' + id;
+  const manual = { stockQuantity: 9, expectedStockQuantity: 10, baseStockMode: 'manual' };
+  const resume = { baseStockMode: 'base' };
+  const member = await ctx.prisma.membership.findFirstOrThrow({
+    where: { userId: salon.kasia.userId },
+  });
+  const edit = (data: object) => ctx.http().patch(path).set(salon.kasia.auth).send(data);
+  await ctx.http().patch(path).set(salon.manager.auth).send(manual).expect(200);
+  await ctx.prisma.membership.update({
+    where: { id: member.id },
+    data: { locations: { create: { locationId: salon.locationId } } },
+  });
+  for (const staffAccess of ['specialist', 'reception', 'specialist_pro'] as const) {
+    await ctx.prisma.membership.update({ where: { id: member.id }, data: { staffAccess } });
+    await edit(manual).expect(403);
+    await edit(resume).expect(403);
+    const list = await ctx
+      .http()
+      .get(salon.base + '/products')
+      .set(salon.kasia.auth)
+      .expect(200);
+    expect(list.body.products[0]).not.toHaveProperty('baseStockMode');
+  }
+  await ctx.prisma.membership.update({
+    where: { id: member.id },
+    data: { permissionOverrides: { manageShop: true } },
+  });
+  await edit(resume).expect(200);
+  await edit({ ...manual, expectedStockQuantity: 9, stockQuantity: 8 }).expect(200);
+  const other = await createOrgWithLocation(
+    ctx,
+    await signUp(ctx, 'another@example.com'),
+    'Studio Two',
+  );
+  const foreign = '/v1/organizations/' + other.orgId + '/locations/' + other.locationId;
+  await ctx
+    .http()
+    .patch(foreign + '/products/' + id)
+    .set(salon.owner.auth)
+    .send(resume)
+    .expect(404);
+  const branch = await ctx
+    .http()
+    .post('/v1/organizations/' + salon.orgId + '/locations')
+    .set(salon.owner.auth)
+    .send({
+      name: 'Studio Three',
+      addressLine: 'Testowa 2',
+      city: 'Warszawa',
+      postalCode: '00-001',
+    })
+    .expect(201);
+  await ctx.prisma.membershipLocation.updateMany({
+    where: { membershipId: member.id },
+    data: { locationId: branch.body.id },
+  });
+  await edit(resume).expect(404);
+  await ctx.prisma.membership.delete({ where: { id: member.id } });
+  await edit(resume).expect(404);
+  expect(await stock(id)).toBe(8);
+});

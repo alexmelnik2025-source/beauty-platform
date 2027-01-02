@@ -125,7 +125,7 @@ for (const width of [320, 1280]) {
       await page.getByRole('button', { name: t.visit.back }).click();
       items = true;
       await open.click();
-      const pickupLabel = 'Odłóż do odbioru w salonie: ';
+      const pickupLabel = 'Zamawiam i płacę przy odbiorze: ';
       await expect(usedCard.getByText(hidden, { exact: true })).toBeVisible();
       await expect(putAside(usedCard, hidden)).toHaveCount(0);
       await putAside(usedCard, name).click();

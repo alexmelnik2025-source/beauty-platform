@@ -3,10 +3,10 @@ import { pickLocale } from '../src/i18n';
 import { statementLabels } from '../src/screens/myStatementLabels';
 
 const rows = {
-  pl: ['Wizyty', 'Przychód z usług', 'Sprzedane produkty', 'Napiwki'],
-  en: ['Visits', 'Revenue from services', 'Products sold', 'Tips'],
-  uk: ['Візити', 'Виручка з послуг', 'Продані товари', 'Чайові'],
-  ru: ['Визиты', 'Выручка с услуг', 'Проданные товары', 'Чаевые'],
+  pl: ['Wizyty', 'Przychód z usług', 'Sprzedane produkty', 'Napiwki do wypłaty'],
+  en: ['Visits', 'Revenue from services', 'Products sold', 'Tips due'],
+  uk: ['Візити', 'Виручка з послуг', 'Продані товари', 'Чайові до виплати'],
+  ru: ['Визиты', 'Выручка с услуг', 'Проданные товары', 'Чаевые к выплате'],
 };
 
 describe.each(['pl', 'en', 'uk', 'ru'] as const)('statement labels in %s', (locale) => {

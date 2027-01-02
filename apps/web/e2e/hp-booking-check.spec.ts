@@ -258,7 +258,12 @@ test('HP: salon pickup is handed out once and service plus product reconcile to 
   await card.getByTestId('payment-method').getByRole('button', { name: 'Gotówka' }).click();
   await card.getByRole('button', { name: 'Opłacono', exact: true }).click();
   const till = desk.getByTestId('till');
-  await expect(till).toContainText(/Kasa dnia: 80,00\s*zł/);
+  await expect(card.getByTestId('paid-chip')).toBeVisible();
+  await expect(till).toContainText(/Kasa dnia: 0,00\s*zł/);
+  const paymentDay = path + '/reports/till-close?date=' + salon.today;
+  expect(await json(await request.get(paymentDay, { headers }))).toMatchObject({
+    visitsCashGrosze: 8000,
+  });
   const hand = card.getByTestId('visit-to-hand');
   await hand.getByRole('button', { name: 'Wydaj i dolicz — Wosk HP' }).click();
   await expect(hand.getByText('✓ Wydano')).toHaveCount(1);
@@ -277,6 +282,7 @@ test('HP: salon pickup is handed out once and service plus product reconcile to 
     expect.objectContaining({ id: product.id, stockQuantity: 1 }),
   );
 
+  await desk.goto('/pl/app/calendar?date=' + salon.today);
   await expect(till).toContainText(/Kasa dnia: 97,29\s*zł/);
   await till.getByRole('button', { name: 'Zamknij kasę' }).click();
   const form = desk.getByTestId('till-close-form');
@@ -284,7 +290,7 @@ test('HP: salon pickup is handed out once and service plus product reconcile to 
   await form.getByLabel(/Gotówka w kasie/).fill('97,29');
   await form.getByRole('button', { name: 'Zapisz' }).click();
   await expect(till.getByTestId('till-diff')).toHaveText('zgadza się');
-  const saved = await request.get(path + '/reports/till-close?date=' + day, { headers });
+  const saved = await request.get(paymentDay, { headers });
   await expect(saved).toBeOK();
   expect(await saved.json()).toMatchObject({
     visitsProductsGrosze: 1729,

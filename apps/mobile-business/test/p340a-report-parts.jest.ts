@@ -34,6 +34,7 @@ function props(fields: object, locale: keyof typeof DICTIONARIES = 'ru') {
     },
     report: {
       scope: 'location',
+      amounts: { turnoverGrosze: 0, commissionsGrosze: 0, tipsDueGrosze: 0, payoutGrosze: 0 },
       totals: { revenueGrosze: 0, visits: 0, paid: 0 },
       products: { quantity: 0, totalGrosze: 0 },
       staff: [],
@@ -79,6 +80,7 @@ it('keeps the full name and valid revenue without claiming a partial payout tota
 it('does not format missing revenue or offer incomplete payout details', () => {
   const data = props({
     staff: [staff, { id: 'b', displayName: 'Bob' }],
+    amounts: { turnoverGrosze: 500, commissionsGrosze: 100, tipsDueGrosze: 0, payoutGrosze: 100 },
     payouts: [{ ...payout, tipsGrosze: undefined }],
   });
   const html = render(createElement(ReportTeam, data));

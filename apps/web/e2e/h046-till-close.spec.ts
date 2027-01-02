@@ -1,3 +1,4 @@
+import { setPaymentOnVisitDay } from './till-fixture';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { addDays } from '../../mobile-business/src/day';
 import { freshAddress } from './addresses';
@@ -26,21 +27,21 @@ test('H046: a manager corrects a paid visit after the owner closed the till shor
     await request.get(base + '/staff', { headers }),
   );
   const date = addDays(salon.today, -1);
-  await expect(
-    await request.post(base + '/appointments', {
-      headers,
-      data: {
-        staffId: staff!.id,
-        serviceId: staff!.serviceIds[0],
-        start: date + 'T10:00:00Z',
-        alreadyHappened: true,
-        allowOutsideHours: true,
-        customer: { name: 'Jan Kowalski', phone: '+48600000046' },
-        paid: true,
-        paymentMethod: 'cash',
-      },
-    }),
-  ).toBeOK();
+  const visit = await request.post(base + '/appointments', {
+    headers,
+    data: {
+      staffId: staff!.id,
+      serviceId: staff!.serviceIds[0],
+      start: date + 'T10:00:00Z',
+      alreadyHappened: true,
+      allowOutsideHours: true,
+      customer: { name: 'Jan Kowalski', phone: '+48600000046' },
+      paid: true,
+      paymentMethod: 'cash',
+    },
+  });
+  await expect(visit).toBeOK();
+  setPaymentOnVisitDay((await visit.json()).id);
 
   async function openDay(view: Page, role: 'owner' | 'manager') {
     const { refreshToken } = await salon.login(role);

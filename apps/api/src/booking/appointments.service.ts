@@ -4,6 +4,7 @@ import {
   sameDayMoveNotice,
 } from '../cancellation-guard/cancellation-guard.service';
 import { linkedBusy } from '../scheduling/linked-calendar';
+import { recordCorrection } from './payment-correction';
 import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import {
   checkout,
@@ -929,7 +930,10 @@ export class AppointmentsService {
         }
       }
       await this.ledger.settleReservation(tx, appointment, input.status === 'completed');
-      if (unpay) await undoCheckout(tx, appointment, userId);
+      if (unpay) {
+        await recordCorrection(tx, appointment, userId, 'no_show');
+        await undoCheckout(tx, appointment, userId);
+      }
       if (input.status === 'no_show' && !unpay && appointment.bonusServiceGrosze) {
         await this.ledger.refundBonuses(tx, appointment.id, userId);
         await tx.appointment.update({
@@ -1198,6 +1202,7 @@ export class AppointmentsService {
         );
         // "Refer a friend": the client whose code is on this visit gets the promised bonuses.
         await this.ledger.rewardReferral(tx, appointment.id, userId);
+        await recordCorrection(tx, appointment, userId, 'repayment');
         await this.writer.event(tx, appointment.id, 'paid', 'staff', userId, {
           loyaltyEarned: earned,
           ...(appointment.autoCompletedAt ? { from: null, to: input.method ?? 'paid' } : {}),
@@ -1217,6 +1222,7 @@ export class AppointmentsService {
           ...(input.bonusGrosze ? { bonusGrosze: input.bonusGrosze } : {}),
         });
       } else {
+        await recordCorrection(tx, appointment, userId, 'refund', input.reason);
         await undoCheckout(tx, appointment, userId);
         const taken = await this.ledger.reverseForVisit(tx, appointment.id, userId);
         await this.ledger.reverseReferral(tx, appointment.id, userId);

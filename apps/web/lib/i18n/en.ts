@@ -205,6 +205,7 @@ export const en: Dict = {
     WAITLIST_DATE: 'Choose a day from today to the last day the salon takes bookings for.',
     NOT_COMPLETED: 'First mark that the client came.',
     BARCODE_TAKEN: 'Another product of the salon already has this barcode.',
+    LOT_EXPIRED: 'There is an expired batch in stock. Sale blocked.',
     OUT_OF_STOCK: 'Not enough pieces in stock — correct the stock in “Products”.',
     PRODUCT_RESERVED:
       'Clients have pieces of this product reserved. Cancel its reservations first.',
@@ -2024,7 +2025,7 @@ export const en: Dict = {
     commissionPercent: 'Commission ({percent}%)',
     products: 'Products sold',
     productCommission: 'Commission on products ({percent}%)',
-    tips: 'Tips',
+    tips: 'Tips due',
     payout: 'To be paid',
     empty: 'No visits this month.',
   },
@@ -2480,6 +2481,11 @@ export const en: Dict = {
     stocktakeMissing: '{n} pcs missing',
     stocktakeExtra: '{n} pcs extra',
     stocktakeSave: 'Save the stocktake',
+    manualStockAsk:
+      'Editing stock manually will stop stock updates from Base for this product. Continue?',
+    resumeBaseStock: 'Resume stock updates from Base',
+    resumeBaseStockAsk:
+      'Base will replace the manual count at the next sync. Resume stock updates?',
     stockChanged: 'Stock has changed. Check the quantity before saving again.',
     saleRefreshFailed: 'Sale updated. Stock could not be refreshed.',
     stocktakeSame: 'Nothing has changed — enter how many pieces are on the shelf.',
@@ -2506,10 +2512,10 @@ export const en: Dict = {
     ownerEarnings: 'Owner’s earnings',
     ownerEarningsNote: 'takings − commissions',
     teamPayouts: 'Team payouts',
-    teamPayoutsNote: 'commissions {commissions} · tips {tips}',
+    teamPayoutsNote: 'commissions {commissions} · tips due {tips}',
     earningsHint:
-      'Owner’s earnings = services after discounts + products − the specialists’ commissions (on services and on products). Tips belong to the specialists and are in their payouts.',
-    payoutRow: 'services: {n} · revenue {revenue} · commission {commission} · tips {tips}',
+      'Owner’s earnings = services after discounts + products − the specialists’ commissions (on services and on products). Payouts include only tips the specialists have yet to receive.',
+    payoutRow: 'services: {n} · revenue {revenue} · commission {commission} · tips due {tips}',
     chartDays: 'Revenue day by day',
     chartMonths: 'Revenue month by month',
     byMonth: 'Month by month',
@@ -2697,7 +2703,7 @@ export const en: Dict = {
     vouchersSoldBy: 'of which {method}: {n} ({amount})',
     vouchersExpired: 'Lost on vouchers that ran out: {amount} (vouchers: {n})',
     vouchersHint:
-      'Vouchers sold in this period (cancelled ones left out) and payments with vouchers in this period. The salon gets the money for a voucher when it is sold — paying with a voucher is not new income.',
+      'Vouchers sold in this period (cancelled ones left out) and payments with vouchers in this period. The salon receives payment when the gift card is sold. Revenue is recorded when it is redeemed.',
     productsHint:
       'Products sold at the visits of the period. Not part of the visit revenue; the commission on products is counted separately.',
     tipsVisits: 'visits with a tip: {n}',

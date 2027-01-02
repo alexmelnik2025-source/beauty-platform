@@ -1349,6 +1349,7 @@ export const lv: Dictionary = {
     stockCsvHint:
       'Visas preces: cena, atlikums, brīdinājuma slieksnis, kas jāpasūta, iepirkuma cena un 30 dienās pārdotais skaits – pasūtīšanai no piegādātāja.',
     stockCsvFailed: 'Neizdevās saglabāt failu.',
+    lotExpired: 'Noliktavā ir partija ar beigušos derīguma termiņu. Pārdošana bloķēta.',
     outOfStock: 'Noliktavā nepietiek gabalu – atjauniniet atlikumu sadaļā „Veikals”.',
     reserved: 'Klienti ir rezervējuši šo preci. Vispirms atceliet tās rezervācijas.',
     removeSaleFor: 'Dzēst preci – {name}',

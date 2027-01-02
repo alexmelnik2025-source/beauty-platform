@@ -1378,6 +1378,7 @@ export const pt: Dictionary = {
     stockCsvHint:
       'Dados de todos os produtos para encomendar ao fornecedor: preço, stock, limite de aviso, quantidade a encomendar, preço de compra e vendas em 30 dias.',
     stockCsvFailed: 'Não foi possível guardar o ficheiro.',
+    lotExpired: 'Há um lote fora de prazo em stock. Venda bloqueada.',
     outOfStock: 'Stock insuficiente. Atualize a quantidade em «Loja».',
     reserved: 'Há unidades deste produto reservadas para clientes. Cancele primeiro as reservas.',
     removeSaleFor: 'Remover produto · {name}',

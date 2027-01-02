@@ -1,11 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { Buffer } from 'node:buffer';
 import { URL } from 'node:url';
-import {
-  MAX_PHOTO_BYTES,
-  detectImageType,
-  preparePhoto,
-} from '../../dist/scheduling/photos.service.js';
+import { MAX_PHOTO_BYTES, detectImageType } from '../../dist/scheduling/photos.service.js';
 
 const cdn = 'https://d375139ucebi94.cloudfront.net/region2/pl/224410/';
 const pictures = {
@@ -91,12 +87,11 @@ export async function uploadPhotos(db, origin, mail, salon, offline) {
           body: bytes,
         });
         const { id } = await uploaded.json();
-        // The server keeps a picture without its metadata (N86), at most 1600 px wide or high.
-        const stored = await preparePhoto({ bytes, type: 'image/jpeg' }, { side: 1600 });
         const publicFile = await call('/v1/public/photos/' + id);
+        // The server drops the metadata and may encode the picture again, so the bytes can differ.
         if (
           publicFile.headers.get('content-type') !== 'image/jpeg' ||
-          !stored.bytes.equals(Buffer.from(await publicFile.arrayBuffer()))
+          detectImageType(Buffer.from(await publicFile.arrayBuffer())) !== 'image/jpeg'
         )
           throw new Error('Uploaded image did not round-trip for ' + name);
         results[name] = source;

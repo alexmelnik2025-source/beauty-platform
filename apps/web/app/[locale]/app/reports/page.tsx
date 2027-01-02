@@ -246,12 +246,6 @@ function Reports() {
   /** Every month under its column; day numbers under every few columns, so 31 fit a phone. */
   const labelStep = report?.granularity === 'month' ? 1 : Math.max(1, Math.ceil(series.length / 8));
   const payouts = report?.payouts ?? [];
-  const payoutsTotal = payouts.reduce((sum, p) => sum + p.payoutGrosze, 0);
-  // Owner 08.12.2026: the commissions on services and on products.
-  const commissionsTotal = payouts.reduce(
-    (sum, p) => sum + p.commissionGrosze + p.productCommissionGrosze,
-    0,
-  );
   const percentText = (value: number | null) =>
     value === null
       ? t.reports.commissionNone
@@ -447,9 +441,7 @@ function Reports() {
               <div className="stats stats--earnings" data-testid="report-earnings">
                 <div className="stat">
                   <span className="small muted">{t.reports.turnover}</span>
-                  <b data-testid="report-turnover">
-                    {money(totals.revenueGrosze + report.products.totalGrosze)}
-                  </b>
+                  <b data-testid="report-turnover">{money(report.amounts.turnoverGrosze)}</b>
                   <span className="small muted">
                     {fill(t.reports.turnoverSplit, {
                       services: money(totals.revenueGrosze),
@@ -464,11 +456,11 @@ function Reports() {
                 </div>
                 <div className="stat">
                   <span className="small muted">{t.reports.teamPayouts}</span>
-                  <b data-testid="report-team-payouts">{money(payoutsTotal)}</b>
+                  <b data-testid="report-team-payouts">{money(report.amounts.payoutGrosze)}</b>
                   <span className="small muted">
                     {fill(t.reports.teamPayoutsNote, {
-                      commissions: money(commissionsTotal),
-                      tips: money(report.tips.totalGrosze),
+                      commissions: money(report.amounts.commissionsGrosze),
+                      tips: money(report.amounts.tipsDueGrosze),
                     })}
                   </span>
                 </div>
@@ -606,7 +598,7 @@ function Reports() {
               // RP (08.12): "Wypłaty dla zespołu" — commission and tips of each specialist.
               <section className="section" data-testid="report-payouts">
                 <h2>
-                  {t.reports.teamPayouts}: {money(payoutsTotal)}
+                  {t.reports.teamPayouts}: {money(report.amounts.payoutGrosze)}
                 </h2>
                 <ol className="report-payouts">
                   {payouts.map((p) => (
@@ -790,7 +782,10 @@ function Reports() {
                   {report.counterSales?.payments.map((p) => (
                     <li key={`counter-${p.method}`}>
                       <span className="small">
-                        {t.reports.counterSale} · {t.appointment.paymentMethods[p.method]}
+                        {t.reports.counterSale} ·{' '}
+                        {p.method === 'voucher'
+                          ? t.daySummary.voucher
+                          : t.appointment.paymentMethods[p.method]}
                       </span>
                       <span className="small">{money(p.amountGrosze)}</span>
                     </li>

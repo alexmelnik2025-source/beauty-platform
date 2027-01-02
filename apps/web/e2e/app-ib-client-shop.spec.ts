@@ -227,7 +227,7 @@ test('used products distinguish a sellout from a lost pickup confirmation', asyn
   const card = page.getByRole('region', { name: labels.usedTitle });
   await enlargeText(card.getByRole('heading', { name: 'Czym Cię stylizowaliśmy' }));
   const pickup = (name: string) =>
-    card.getByRole('button', { name: 'Odłóż do odbioru w salonie: ' + name, exact: true });
+    card.getByRole('button', { name: 'Zamawiam i płacę przy odbiorze: ' + name, exact: true });
   await putAside(card, serum.name).click();
   await expect(pickup(serum.name)).toBeEnabled();
   await pickup(serum.name).click();

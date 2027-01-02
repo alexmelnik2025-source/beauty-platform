@@ -9204,6 +9204,12 @@
                   "paid": {
                     "type": "boolean"
                   },
+                  "reason": {
+                    "description": "Required to refund a visit of a previous salon month",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
                   "checkout": {
                     "type": "object",
                     "properties": {
@@ -12285,7 +12291,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}": {
       "patch": {
-        "description": "Past sales keep the name and price they had. A barcode (\"Kod kreskowy\", task 520) another product of the salon already has → 409 BARCODE_TAKEN.",
+        "description": "Past sales keep the name and price they had. A barcode (\"Kod kreskowy\", task 520) another product of the salon already has → 409 BARCODE_TAKEN. A mismatched expectedStockQuantity → 409 STOCK_CHANGED. Changing Base stock with an expected quantity requires baseStockMode=manual (409 BASE_STOCK_CONFIRMATION_REQUIRED). Send baseStockMode=base alone to resume stock sync.",
         "operationId": "ProductsController_update",
         "parameters": [
           {
@@ -12333,6 +12339,27 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "expectedStockQuantity": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Stock seen before editing, including null for uncounted. Omit only for legacy writes."
+                  },
+                  "baseStockMode": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "base"
+                    ],
+                    "description": "Confirm a manual stock change or resume Base stock updates on the next sync."
                   },
                   "lowStockAt": {
                     "anyOf": [
@@ -12409,6 +12436,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Product"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StocktakeConflict"
                 }
               }
             }
@@ -13249,9 +13286,54 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/gift-voucher-balance/{code}": {
+      "get": {
+        "description": "Sellers at this location only. Unknown code → 404. Shares the staff limit of 20 checks per hour.",
+        "operationId": "CounterSalesController_balance",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitVoucherBalance"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check a voucher for a counter sale",
+        "tags": [
+          "products"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/counter-sales": {
       "post": {
-        "description": "Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet.",
+        "description": "Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet. For voucher payment send voucherCode, the displayed voucherGrosze and restMethod only for a shortfall. Balance changes → 409 VOUCHER_BALANCE_CHANGED. Voucher attempts share the staff check limit.",
         "operationId": "CounterSalesController_sell",
         "parameters": [
           {
@@ -13335,11 +13417,19 @@
                   "paymentMethod": {
                     "anyOf": [
                       {
-                        "type": "string",
-                        "enum": [
-                          "cash",
-                          "card",
-                          "blik"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "card",
+                              "blik"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "const": "voucher"
+                          }
                         ]
                       },
                       {
@@ -13347,6 +13437,25 @@
                       }
                     ],
                     "description": "null = the client pays with the visit in `appointmentId`, which is not paid yet"
+                  },
+                  "voucherCode": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 20
+                  },
+                  "voucherGrosze": {
+                    "description": "The amount covered by the voucher as shown at checkout, in grosze",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000000
+                  },
+                  "restMethod": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "card",
+                      "blik"
+                    ]
                   },
                   "saleStaffId": {
                     "description": "Owner and manager only: an active specialist, or null for the salon (default)",
@@ -13414,7 +13523,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/{saleId}/cancel": {
       "post": {
-        "description": "Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED.",
+        "description": "Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED. Refunds the voucher portion unless cancelled (409 VOUCHER_CANCELLED).",
         "operationId": "CounterSalesController_cancel",
         "parameters": [
           {
@@ -16666,6 +16775,353 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShippingOrder"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/shop/orders/{orderId}/returns": {
+      "get": {
+        "operationId": "ClientReturnsController_get",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReturns"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Courier order lines, remaining quantities, withdrawal deadline and requests. Guests sign in with their order email.",
+        "tags": [
+          "client app"
+        ]
+      },
+      "post": {
+        "operationId": "ClientReturnsController_submit",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "description": "Generate once per submission and reuse on retry"
+                      },
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "orderItemId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 999
+                            }
+                          },
+                          "required": [
+                            "orderItemId",
+                            "quantity"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "kind": {
+                        "type": "string",
+                        "const": "withdrawal"
+                      }
+                    },
+                    "required": [
+                      "requestId",
+                      "items",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "description": "Generate once per submission and reuse on retry"
+                      },
+                      "items": {
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "orderItemId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 999
+                            }
+                          },
+                          "required": [
+                            "orderItemId",
+                            "quantity"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "damaged",
+                          "wrong_item",
+                          "complaint"
+                        ]
+                      },
+                      "description": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "required": [
+                      "requestId",
+                      "items",
+                      "kind",
+                      "description"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReturn"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/shop/orders/{orderId}/cancel": {
+      "post": {
+        "operationId": "ClientReturnsController_cancel",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReturns"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "client app"
+        ]
+      }
+    },
+    "/v1/client/shop/orders/{orderId}/returns/{returnId}/photos/{slot}": {
+      "put": {
+        "operationId": "ClientReturnsController_upload",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slot",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Photo up to 3 MB, slot 1–4, only while a non-withdrawal request is submitted",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Photo stored"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "client app"
+        ]
+      },
+      "get": {
+        "operationId": "ClientReturnsController_photo",
+        "parameters": [
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slot",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private return photo",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -21363,6 +21819,17 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
+                      },
+                      "pickupPaymentMethod": {
+                        "description": "Tender collected at salon pickup only. Older apps omit it.",
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "card",
+                          "blik",
+                          "transfer",
+                          "other"
+                        ]
                       }
                     },
                     "required": [
@@ -21395,6 +21862,271 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShippingOrder"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/returns": {
+      "get": {
+        "operationId": "SalonReturnsController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonReturns"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/returns/{returnId}/status": {
+      "post": {
+        "operationId": "SalonReturnsController_change",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "accepted"
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "rejected"
+                      },
+                      "rejectionReason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "rejectionReason"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "received"
+                      },
+                      "resellable": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "orderItemId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 999
+                            }
+                          },
+                          "required": [
+                            "orderItemId",
+                            "quantity"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Only the received pieces fit for resale. Send [] for none."
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "resellable"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "refunded"
+                      },
+                      "refundDate": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "refundGrosze": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 2147483647
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "refundDate",
+                      "refundGrosze"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderReturn"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "shop"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/shop/orders/{orderId}/returns/{returnId}/photos/{slot}": {
+      "get": {
+        "operationId": "SalonReturnsController_photo",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slot",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private return photo",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -24188,7 +24920,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/shop/integrations/feed/{feedId}/import": {
       "post": {
-        "description": "Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price, stock and code. A file older than a day → 404.",
+        "description": "Like the Base import: each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing; joined to the card with the same EAN or a new card is made; importing again renews price and code. Blank or unchanged stock keeps the current count. A file older than a day → 404.",
         "operationId": "ShopFeedController_import",
         "parameters": [
           {
@@ -26756,6 +27488,51 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/reports/till-history": {
+      "get": {
+        "description": "Owners and managers of this location only. Includes the original cashiers, amounts and times.",
+        "operationId": "ReportsController_tillHistory",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-07"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TillHistory"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Counts, recounts and removed cash movements for a salon day",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/reports/till-close": {
       "get": {
         "description": "Task 232. Owners and managers of the location only (a specialist gets 403). close is null until the till of that day is counted.",
@@ -26801,7 +27578,7 @@
         ]
       },
       "put": {
-        "description": "Task 232. Owners and managers only. Counting the same day again replaces the note. 409 DAY_NOT_STARTED for a day after today (salon time). Only a note — no payment systems.",
+        "description": "Task 232. Owners and managers only. Recounting keeps the previous count in till-history. 409 DAY_NOT_STARTED for a day after today (salon time). Only a note — no payment systems.",
         "operationId": "ReportsController_closeTill",
         "parameters": [
           {
@@ -26928,6 +27705,15 @@
             "name": "idempotency-key",
             "required": true,
             "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "8–100 letters, digits, - or _. Reuse for retries of the same movement within 24 hours.",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -28417,7 +29203,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/my-statement": {
       "get": {
-        "description": "Without staffId: the caller’s own. staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.",
+        "description": "Without staffId: the caller’s own, with viewOwnEarnings or access to all reports (403 otherwise). staffId (another specialist) only for owners, managers and staff who see «Raporty»; anyone else gets 403.",
         "operationId": "StatementController_get",
         "parameters": [
           {
@@ -32749,6 +33535,30 @@
         ],
         "additionalProperties": false
       },
+      "CheckoutSeller": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string"
+          },
+          "registrationNumber": {
+            "type": "string"
+          },
+          "registrationCountry": {
+            "type": "string"
+          },
+          "legalAddress": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "legalName",
+          "registrationNumber",
+          "registrationCountry",
+          "legalAddress"
+        ],
+        "additionalProperties": false
+      },
       "ClientAccountDeleted": {
         "type": "object",
         "properties": {
@@ -36789,6 +37599,16 @@
                           "at_salon"
                         ]
                       },
+                      "pickupPaymentMethod": {
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "card",
+                          "blik",
+                          "transfer",
+                          "other"
+                        ]
+                      },
                       "pickupAt": {
                         "type": "string"
                       },
@@ -38462,6 +39282,30 @@
           },
           "paymentMethod": {
             "nullable": true,
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cash",
+                  "card",
+                  "blik"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "voucher"
+                ]
+              }
+            ]
+          },
+          "voucherGrosze": {
+            "description": "The amount covered by the voucher as shown at checkout, in grosze",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "restMethod": {
             "type": "string",
             "enum": [
               "cash",
@@ -42298,6 +43142,12 @@
                   "maximum": 9007199254740991,
                   "description": "Sales tax in totalGrosze; left out when there is none, in grosze"
                 },
+                "voucherGrosze": {
+                  "description": "The amount covered by the voucher as shown at checkout, in grosze",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000000
+                },
                 "paymentMethod": {
                   "type": "string",
                   "enum": [
@@ -42305,9 +43155,10 @@
                     "card",
                     "blik",
                     "transfer",
-                    "other"
+                    "other",
+                    "voucher"
                   ],
-                  "description": "Orders count as \"other\", as in the till"
+                  "description": "Payment of the remainder, voucher for full coverage. Pickup tender as recorded at handover; courier and legacy orders count as \"other\""
                 },
                 "sellerName": {
                   "nullable": true,
@@ -46867,6 +47718,30 @@
                   "items": {
                     "type": "object",
                     "properties": {
+                      "checkoutSeller": {
+                        "type": "object",
+                        "properties": {
+                          "legalName": {
+                            "type": "string"
+                          },
+                          "registrationNumber": {
+                            "type": "string"
+                          },
+                          "registrationCountry": {
+                            "type": "string"
+                          },
+                          "legalAddress": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "legalName",
+                          "registrationNumber",
+                          "registrationCountry",
+                          "legalAddress"
+                        ],
+                        "additionalProperties": false
+                      },
                       "marketOfferId": {
                         "type": "string",
                         "format": "uuid",
@@ -47139,6 +48014,30 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "checkoutSeller": {
+                            "type": "object",
+                            "properties": {
+                              "legalName": {
+                                "type": "string"
+                              },
+                              "registrationNumber": {
+                                "type": "string"
+                              },
+                              "registrationCountry": {
+                                "type": "string"
+                              },
+                              "legalAddress": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "legalName",
+                              "registrationNumber",
+                              "registrationCountry",
+                              "legalAddress"
+                            ],
+                            "additionalProperties": false
+                          },
                           "marketOfferId": {
                             "type": "string",
                             "format": "uuid",
@@ -47446,6 +48345,30 @@
                     "variantLabel": {
                       "nullable": true,
                       "type": "string"
+                    },
+                    "checkoutSeller": {
+                      "type": "object",
+                      "properties": {
+                        "legalName": {
+                          "type": "string"
+                        },
+                        "registrationNumber": {
+                          "type": "string"
+                        },
+                        "registrationCountry": {
+                          "type": "string"
+                        },
+                        "legalAddress": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "legalName",
+                        "registrationNumber",
+                        "registrationCountry",
+                        "legalAddress"
+                      ],
+                      "additionalProperties": false
                     },
                     "comparisons": {
                       "type": "array",
@@ -48133,6 +49056,30 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "checkoutSeller": {
+                            "type": "object",
+                            "properties": {
+                              "legalName": {
+                                "type": "string"
+                              },
+                              "registrationNumber": {
+                                "type": "string"
+                              },
+                              "registrationCountry": {
+                                "type": "string"
+                              },
+                              "legalAddress": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "legalName",
+                              "registrationNumber",
+                              "registrationCountry",
+                              "legalAddress"
+                            ],
+                            "additionalProperties": false
+                          },
                           "marketOfferId": {
                             "type": "string",
                             "format": "uuid",
@@ -50475,6 +51422,351 @@
         ],
         "additionalProperties": false
       },
+      "OrderReturn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "withdrawal",
+              "damaged",
+              "wrong_item",
+              "complaint"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "accepted",
+              "received",
+              "refunded",
+              "rejected"
+            ]
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rejectionReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string"
+          },
+          "acceptedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "receivedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rejectedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "refundDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "refundGrosze": {
+            "nullable": true,
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "photoSlots": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "orderItemId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999
+                },
+                "resellable": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "orderItemId",
+                "quantity",
+                "resellable"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "kind",
+          "status",
+          "description",
+          "rejectionReason",
+          "submittedAt",
+          "acceptedAt",
+          "receivedAt",
+          "rejectedAt",
+          "refundDate",
+          "refundGrosze",
+          "photoSlots",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "OrderReturns": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "accepted",
+              "shipped",
+              "delivered",
+              "cancelled"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "shippingGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "canWithdraw": {
+            "type": "boolean"
+          },
+          "canComplain": {
+            "type": "boolean"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "withdrawalThrough": {
+            "nullable": true,
+            "description": "Inclusive local date, available after delivery",
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "orderItemId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999
+                },
+                "name": {
+                  "type": "string"
+                },
+                "unitPriceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "remaining": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "orderItemId",
+                "quantity",
+                "name",
+                "unitPriceGrosze",
+                "remaining"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "returns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "orderId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "withdrawal",
+                    "damaged",
+                    "wrong_item",
+                    "complaint"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "submitted",
+                    "accepted",
+                    "received",
+                    "refunded",
+                    "rejected"
+                  ]
+                },
+                "description": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "rejectionReason": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "submittedAt": {
+                  "type": "string"
+                },
+                "acceptedAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "receivedAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "rejectedAt": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "refundDate": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "refundGrosze": {
+                  "nullable": true,
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "photoSlots": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "orderItemId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 999
+                      },
+                      "resellable": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "orderItemId",
+                      "quantity",
+                      "resellable"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "orderId",
+                "kind",
+                "status",
+                "description",
+                "rejectionReason",
+                "submittedAt",
+                "acceptedAt",
+                "receivedAt",
+                "rejectedAt",
+                "refundDate",
+                "refundGrosze",
+                "photoSlots",
+                "items"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "orderId",
+          "status",
+          "currency",
+          "shippingGrosze",
+          "canCancel",
+          "canWithdraw",
+          "canComplain",
+          "timezone",
+          "withdrawalThrough",
+          "items",
+          "returns"
+        ],
+        "additionalProperties": false
+      },
       "Organization": {
         "type": "object",
         "properties": {
@@ -51313,6 +52605,16 @@
                         "at_salon"
                       ]
                     },
+                    "pickupPaymentMethod": {
+                      "type": "string",
+                      "enum": [
+                        "cash",
+                        "card",
+                        "blik",
+                        "transfer",
+                        "other"
+                      ]
+                    },
                     "pickupAt": {
                       "type": "string"
                     },
@@ -51544,6 +52846,30 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "checkoutSeller": {
+                            "type": "object",
+                            "properties": {
+                              "legalName": {
+                                "type": "string"
+                              },
+                              "registrationNumber": {
+                                "type": "string"
+                              },
+                              "registrationCountry": {
+                                "type": "string"
+                              },
+                              "legalAddress": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "legalName",
+                              "registrationNumber",
+                              "registrationCountry",
+                              "legalAddress"
+                            ],
+                            "additionalProperties": false
+                          },
                           "marketOfferId": {
                             "type": "string",
                             "format": "uuid",
@@ -51873,6 +53199,14 @@
           },
           "canPublishToMarket": {
             "type": "boolean"
+          },
+          "baseStockMode": {
+            "description": "Stock source for Base products in the shop manager’s product list",
+            "type": "string",
+            "enum": [
+              "manual",
+              "base"
+            ]
           },
           "variantLabel": {
             "nullable": true,
@@ -52240,6 +53574,14 @@
                 },
                 "canPublishToMarket": {
                   "type": "boolean"
+                },
+                "baseStockMode": {
+                  "description": "Stock source for Base products in the shop manager’s product list",
+                  "type": "string",
+                  "enum": [
+                    "manual",
+                    "base"
+                  ]
                 },
                 "variantLabel": {
                   "nullable": true,
@@ -54203,6 +55545,30 @@
                 "inMarketplace": {
                   "type": "boolean"
                 },
+                "checkoutSeller": {
+                  "type": "object",
+                  "properties": {
+                    "legalName": {
+                      "type": "string"
+                    },
+                    "registrationNumber": {
+                      "type": "string"
+                    },
+                    "registrationCountry": {
+                      "type": "string"
+                    },
+                    "legalAddress": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "legalName",
+                    "registrationNumber",
+                    "registrationCountry",
+                    "legalAddress"
+                  ],
+                  "additionalProperties": false
+                },
                 "marketOfferId": {
                   "description": "Use instead of the salon product ID for Market checkout",
                   "type": "string",
@@ -54226,6 +55592,12 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Original price, in hundredths of the salon currency"
+                },
+                "lowestPrice30dGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency"
                 },
                 "courier": {
                   "type": "boolean"
@@ -54420,6 +55792,30 @@
                         ],
                         "additionalProperties": false
                       },
+                      "checkoutSeller": {
+                        "type": "object",
+                        "properties": {
+                          "legalName": {
+                            "type": "string"
+                          },
+                          "registrationNumber": {
+                            "type": "string"
+                          },
+                          "registrationCountry": {
+                            "type": "string"
+                          },
+                          "legalAddress": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "legalName",
+                          "registrationNumber",
+                          "registrationCountry",
+                          "legalAddress"
+                        ],
+                        "additionalProperties": false
+                      },
                       "marketOfferId": {
                         "description": "Use instead of the salon product ID for Market checkout",
                         "type": "string",
@@ -54434,6 +55830,12 @@
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991,
                         "description": "Original price, in hundredths of the salon currency"
+                      },
+                      "lowestPrice30dGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency"
                       },
                       "courier": {
                         "type": "boolean"
@@ -54794,6 +56196,30 @@
                   ],
                   "additionalProperties": false
                 },
+                "checkoutSeller": {
+                  "type": "object",
+                  "properties": {
+                    "legalName": {
+                      "type": "string"
+                    },
+                    "registrationNumber": {
+                      "type": "string"
+                    },
+                    "registrationCountry": {
+                      "type": "string"
+                    },
+                    "legalAddress": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "legalName",
+                    "registrationNumber",
+                    "registrationCountry",
+                    "legalAddress"
+                  ],
+                  "additionalProperties": false
+                },
                 "marketOfferId": {
                   "description": "Use instead of the salon product ID for Market checkout",
                   "type": "string",
@@ -54808,6 +56234,12 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Original price, in hundredths of the salon currency"
+                },
+                "lowestPrice30dGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency"
                 },
                 "courier": {
                   "type": "boolean"
@@ -55435,6 +56867,45 @@
             ],
             "description": "location = the whole salon; own = only the visits of the signed-in specialist"
           },
+          "paymentCorrections": {
+            "description": "Owners only: corrections posted in this period for older visits",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "appointmentId": {
+                  "type": "string"
+                },
+                "recordedAt": {
+                  "type": "string"
+                },
+                "actorName": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "amountGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Refund (negative) or subsequent payment, excluding tips, in hundredths of the salon currency"
+                }
+              },
+              "required": [
+                "id",
+                "appointmentId",
+                "recordedAt",
+                "actorName",
+                "reason",
+                "amountGrosze"
+              ],
+              "additionalProperties": false
+            }
+          },
           "totals": {
             "type": "object",
             "properties": {
@@ -55861,7 +57332,8 @@
                         "card",
                         "blik",
                         "transfer",
-                        "other"
+                        "other",
+                        "voucher"
                       ]
                     },
                     "amountGrosze": {
@@ -57570,6 +59042,42 @@
             },
             "description": "RP (08.12): the period by day or by calendar month (a year → 12 points; a month cut by the period counts only its days in the period)"
           },
+          "amounts": {
+            "type": "object",
+            "properties": {
+              "turnoverGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Paid services after discounts and products sold, excluding delivery and tips, in hundredths of the salon currency"
+              },
+              "commissionsGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Service and product commissions for the visible specialists, in hundredths of the salon currency"
+              },
+              "tipsDueGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tips still due, excluding cash and tips already handed over, in hundredths of the salon currency"
+              },
+              "payoutGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Commissions plus tips still due, in hundredths of the salon currency"
+              }
+            },
+            "required": [
+              "turnoverGrosze",
+              "commissionsGrosze",
+              "tipsDueGrosze",
+              "payoutGrosze"
+            ],
+            "additionalProperties": false
+          },
           "ownerEarningsGrosze": {
             "nullable": true,
             "description": "null in a specialist’s own report",
@@ -57648,13 +59156,13 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Tips of their visits that took place, in hundredths of the salon currency"
+                  "description": "Tips still due to the specialist, in hundredths of the salon currency"
                 },
                 "payoutGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "\"Do wypłaty\" = commission + product commission + tips, in hundredths of the salon currency"
+                  "description": "\"Do wypłaty\" = commission + product commission + tips still due, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -57826,9 +59334,245 @@
           "channels",
           "granularity",
           "series",
+          "amounts",
           "ownerEarningsGrosze",
           "payouts",
           "servicesRanking"
+        ],
+        "additionalProperties": false
+      },
+      "SalonReturns": {
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "orderId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "accepted",
+                    "shipped",
+                    "delivered",
+                    "cancelled"
+                  ]
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "shippingGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "canCancel": {
+                  "type": "boolean"
+                },
+                "canWithdraw": {
+                  "type": "boolean"
+                },
+                "canComplain": {
+                  "type": "boolean"
+                },
+                "timezone": {
+                  "type": "string"
+                },
+                "withdrawalThrough": {
+                  "nullable": true,
+                  "description": "Inclusive local date, available after delivery",
+                  "type": "string"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "orderItemId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 999
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "unitPriceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "remaining": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "orderItemId",
+                      "quantity",
+                      "name",
+                      "unitPriceGrosze",
+                      "remaining"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "returns": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "orderId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "withdrawal",
+                          "damaged",
+                          "wrong_item",
+                          "complaint"
+                        ]
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "submitted",
+                          "accepted",
+                          "received",
+                          "refunded",
+                          "rejected"
+                        ]
+                      },
+                      "description": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "rejectionReason": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "submittedAt": {
+                        "type": "string"
+                      },
+                      "acceptedAt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "receivedAt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "rejectedAt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "refundDate": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "refundGrosze": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "photoSlots": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "orderItemId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 999
+                            },
+                            "resellable": {
+                              "nullable": true,
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "orderItemId",
+                            "quantity",
+                            "resellable"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "orderId",
+                      "kind",
+                      "status",
+                      "description",
+                      "rejectionReason",
+                      "submittedAt",
+                      "acceptedAt",
+                      "receivedAt",
+                      "rejectedAt",
+                      "refundDate",
+                      "refundGrosze",
+                      "photoSlots",
+                      "items"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "orderId",
+                "status",
+                "currency",
+                "shippingGrosze",
+                "canCancel",
+                "canWithdraw",
+                "canComplain",
+                "timezone",
+                "withdrawalThrough",
+                "items",
+                "returns"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "orders"
         ],
         "additionalProperties": false
       },
@@ -59650,6 +61394,16 @@
               "at_salon"
             ]
           },
+          "pickupPaymentMethod": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "blik",
+              "transfer",
+              "other"
+            ]
+          },
           "pickupAt": {
             "type": "string"
           },
@@ -59858,6 +61612,16 @@
                   "enum": [
                     "cod",
                     "at_salon"
+                  ]
+                },
+                "pickupPaymentMethod": {
+                  "type": "string",
+                  "enum": [
+                    "cash",
+                    "card",
+                    "blik",
+                    "transfer",
+                    "other"
                   ]
                 },
                 "pickupAt": {
@@ -61859,6 +63623,14 @@
                 "canPublishToMarket": {
                   "type": "boolean"
                 },
+                "baseStockMode": {
+                  "description": "Stock source for Base products in the shop manager’s product list",
+                  "type": "string",
+                  "enum": [
+                    "manual",
+                    "base"
+                  ]
+                },
                 "variantLabel": {
                   "nullable": true,
                   "type": "string"
@@ -62099,6 +63871,14 @@
                 },
                 "canPublishToMarket": {
                   "type": "boolean"
+                },
+                "baseStockMode": {
+                  "description": "Stock source for Base products in the shop manager’s product list",
+                  "type": "string",
+                  "enum": [
+                    "manual",
+                    "base"
+                  ]
                 },
                 "variantLabel": {
                   "nullable": true,
@@ -62538,13 +64318,13 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What should be in the till now: cash visits plus gift vouchers sold for cash plus cash put in minus cash taken out, in hundredths of the salon currency"
+            "description": "Cash from visits, counter sales, pickups and gift vouchers received on the local payment day, plus deposits minus payouts, in hundredths of the salon currency"
           },
           "visitsCashGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash, in hundredths of the salon currency"
+            "description": "Cash received that day for visits and products, including counter sales and pickups, excluding vouchers, in hundredths of the salon currency"
           },
           "salesTaxCashGrosze": {
             "type": "integer",
@@ -62568,13 +64348,13 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit) and over the counter, in hundredths of the salon currency"
+            "description": "Products in visitsCashGrosze, including counter sales and pickups, in hundredths of the salon currency"
           },
           "vouchersCashGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Task 547: gift vouchers sold that day for cash (not cancelled), in hundredths of the salon currency"
+            "description": "Cash received for gift vouchers sold that day. Refunds are separate cash payouts., in hundredths of the salon currency"
           },
           "bonusesGrosze": {
             "description": "Services and products paid with salon bonuses, excluded from the cash drawer",
@@ -62600,7 +64380,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Visits of the day that took place, paid this way"
+                  "description": "Completed visits paid this way on this day"
                 },
                 "visitsGrosze": {
                   "type": "integer",
@@ -62612,7 +64392,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Task 615: the part of visitsGrosze that is products sold at those visits, in hundredths of the salon currency"
+                  "description": "Products paid for this way, including counter sales and pickups, in hundredths of the salon currency"
                 },
                 "counterSalesGrosze": {
                   "type": "integer",
@@ -62642,13 +64422,13 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "What those vouchers brought (not cancelled), in hundredths of the salon currency"
+                  "description": "Voucher receipts minus balances refunded that day, in hundredths of the salon currency"
                 },
                 "totalGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Visits plus vouchers, in hundredths of the salon currency"
+                  "description": "Visits, counter sales, orders and net voucher payments, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -62683,6 +64463,13 @@
               "properties": {
                 "id": {
                   "type": "string"
+                },
+                "voucherRefund": {
+                  "description": "Automatic payout of a cancelled gift voucher balance",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
                 },
                 "tipAppointmentId": {
                   "type": "string"
@@ -62823,6 +64610,267 @@
           "movements",
           "close",
           "unclosedDay"
+        ],
+        "additionalProperties": false
+      },
+      "TillHistory": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "closes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "fiscal": {
+                      "type": "object",
+                      "properties": {
+                        "totalGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "servicesGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "productsGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "totalGrosze"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countedCashGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The cash counted in the till, in hundredths of the salon currency"
+                    },
+                    "expectedCashGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What should have been in the till when it was counted, in hundredths of the salon currency"
+                    },
+                    "differenceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Counted minus expected: below zero — cash is missing, above — too much"
+                    },
+                    "note": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "nonCashChecked": {
+                      "type": "boolean",
+                      "description": "Task 554: \"Sprawdzono z terminalem i kontem\" — the payments not in cash were checked at the close"
+                    },
+                    "closedByName": {
+                      "type": "string"
+                    },
+                    "closedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "countedCashGrosze",
+                    "expectedCashGrosze",
+                    "differenceGrosze",
+                    "note",
+                    "nonCashChecked",
+                    "closedByName",
+                    "closedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "after": {
+                  "type": "object",
+                  "properties": {
+                    "fiscal": {
+                      "type": "object",
+                      "properties": {
+                        "totalGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "servicesGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "productsGrosze": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "totalGrosze"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "countedCashGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The cash counted in the till, in hundredths of the salon currency"
+                    },
+                    "expectedCashGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "What should have been in the till when it was counted, in hundredths of the salon currency"
+                    },
+                    "differenceGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Counted minus expected: below zero — cash is missing, above — too much"
+                    },
+                    "note": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "nonCashChecked": {
+                      "type": "boolean",
+                      "description": "Task 554: \"Sprawdzono z terminalem i kontem\" — the payments not in cash were checked at the close"
+                    },
+                    "closedByName": {
+                      "type": "string"
+                    },
+                    "closedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "countedCashGrosze",
+                    "expectedCashGrosze",
+                    "differenceGrosze",
+                    "note",
+                    "nonCashChecked",
+                    "closedByName",
+                    "closedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "before",
+                "after"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Oldest first. The first known count has no predecessor."
+          },
+          "removedMovements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "before": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "voucherRefund": {
+                      "description": "Automatic payout of a cancelled gift voucher balance",
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "tipAppointmentId": {
+                      "type": "string"
+                    },
+                    "tipStaffName": {
+                      "type": "string"
+                    },
+                    "voucherCode": {
+                      "description": "USA: the rest of this gift voucher given in cash (\"out\") or put back (\"in\"); it is undone at the voucher, not here",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "in",
+                        "out"
+                      ]
+                    },
+                    "amountGrosze": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "The amount put in or taken out, in hundredths of the salon currency"
+                    },
+                    "note": {
+                      "type": "string",
+                      "description": "Why (e.g. \"change for the day\", \"towels\")"
+                    },
+                    "createdByName": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "amountGrosze",
+                    "note",
+                    "createdByName",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "after": {
+                  "type": "string",
+                  "nullable": true,
+                  "enum": [
+                    null
+                  ]
+                },
+                "removedByName": {
+                  "type": "string"
+                },
+                "removedAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "before",
+                "after",
+                "removedByName",
+                "removedAt"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Oldest removal first. These movements no longer affect the drawer."
+          }
+        },
+        "required": [
+          "date",
+          "currency",
+          "closes",
+          "removedMovements"
         ],
         "additionalProperties": false
       },
@@ -63511,6 +65559,30 @@
                 },
                 "description": {
                   "type": "string"
+                },
+                "checkoutSeller": {
+                  "type": "object",
+                  "properties": {
+                    "legalName": {
+                      "type": "string"
+                    },
+                    "registrationNumber": {
+                      "type": "string"
+                    },
+                    "registrationCountry": {
+                      "type": "string"
+                    },
+                    "legalAddress": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "legalName",
+                    "registrationNumber",
+                    "registrationCountry",
+                    "legalAddress"
+                  ],
+                  "additionalProperties": false
                 },
                 "pickupStatus": {
                   "type": "string",

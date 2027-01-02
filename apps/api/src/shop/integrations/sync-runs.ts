@@ -6,7 +6,12 @@ import type { PrismaService } from '../../prisma/prisma.service';
 export const notConnected = () =>
   new AppException(409, 'BASE_NOT_CONNECTED', 'Connect Base with its API token first');
 
-type RunSource = { runId: string; tokenCiphertext: string };
+type RunSource = {
+  runId: string;
+  tokenCiphertext: string;
+  inventoryId: string;
+  warehouseId: string;
+};
 
 // The shared product writer passes only the integration id. Carry the original run
 // through its transaction retries, separately for each concurrent import.
@@ -23,6 +28,7 @@ export async function lockConnection(
   const rows = await tx.$queryRaw<{ id: string }[]>`
     SELECT i.id FROM shop_integration i JOIN shop_sync_run r ON r.integration_id = i.id
     WHERE i.id = ${integrationId}::uuid AND i.token_ciphertext = ${source.tokenCiphertext}
+      AND i.inventory_id = ${source.inventoryId} AND i.warehouse_id = ${source.warehouseId}
       AND r.id = ${source.runId}::uuid AND r.finished_at IS NULL
     FOR SHARE`;
   if (!rows.length) throw notConnected();

@@ -1,3 +1,4 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
 import { act, createElement as h, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { StyleSheet, Text, View } from 'react-native';
@@ -205,7 +206,7 @@ it('announces a pickup sellout once and still lets the client choose another use
     ),
   );
   await press(s.buy + ': ' + oil.name);
-  await press(s.orderForPickup + ': ' + oil.name, 2);
+  await press(checkoutCopy.en.order + ': ' + oil.name, 2);
   expect(pickup.mock.calls).toEqual([['done', 'oil']]);
   expect(save).not.toHaveBeenCalled();
   expect(buttons().find((p) => p.a11yLabel === s.saveForNext + ': Wax')?.disabled).toBe(true);

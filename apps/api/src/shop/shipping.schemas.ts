@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { productTaxSchema } from '../reports/sales-tax';
+import { paymentMethodSchema } from '../common/enums.schemas';
 import { sendCodeSchema } from '../booking/booking.schemas';
 import { responseSchema } from '../common/openapi';
 
@@ -107,6 +108,9 @@ export const shippingAction = z.discriminatedUnion('status', [
       .describe(
         'Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is handed over',
       ),
+    pickupPaymentMethod: paymentMethodSchema
+      .optional()
+      .describe('Tender collected at salon pickup only. Older apps omit it.'),
   }),
   z.strictObject({ status: z.literal('cancelled') }),
 ]);
@@ -134,6 +138,7 @@ export const orderFields = z.strictObject({
   shippingCurrency: z.string().optional(),
   currency: z.string(),
   paymentMethod: z.enum(['cod', 'at_salon']),
+  pickupPaymentMethod: paymentMethodSchema.optional(),
   pickupAt: z.string().optional(),
   pickupTimezone: z.string().optional(),
   salonName: z.string().optional(),

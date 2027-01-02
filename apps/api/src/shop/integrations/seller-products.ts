@@ -14,6 +14,7 @@ import {
 } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { clientShopOpened, productMarket } from '../country-settings';
+import { confirmStock, stockInputs, stockPlan, type StockInputs } from './base-stock';
 import { lockConnection } from './sync-runs';
 
 /**
@@ -175,7 +176,12 @@ export async function upsertSellerProduct(
   userId: string,
   locationId: string,
   input: SellerProductInput,
-  base?: { integrationId: string; stockBefore: ReadonlyMap<string, number | null> },
+  base?: {
+    id: string;
+    warehouseId: string;
+    stockBefore: ReadonlyMap<string, StockInputs>;
+    writesEnabled: boolean;
+  },
 ): Promise<
   | 'CATALOG_REVIEW'
   | {
@@ -189,7 +195,7 @@ export async function upsertSellerProduct(
   const p = { ...input, ean };
   // Another import may make the same card or product at this moment: the next try finds it.
   return serializable(prisma, async (tx) => {
-    if (base) await lockConnection(tx, base.integrationId);
+    if (base) await lockConnection(tx, base.id);
     const codes = p.ean ? gtinCodes(p.ean) : [];
     // A different source can already own this barcode in the same salon.
     const existing =
@@ -265,16 +271,27 @@ export async function upsertSellerProduct(
       (!found || found.createdByLocationId === locationId)
     )
       await rememberEan(tx, catalogProductId, found?.matchedEan ?? p.ean, p);
-    // A repeat import must not undo movements committed during the Base request.
-    const stockChanged =
-      base &&
-      existing &&
-      base.stockBefore.has(existing.id) &&
-      existing.stockQuantity !== base.stockBefore.get(existing.id);
+    // A repeat import uses the same adjustments as the scheduler, without sending.
+    let stockQuantity = p.stockQuantity;
+    if (base && existing?.externalRef === p.externalRef) {
+      const current = await tx.product.findUniqueOrThrow({
+        where: { id: existing.id },
+        select: { externalRef: true, ...stockInputs },
+      });
+      const plan = stockPlan(
+        base.stockBefore.get(existing.id),
+        current,
+        base,
+        p.stockQuantity,
+        base.writesEnabled,
+      );
+      stockQuantity = plan.stock;
+      if (plan.covered) await confirmStock(tx, plan.covered);
+    }
     const data = {
       name: review === 'rename' && existing ? existing.name : p.name,
       priceGrosze: p.priceGrosze,
-      stockQuantity: stockChanged ? existing.stockQuantity : p.stockQuantity,
+      stockQuantity,
       barcode,
       // Orders and scheduled stock updates rely on the Base reference.
       externalRef: p.source === 'Base' ? p.externalRef : (existing?.externalRef ?? p.externalRef),
@@ -285,6 +302,13 @@ export async function upsertSellerProduct(
     } satisfies Prisma.ProductUncheckedUpdateInput;
     if (existing) {
       const changes = { ...managed.forProduct(data), externalRef: data.externalRef };
+      if (p.source === 'Plik') {
+        // Blank cells carry no instruction. Keep the previous snapshot even
+        // when this file changes other fields after a sale.
+        if (p.stockQuantity === null || p.stockQuantity === managed.lastFileStock)
+          delete changes.stockQuantity;
+        data.stockQuantity = p.stockQuantity ?? managed.lastFileStock;
+      }
       // Even an identical UPDATE changes updatedAt and can exhaust another import's retries.
       // Compare the actual patch, including promotion prices and locally managed fields.
       if (
@@ -296,12 +320,12 @@ export async function upsertSellerProduct(
         await tx.product.update({ where: { id: existing.id }, data: changes });
       }
       await managed.record(existing.id, data);
-      if (managed.owns('stockQuantity') && existing.stockQuantity !== data.stockQuantity) {
+      if (changes.stockQuantity !== undefined && existing.stockQuantity !== changes.stockQuantity) {
         await stockMoved(
           tx,
           existing.id,
           existing.stockQuantity,
-          data.stockQuantity,
+          changes.stockQuantity,
           userId,
           p.source,
         );

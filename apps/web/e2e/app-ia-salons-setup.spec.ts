@@ -56,7 +56,9 @@ test('same-name salons have distinct details and independent setup steps at 130%
   await expect(title).toHaveAccessibleDescription(fill(pl.setup.lead, { n: '5' }));
   await more.click();
   await expect(card.getByRole('checkbox')).toHaveCount(0);
-  await expect(card.getByRole('button')).toHaveCount(6);
+  // "More", five steps and "Close".
+  await expect(card.getByRole('button')).toHaveCount(7);
+  await expect(card.getByRole('button', { name: pl.visit.close })).toHaveCount(1);
 
   await openBusinessMenu(page, pl.changeSalon);
   await choice('Gdańsk').click();

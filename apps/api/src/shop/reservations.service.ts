@@ -1,3 +1,4 @@
+import { checkoutOffer, checkoutCompany, sellerForCheckout } from './checkout-seller';
 import { plusTax } from '../reports/sales-tax';
 import {
   HttpStatus,
@@ -19,7 +20,7 @@ import { AppointmentsService } from '../booking/appointments.service';
 import { NotificationsService } from '../booking/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { BaseOrdersService } from './integrations/base-orders.service';
-import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
+import { instantToLocal } from '../scheduling/time';
 import { requirePurchaseMarket, salonHasClientShop } from './country-settings';
 import { heldQuantities, LIVE_VISIT, putAside } from './put-aside';
 import type {
@@ -31,21 +32,14 @@ import type {
   VisitProductsResponse,
   VisitReservationsResponse,
 } from './shop.schemas';
+import { expiresAt, orderAction, pickupReminderAt } from './order-deadline';
+import { queueOrderMail, queueReminder } from './shipping-mail';
+import { orderStatusUrl } from './order-link';
+import { queueVisitPickups, type VisitPickupPayload } from './visit-pickup-notice';
 
 export { holdingWhere } from './put-aside';
 
-/** Keep the salon's wall time across clock changes, including sub-minute order timestamps. */
-export function expiresAt(
-  start: Date,
-  { timezone, shopReservationDays }: Pick<Location, 'timezone' | 'shopReservationDays'>,
-): number {
-  const { date, minute } = instantToLocal(start.getTime(), timezone);
-  return (
-    zonedToInstant(addDays(date, shopReservationDays), minute, timezone) +
-    start.getUTCSeconds() * 1000 +
-    start.getUTCMilliseconds()
-  );
-}
+const PAGE_SIZE = 100;
 
 const tooLate = (): AppException =>
   new AppException(
@@ -131,6 +125,7 @@ const toReservation = (r: ReservationRow) => ({
 @Injectable()
 export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ReservationsService.name);
+  private running = false;
   private timer: NodeJS.Timeout | undefined;
 
   constructor(
@@ -156,11 +151,15 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async tick(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
     try {
       const expired = await this.expireOverdue();
-      if (expired > 0) this.logger.log(`Expired ${expired} product reservations not picked up`);
+      if (expired > 0) this.logger.log(`Expired ${expired} reservations and shop orders`);
     } catch (error) {
       this.logger.error('Product reservation expiry failed', safeError(error));
+    } finally {
+      this.running = false;
     }
   }
 
@@ -255,7 +254,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         ? await this.prisma.product.findMany({
             where: { locationId: location.id, visitUses: { some: { appointmentId: visit.id } } },
             include: {
-              location: { select: { shopPaused: true } },
+              sellerOffer: checkoutOffer,
+              location: { select: { shopPaused: true, organization: checkoutCompany } },
               catalogProduct: {
                 select: { brand: true, description: true, photo: { select: { id: true } } },
               },
@@ -294,6 +294,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     ]);
     const held = await this.heldByProduct(rows.map((p) => p.id));
     const products = rows.map((p) => ({
+      checkoutSeller:
+        p.active && p.inSalonShop
+          ? sellerForCheckout(p.sellerOffer, p.location.organization)
+          : undefined,
       ...(pickupByProduct.get(p.id) === 'reserved'
         ? { pickupStatus: 'reserved' as const }
         : pickupByProduct.get(p.id) === 'handed'
@@ -485,8 +489,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
       if (!result)
         throw new AppException(409, 'MARKET_UNAVAILABLE', 'Product market is unavailable');
       if ('left' in result) throw notAvailable(result.left);
-      // NB-2: the salon is told what the client added to the visit, to put it aside.
-      if (mode === 'visit') {
+      // A repeated pickup returns above, before the appointment alert is created.
+      if (mode === 'visit' || mode === 'pickup') {
         await this.notifications.onClientProductAdded(
           tx,
           visit.id,
@@ -677,60 +681,131 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     reservationId: string,
   ): Promise<VisitReservationsResponse> {
     await this.appointments.changeable(m, userId, locationId, appointmentId);
-    const result = await this.prisma.productReservation.updateMany({
-      where: { id: reservationId, appointmentId, locationId, status: 'reserved' },
-      data: { status: 'cancelled' },
+    await this.prisma.$transaction(async (tx) => {
+      const [row] = await tx.productReservation.updateManyAndReturn({
+        where: { id: reservationId, appointmentId, locationId, status: 'reserved' },
+        data: { status: 'cancelled' },
+      });
+      if (!row) throw notReserved();
+      if (row.afterVisitPickup)
+        await queueVisitPickups(tx, [{ reservationId: row.id, deadline: null }]);
     });
-    if (result.count !== 1) throw notReserved();
     this.baseOrders.soon(locationId);
     return this.forVisit(m, userId, locationId, appointmentId);
   }
 
-  /**
-   * Reservations not picked up within the salon's days after the visit expire, so the pieces are
-   * free again. Run by the outbox timer (and by tests) — idempotent.
-   */
+  /** Advance by id even when an entire page is still waiting. */
   async expireOverdue(now = new Date()): Promise<number> {
-    const location = { select: { shopReservationDays: true, timezone: true } };
-    const waiting = await this.prisma.productReservation.findMany({
-      where: { status: 'reserved', appointment: { startAt: { lt: now } } },
-      select: {
-        id: true,
-        createdAt: true,
-        afterVisitPickup: true,
-        appointment: { select: { startAt: true, status: true } },
-        location,
-      },
-    });
-    const overdue = waiting
-      .filter(
-        (r) =>
-          r.appointment.status === 'no_show' ||
-          expiresAt(r.afterVisitPickup ? r.createdAt : r.appointment.startAt, r.location) <=
-            now.getTime(),
-      )
-      .map((r) => r.id);
-    const pickups = await this.prisma.shopOrder.findMany({
-      where: { status: { in: ['new', 'accepted'] }, pickupAt: { lt: now } },
-      select: { id: true, pickupAt: true, location },
-    });
-    const expired = pickups.filter((o) => expiresAt(o.pickupAt!, o.location) <= now.getTime());
-    const cancelled = expired.length
-      ? (
-          await this.prisma.shopOrder.updateMany({
-            where: {
-              OR: expired.map(({ id, pickupAt }) => ({ id, pickupAt })),
-              status: { in: ['new', 'accepted'] },
+    let count = 0;
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.prisma.productReservation.findMany({
+        where: { id: { gt: after }, status: 'reserved', appointment: { startAt: { lt: now } } },
+        orderBy: { id: 'asc' },
+        take: PAGE_SIZE,
+        select: {
+          id: true,
+          createdAt: true,
+          afterVisitPickup: true,
+          appointment: { select: { startAt: true, status: true } },
+          location: { select: { shopReservationDays: true, timezone: true } },
+        },
+      });
+      const overdue: string[] = [];
+      const reminders: VisitPickupPayload[] = [];
+      for (const r of page) {
+        const start = r.afterVisitPickup ? r.createdAt : r.appointment.startAt;
+        const deadline = expiresAt(start, r.location);
+        if (r.appointment.status === 'no_show' || deadline <= now.getTime()) overdue.push(r.id);
+        else if (r.afterVisitPickup && pickupReminderAt(start, r.location) <= now.getTime())
+          reminders.push({ reservationId: r.id, deadline });
+      }
+      await queueVisitPickups(this.prisma, reminders);
+      if (overdue.length) {
+        count += await this.prisma.$transaction(async (tx) => {
+          const expired = await tx.productReservation.updateManyAndReturn({
+            where: { id: { in: overdue }, status: 'reserved' },
+            data: { status: 'expired' },
+            select: { id: true, afterVisitPickup: true },
+          });
+          await queueVisitPickups(
+            tx,
+            expired
+              .filter((r) => r.afterVisitPickup)
+              .map((r) => ({ reservationId: r.id, deadline: null })),
+          );
+          return expired.length;
+        });
+      }
+      if (page.length < PAGE_SIZE) break;
+      after = page.at(-1)!.id;
+    }
+    return count + (await this.processOrders(now));
+  }
+
+  private async processOrders(now: Date) {
+    let count = 0;
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.prisma.shopOrder.findMany({
+        where: {
+          id: { gt: after },
+          OR: [
+            { pickupAt: { lte: now }, status: { in: ['new', 'accepted'] } },
+            { pickupAt: null, status: 'new', createdAt: { lte: now } },
+          ],
+        },
+        orderBy: { id: 'asc' },
+        take: PAGE_SIZE,
+        select: {
+          id: true,
+          status: true,
+          pickupAt: true,
+          createdAt: true,
+          remindedFor: true,
+          location: {
+            select: {
+              shopReservationDays: true,
+              timezone: true,
+              organizationId: true,
+              defaultLocale: true,
+              email: true,
+              name: true,
             },
-            data: { status: 'cancelled', cancelledAt: now },
-          })
-        ).count
-      : 0;
-    if (overdue.length === 0) return cancelled;
-    const result = await this.prisma.productReservation.updateMany({
-      where: { id: { in: overdue }, status: 'reserved' },
-      data: { status: 'expired' },
-    });
-    return result.count + cancelled;
+          },
+        },
+      });
+      for (const order of page) {
+        const { id, location, pickupAt, remindedFor } = order;
+        const action = orderAction(order, location, now);
+        if (!action) continue;
+        count += await this.prisma.$transaction(async (tx) => {
+          // A move, a sale, courier acceptance or another worker may have won since the scan.
+          // Read the recipient from the claimed row so an erased address stays erased.
+          const [changed] = await tx.shopOrder.updateManyAndReturn({
+            where: {
+              id,
+              pickupAt,
+              status: pickupAt ? { in: ['new', 'accepted'] } : 'new',
+              ...(action.kind === 'cancel' ? {} : { remindedFor }),
+            },
+            data:
+              action.kind === 'cancel'
+                ? { status: 'cancelled', cancelledAt: now }
+                : { remindedFor: action.claim },
+          });
+          if (!changed) return 0;
+          const url = orderStatusUrl(this.config, id);
+          if (action.kind === 'cancel') {
+            await queueOrderMail(tx, changed, location, url);
+            return 1;
+          }
+          await queueReminder(tx, changed, location, action.deadline, url);
+          return 0;
+        });
+      }
+      if (page.length < PAGE_SIZE) return count;
+      after = page.at(-1)!.id;
+    }
   }
 }

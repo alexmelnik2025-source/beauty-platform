@@ -11,6 +11,7 @@ import { StaffAlertsJobs } from '../src/staff-alerts/staff-alerts.jobs';
 import { at, dayAhead, deliverPush, drainNow, setUpSalon, type Salon } from './audit-notif-helpers';
 import {
   createTestApp,
+  createOrgWithLocation,
   LOCATION,
   resetState,
   type SignedInUser,
@@ -107,9 +108,13 @@ async function settings(body: Record<string, unknown>) {
 }
 
 /** Kasia works in this location (a specialist's access to it). */
-async function kasiaInLocation() {
+async function kasiaInLocation(viewOwnEarnings = true) {
   const membership = await ctx.prisma.membership.findFirstOrThrow({
     where: { userId: salon.kasia.userId },
+  });
+  await ctx.prisma.membership.update({
+    where: { id: membership.id },
+    data: { permissionOverrides: { viewOwnEarnings } },
   });
   await ctx.prisma.membershipLocation.create({
     data: { membershipId: membership.id, locationId: salon.locationId },
@@ -486,6 +491,10 @@ it('uses local month boundaries, including the New York clock change', () => {
 });
 
 it('does not publish a statement without access to this location', async () => {
+  await ctx.prisma.membership.updateMany({
+    where: { userId: salon.kasia.userId },
+    data: { permissionOverrides: { viewOwnEarnings: true } },
+  });
   hour = 9;
   await paidVisit(salon.staffId);
   await jobs().run(new Date(at(first, 9)));
@@ -527,3 +536,46 @@ it.each([0, 123456789])(
     expect(monthlyMails('owner@example.com')).toHaveLength(1);
   },
 );
+
+it('N42: a 3200 payout requires earnings access, including for reception, feed and queued mail', async () => {
+  await kasiaInLocation(false);
+  hour = 9;
+  await paidVisit(salon.staffId);
+  const url = salon.base + '/my-statement?month=' + month;
+  const read = (suffix = '') =>
+    ctx
+      .http()
+      .get(url + suffix)
+      .set(salon.kasia.auth);
+  const change = (
+    staffAccess: 'specialist' | 'reception' | 'specialist_pro',
+    permissionOverrides: Record<string, boolean>,
+  ) =>
+    ctx.prisma.membership.updateMany({
+      where: { userId: salon.kasia.userId },
+      data: { staffAccess, permissionOverrides },
+    });
+  await read().expect(403);
+  await read('&staffId=' + salon.staffId).expect(403);
+  await change('reception', { viewOwnEarnings: true });
+  await read().expect(403);
+  expect(await jobs().run(new Date(at(first, 9)))).toBe(1);
+  expect(await feed(salon.kasia, 'statement.monthly')).toEqual([]);
+  await change('specialist_pro', { viewReports: true });
+  expect((await read().expect(200)).body.payoutGrosze).toBe(3200);
+  expect(await jobs().run(new Date(at(first, 9, 5)))).toBe(1);
+  expect(await feed(salon.kasia, 'statement.monthly')).toHaveLength(1);
+  await change('specialist', {});
+  await read().expect(403);
+  const foreign = await createOrgWithLocation(ctx, salon.owner, 'Other studio');
+  await ctx
+    .http()
+    .get(
+      `/v1/organizations/${foreign.orgId}/locations/${foreign.locationId}/my-statement?month=${month}`,
+    )
+    .set(salon.kasia.auth)
+    .expect(404);
+  expect(await feed(salon.kasia, 'statement.monthly')).toEqual([]);
+  await drainNow(ctx);
+  expect(monthlyMails('kasia@example.com')).toEqual([]);
+});

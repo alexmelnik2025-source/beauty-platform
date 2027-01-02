@@ -181,7 +181,12 @@ test('client, specialist and owner agree on partial and full pickup, price and t
     clientRows.filter({ hasText: 'Wosk FO' }).filter({ hasText: 'Czeka w salonie' }),
   ).toHaveCount(2);
 
-  const owner = await cabinet(browser, booking, 'owner', calendar);
+  const owner = await cabinet(
+    browser,
+    booking,
+    'owner',
+    '/pl/app/calendar?date=' + booking.salon.today,
+  );
   const till = owner.getByTestId('till');
   await expect(till).toContainText(/Kasa dnia: 98,00\s*zł/);
   await updateProduct(oil, { stockQuantity: 1 });
@@ -272,7 +277,12 @@ test('uncollected items stay visible to a read-only specialist and only the serv
   await expect(client.getByTestId('visit-products')).toContainText(
     'Czeka w salonie — zapłacisz przy wizycie',
   );
-  const owner = await cabinet(browser, booking, 'owner', calendar);
+  const owner = await cabinet(
+    browser,
+    booking,
+    'owner',
+    '/pl/app/calendar?date=' + booking.salon.today,
+  );
   await expect(owner.getByTestId('till')).toContainText(/Kasa dnia: 80,00\s*zł/);
   await owner.goto('/pl/app/shop/orders');
   await expect(owner.getByTestId('shop-order').filter({ hasText: 'Olejek FO' })).toContainText(

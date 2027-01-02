@@ -145,10 +145,11 @@ export class ProductsController {
   @ApiOperation({
     summary: 'Change a product (name, price, sold or not)',
     description:
-      'Past sales keep the name and price they had. A barcode ("Kod kreskowy", task 520) another product of the salon already has → 409 BARCODE_TAKEN.',
+      'Past sales keep the name and price they had. A barcode ("Kod kreskowy", task 520) another product of the salon already has → 409 BARCODE_TAKEN. A mismatched expectedStockQuantity → 409 STOCK_CHANGED. Changing Base stock with an expected quantity requires baseStockMode=manual (409 BASE_STOCK_CONFIRMATION_REQUIRED). Send baseStockMode=base alone to resume stock sync.',
   })
   @ApiZodBody(updateProductSchema)
   @ApiZodResponse(productSchema)
+  @ApiZodResponse(stocktakeConflictSchema, HttpStatus.CONFLICT)
   update(
     @CurrentAuth() auth: AuthContext,
     @CurrentMembership() m: MembershipContext,

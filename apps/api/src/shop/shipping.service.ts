@@ -1,5 +1,6 @@
 import { keepAccount } from '../client/client-session';
 import { lockPublication } from '../common/platform-access';
+import { movement } from '../booking/sale-stock';
 import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
@@ -21,7 +22,8 @@ import {
   requirePurchaseMarket,
 } from './country-settings';
 import { heldQuantities, markHeld } from './put-aside';
-import { expiresAt } from './reservations.service';
+import { expiresAt } from './order-deadline';
+import { orderNumber, orderStatusToken, orderStatusUrl } from './order-link';
 import { codeSubject, queueOrderMail } from './shipping-mail';
 import { alertAboutOrder } from '../staff-alerts/order-alerts';
 import type { z } from 'zod';
@@ -83,6 +85,7 @@ const view = (o: Omit<Order, 'seller'>, contacts = true) => ({
   ...(o.pickupAt
     ? {
         paymentMethod: 'at_salon' as const,
+        ...(o.pickupPaymentMethod && { pickupPaymentMethod: o.pickupPaymentMethod }),
         pickupAt: o.pickupAt.toISOString(),
         pickupTimezone: o.location.timezone,
         salonName: o.location.name,
@@ -139,7 +142,11 @@ async function withTax<T extends { id: string }>(
 }
 
 // Read holds only after locking the whole basket in the same order at checkout and handover.
-async function lockProducts(tx: Prisma.TransactionClient, locationId: string, ids: string[]) {
+export async function lockProducts(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  ids: string[],
+) {
   await tx.$queryRaw`SELECT id FROM product
     WHERE location_id = ${locationId}::uuid AND id = ANY(${ids}::uuid[])
     ORDER BY id FOR UPDATE`;
@@ -151,9 +158,6 @@ function checkExpectation(path: string, expected: string | undefined, actual: st
     throw new AppException(400, 'VALIDATION_ERROR', message, [{ path, message }]);
   }
 }
-
-/** What an order without a client's name is called. */
-export const orderNumber = (id: string) => '#' + id.slice(0, 8).toUpperCase();
 
 const STATUS_LINK_MS = 30 * 86_400_000;
 
@@ -195,11 +199,11 @@ export class ShippingService {
     return createHmac('sha256', this.config.JWT_ACCESS_SECRET).update(value).digest('hex');
   }
   private token(id: string) {
-    return this.digest('shipping-status:' + id);
+    return orderStatusToken(this.config, id);
   }
   /** The public status page of one salon's order. */
   url(id: string) {
-    return new URL('/v1/public/shop/orders/' + this.token(id), this.config.APP_WEB_URL).href;
+    return orderStatusUrl(this.config, id);
   }
   private salon(
     db: Prisma.TransactionClient,
@@ -625,14 +629,25 @@ export class ShippingService {
           };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
-      // The expiry job may not have cancelled this pickup yet: do not invite the client to a
-      // closed one. A client already at the counter can still be served.
+      if (action.status === 'delivered' && action.pickupPaymentMethod && !order.pickupAt)
+        throw new AppException(400, 'VALIDATION_ERROR', 'A courier order cannot be paid at pickup');
+      // An undelivered return must be inspected before releasing its hold.
       if (
-        order.pickupAt &&
-        action.status === 'accepted' &&
-        expiresAt(order.pickupAt, location) <= Date.now()
+        action.status === 'cancelled' &&
+        order.status === 'shipped' &&
+        (await tx.shopReturn.findFirst({
+          where: { orderId: id, status: { not: 'rejected' } },
+          select: { id: true },
+        }))
       )
-        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Pickup is closed');
+        throw new AppException(409, 'RETURN_PENDING', 'Resolve the return first');
+      // The hourly job may not have cancelled an overdue order yet. A client already
+      // at the counter can still be served.
+      if (
+        action.status === 'accepted' &&
+        expiresAt(order.pickupAt ?? order.createdAt, location) <= Date.now()
+      )
+        throw new AppException(409, 'INVALID_ORDER_STATUS', 'Order is closed');
       // Collected and paid at the salon: in the USA with the sales tax of today.
       const taxes =
         order.pickupAt && action.status === 'delivered'
@@ -690,15 +705,7 @@ export class ShippingService {
             if (left < (held.get(product.id) ?? 0)) throw unavailable();
             await tx.product.update({ where: { id: product.id }, data: { stockQuantity: left } });
             await restoreRemainingLots(tx, product.id, plan);
-            await tx.stockMovement.create({
-              data: {
-                productId: product.id,
-                kind: 'sale',
-                change: -item.quantity,
-                quantityAfter: left,
-                createdByUserId: userId,
-              },
-            });
+            await movement(tx, product.id, 'sale', -item.quantity, left, userId);
           }
           await tx.productSale.create({
             data: {

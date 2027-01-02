@@ -340,13 +340,21 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
   );
   expect(salonPage.photos).toEqual([]);
   const shop = await json<{
-    products: { id: string; fromPriceGrosze: number; offers: { priceGrosze: number }[] }[];
+    products: { id: string; fromPriceGrosze: number; sellerCount: number }[];
   }>(await request.get('/v1/public/shop/products', { params: { q: EAN } }));
   expect(shop.products).toHaveLength(1);
   const [listed] = shop.products;
   expect(listed?.id).toBe(card.id);
   expect(listed?.fromPriceGrosze).toBe(5900);
-  expect(listed?.offers.map((o) => o.priceGrosze)).toEqual([5900, 7900]);
+  expect(listed?.sellerCount).toBe(2);
+  // The search shows the best offer; the card of the product has them all.
+  const prices = async () =>
+    (
+      await json<{ offers: { priceGrosze: number }[] }>(
+        await request.get('/v1/public/shop/products/' + card.id),
+      )
+    ).offers.map((o) => o.priceGrosze);
+  expect(await prices()).toEqual([5900, 7900]);
 
   // Contact and return details keep offers live. A new legal name requires review.
   await page.goto('/pl/app/shop/settings');
@@ -364,10 +372,7 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
   await page.getByRole('button', { name: 'Zapisz profil', exact: true }).click();
   await expect(page.getByText('Profil zapisany.')).toBeVisible();
   await expect(page.getByText('Weryfikacja · Zweryfikowany')).toBeVisible();
-  const afterContact = await json<typeof shop>(
-    await request.get('/v1/public/shop/products', { params: { q: EAN } }),
-  );
-  expect(afterContact.products[0]?.offers.map((o) => o.priceGrosze)).toEqual([5900, 7900]);
+  expect(await prices()).toEqual([5900, 7900]);
   const name = page.getByLabel('Pełna nazwa firmy');
   const original = await name.inputValue();
   await name.fill('Studio Nova');
@@ -379,10 +384,7 @@ test('"Mój sklep": a product shown to clients, its catalogue card and the "Skle
   await page.getByRole('checkbox', { name: /Akceptuję otrzymaną/ }).check();
   await page.getByRole('button', { name: 'Wyślij do weryfikacji' }).click();
   await expect(page.getByText('Weryfikacja · W trakcie')).toBeVisible();
-  const afterEdit = await json<typeof shop>(
-    await request.get('/v1/public/shop/products', { params: { q: EAN } }),
-  );
-  expect(afterEdit.products[0]?.offers.map((o) => o.priceGrosze)).toEqual([7900]);
+  expect(await prices()).toEqual([7900]);
 
   await desk.close();
 

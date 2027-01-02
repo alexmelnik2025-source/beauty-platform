@@ -626,6 +626,11 @@ it('zeros a product removed from Base after a write-off and records only the rem
 });
 
 describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
+  // Base has not been told about the salon's own movements, so its count is corrected by them
+  // (N66). A file is the count itself.
+  const counted = (count: number, movements: number) =>
+    source === 'Base' ? count + movements : count;
+
   async function start() {
     if (source === 'IMP1') {
       const reload = async (stock: number, price = 90) => {
@@ -707,7 +712,7 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
         .expect(200);
     await save(11);
     await reload(8);
-    expect(await offer()).toMatchObject({ name: 'Local clay', stockQuantity: 8 });
+    expect(await offer()).toMatchObject({ name: 'Local clay', stockQuantity: counted(8, 1) });
     await save(7);
     await ctx
       .http()
@@ -737,7 +742,7 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
     expect(await offer()).toMatchObject({ stockQuantity: 13 });
     await reload(6, 75);
     await reload(4, 80);
-    expect(await offer()).toMatchObject({ id, stockQuantity: 4, priceGrosze: 7500 });
+    expect(await offer()).toMatchObject({ id, stockQuantity: counted(4, 3), priceGrosze: 7500 });
   });
 
   it('continues updating after a sale at a visit and after returning the pieces by removing the sale', async () => {
@@ -775,13 +780,13 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
       .expect(201);
     expect(await offer()).toMatchObject({ stockQuantity: 8 });
     await reload(6);
-    expect(await offer()).toMatchObject({ stockQuantity: 6 });
+    expect(await offer()).toMatchObject({ stockQuantity: counted(6, -2) });
     await ctx
       .http()
       .delete(url + '/' + body.sales[0].id)
       .set(owner.auth)
       .expect(200);
-    expect(await offer()).toMatchObject({ stockQuantity: 8 });
+    expect(await offer()).toMatchObject({ stockQuantity: counted(8, -2) });
     await reload(4);
     expect(await offer()).toMatchObject({ stockQuantity: 4 });
   });
@@ -843,7 +848,9 @@ describe.each(['Base', 'IMP1'] as const)('%s stock ownership', (source) => {
       ).body.reserved,
     ).toEqual([]);
     await reload(4);
-    expect(await offer()).toMatchObject({ stockQuantity: 4 });
+    expect(await offer()).toMatchObject({
+      stockQuantity: counted(4, status === 'delivered' ? -2 : 0),
+    });
   });
 });
 
@@ -906,4 +913,49 @@ it('keeps two Base products with one code apart and renews a linked one with a m
     .set(owner.auth)
     .expect(200);
   expect((await rows())[0]).toMatchObject({ barcode: item.ean, stockQuantity: 1 });
+});
+
+it('requires confirmation for checked Base corrections and resumes only stock on the next sync', async () => {
+  const { importBase, sync } = await baseSync();
+  await importBase().expect(200);
+  const { id } = await offer();
+  const patch = (data: object) =>
+    ctx
+      .http()
+      .patch(base + '/products/' + id)
+      .set(owner.auth)
+      .send(data);
+  const mode = async () =>
+    (
+      await ctx
+        .http()
+        .get(base + '/products')
+        .set(owner.auth)
+        .expect(200)
+    ).body.products[0].baseStockMode;
+  expect(await mode()).toBe('base');
+  const edit = { stockQuantity: 8, expectedStockQuantity: 10, priceGrosze: 6500 };
+  expect((await patch(edit).expect(409)).body.error.code).toBe('BASE_STOCK_CONFIRMATION_REQUIRED');
+  expect(await offer()).toMatchObject({ stockQuantity: 10, priceGrosze: 9000 });
+  await patch({ ...edit, baseStockMode: 'manual' }).expect(200);
+  expect(await mode()).toBe('manual');
+  await sync(6, 80);
+  expect(await offer()).toMatchObject({ stockQuantity: 8, priceGrosze: 6500 });
+  await patch({ baseStockMode: 'base', stockQuantity: 1 }).expect(400);
+  await patch({ baseStockMode: 'base' }).expect(200);
+  await patch({ baseStockMode: 'base' }).expect(200);
+  expect(await mode()).toBe('base');
+  expect(await offer()).toMatchObject({ stockQuantity: 8 });
+  await sync(5, 70);
+  expect(await offer()).toMatchObject({ stockQuantity: 5, priceGrosze: 6500 });
+  expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(3);
+});
+
+it('does not reapply the same catalog count after a movement even if the price changed', async () => {
+  await run([item]);
+  const { id } = await offer();
+  await adjust(id, 'write-off');
+  expect((await run([{ ...item, priceGrosze: 6500 }])).skipped).toEqual([]);
+  expect(await offer()).toMatchObject({ stockQuantity: 9, priceGrosze: 6500 });
+  expect(await ctx.prisma.stockMovement.count({ where: { productId: id } })).toBe(2);
 });

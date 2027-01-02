@@ -1092,6 +1092,15 @@ export class BusinessApi {
     return visits;
   }
 
+  counterVoucherBalance(org: string, loc: string, code: string, signal?: AbortSignal) {
+    return this.authed<VisitVoucherBalance>(
+      'GET',
+      `${counterPath(org, loc)}/gift-voucher-balance/${enc(code)}`,
+      undefined,
+      signal,
+    );
+  }
+
   /** The same key never sells twice, so a sale without an answer is repeated with it. */
   sellOverCounter(
     orgId: string,
@@ -1307,15 +1316,11 @@ export class BusinessApi {
     locationId: string,
     productId: string,
     quantity: number,
+    idempotencyKey?: string,
   ): Promise<Product> {
-    return this.authed<Product>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/restock`,
-      { quantity },
-    );
+    return this.changeStock(orgId, locationId, productId, 'restock', { quantity }, idempotencyKey);
   }
 
-  /** Task 441: "Historia magazynu" — the product's last stock changes. Owners and managers. */
   /** Task 445: "Odpis" — pieces used in the salon, damaged or lost. */
   writeOffProduct(
     orgId: string,
@@ -1323,12 +1328,35 @@ export class BusinessApi {
     productId: string,
     quantity: number,
     note?: string,
+    idempotencyKey?: string,
   ): Promise<Product> {
-    return this.authed<Product>(
-      'POST',
-      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/write-off`,
+    return this.changeStock(
+      orgId,
+      locationId,
+      productId,
+      'write-off',
       note ? { quantity, note } : { quantity },
+      idempotencyKey,
     );
+  }
+
+  private changeStock(
+    orgId: string,
+    locationId: string,
+    productId: string,
+    action: 'restock' | 'write-off',
+    body: { quantity: number; note?: string },
+    idempotencyKey?: string,
+  ): Promise<Product> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', body, true);
+      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/products/${enc(productId)}/${action}`,
+        init,
+        readJson<Product>,
+      );
+    });
   }
 
   /** Task 458: "Inwentaryzacja" — the pieces counted on the shelf replace what was written. */
@@ -1866,11 +1894,12 @@ export class BusinessApi {
     paymentNote?: string | null,
     /** USA: what the client pays with sales tax, without the tip. */
     dueGrosze?: number,
+    refundReason?: string,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze, refundReason),
     );
   }
 
@@ -3055,11 +3084,11 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     movement: { date: string; kind: 'in' | 'out'; amountGrosze: number; note: string },
-    idempotencyKey?: string,
+    idempotencyKey: string,
   ): Promise<TillClose> {
     return this.withSession(() => {
       const init = this.requestInit('POST', movement, true);
-      if (idempotencyKey) init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
       return this.receive(
         `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/reports/till-movements`,
         init,

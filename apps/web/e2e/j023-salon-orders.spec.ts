@@ -140,6 +140,7 @@ test('J023: owner hands over a guest pickup and ships a courier order at 200%', 
   await expect(sheet).toBeHidden();
   await pickupCard.getByRole('button').click();
   await expect(sheet.getByRole('status')).toHaveText(pickupDesk.pl.ready);
+  await sheet.getByRole('radio', { name: pl.visit.paymentMethods.blik, exact: true }).click();
   await button(o.confirmHand).click();
   await expect(sheet).toBeHidden();
   await expect(pickupCard).toHaveCount(0);
@@ -169,7 +170,12 @@ test('J023: owner hands over a guest pickup and ships a courier order at 200%', 
   expect(orders).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id: free.id, status: 'cancelled', totalGrosze: 0 }),
-      expect.objectContaining({ id: pickup.id, status: 'delivered', totalGrosze: 100_000_000 }),
+      expect.objectContaining({
+        id: pickup.id,
+        status: 'delivered',
+        pickupPaymentMethod: 'blik',
+        totalGrosze: 100_000_000,
+      }),
       expect.objectContaining({
         id: delivery.id,
         status: 'delivered',

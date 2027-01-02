@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { errorText, fill, useI18n } from '@/lib/i18n';
-import { orderQuantity } from '@/lib/to-order';
+import { forOrder, orderQuantity } from '@/lib/to-order';
 import type { Product, ProductList, StockDelivery } from '@/lib/types';
 import { FieldError } from '../ui';
 
@@ -36,11 +36,13 @@ function wrongProductsOf(err: unknown, sent: string[]): string[] {
 export function DeliveryPanel({
   base,
   products,
+  held,
   sold30,
   onSaved,
 }: {
   base: string;
   products: Product[];
+  held: ReadonlyMap<string, number>;
   sold30: ReadonlyMap<string, number>;
   onSaved: (result: StockDelivery) => void;
 }) {
@@ -49,10 +51,14 @@ export function DeliveryPanel({
   const active = products.filter((x) => x.active);
   const [pieces, setPieces] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      active.map((x) => [
-        x.id,
-        x.lowStock || x.stockQuantity === 0 ? String(orderQuantity(x, sold30.get(x.id) ?? 0)) : '',
-      ]),
+      active
+        .map((x) => forOrder(x, held))
+        .map((x) => [
+          x.id,
+          x.lowStock || x.stockQuantity === 0
+            ? String(orderQuantity(x, sold30.get(x.id) ?? 0))
+            : '',
+        ]),
     ),
   );
   /** "" = all suppliers. */

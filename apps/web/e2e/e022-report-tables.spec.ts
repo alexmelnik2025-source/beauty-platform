@@ -48,6 +48,12 @@ async function cabinet(page: Page, count: number) {
           newClients: 0,
           online: 0,
         },
+        amounts: {
+          turnoverGrosze: 123456789,
+          commissionsGrosze: 0,
+          tipsDueGrosze: 0,
+          payoutGrosze: 0,
+        },
         ownerEarningsGrosze: 0,
         products: { quantity: 0, totalGrosze: 0 },
         series: [],

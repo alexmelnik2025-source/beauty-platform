@@ -20,6 +20,12 @@ for (const role of ['owner', 'manager', 'staff'] as const) {
             location,
             series: [],
             scope: own ? 'own' : 'location',
+            amounts: {
+              turnoverGrosze: 90000,
+              commissionsGrosze: own ? 0 : 36000,
+              tipsDueGrosze: 0,
+              payoutGrosze: own ? 0 : 36000,
+            },
             ownerEarningsGrosze: own ? null : 54000,
             payouts: own ? [] : report.payouts,
           },

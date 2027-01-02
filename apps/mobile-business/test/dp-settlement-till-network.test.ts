@@ -128,7 +128,7 @@ for (const action of ['checkout', 'setPaid', 'closeTill', 'addTillMovement'] as 
         case 'closeTill':
           return api.closeTill('o', 'l', date, input.cash, null, false, input.fiscal);
         case 'addTillMovement':
-          return api.addTillMovement('o', 'l', movement);
+          return api.addTillMovement('o', 'l', movement, 'till-move-02');
       }
     };
     await expect(write()).rejects.toBeInstanceOf(OfflineError);

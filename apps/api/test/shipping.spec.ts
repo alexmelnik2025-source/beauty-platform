@@ -758,6 +758,43 @@ describe('pickup without an appointment', () => {
     buyer = { Authorization: 'Bearer ' + session.body.token };
   });
 
+  it('delivers one localized reminder and one cancellation for concurrent expiry rounds', async () => {
+    await ctx
+      .http()
+      .post('/v1/client/push-devices')
+      .set(buyer)
+      .send({
+        token: 'ExponentPushToken[BuyerPhone000001]',
+        platform: 'ios',
+        locale: 'en',
+      })
+      .expect(204);
+    const { id } = (await create().expect(201)).body;
+    const service = ctx.app.get(ReservationsService);
+    const letters = ctx.app.get(ShippingMail);
+    const round = (days: number) =>
+      service.expireOverdue(new Date(zonedToInstant(addDays(date, days), 600, tz)));
+    await letters.flush();
+    ctx.mail.clear();
+    await Promise.all([round(13), round(13)]);
+    await letters.flush();
+    await round(13);
+    await letters.flush();
+    expect(ctx.mail.allTo(email)).toHaveLength(1);
+    expect(ctx.mail.lastTo(email)?.text).toContain('/v1/public/shop/orders/');
+    expect(ctx.clientPush.sent).toMatchObject([
+      { title: 'Pick up your order by', data: { type: 'order_pickup_reminder' } },
+    ]);
+    expect((await Promise.all([round(14), round(14)])).sort()).toEqual([0, 1]);
+    await letters.flush();
+    expect(ctx.mail.allTo(email)).toHaveLength(2);
+    expect(ctx.clientPush.sent.map((p) => p.data.type)).toEqual([
+      'order_pickup_reminder',
+      'order_cancelled',
+    ]);
+    expect(ctx.clientPush.sent[1]!.body).toContain('#' + id.slice(0, 8).toUpperCase());
+  });
+
   it('rechecks the saved country for both pickup and courier checkout', async () => {
     await ctx.prisma.location.update({
       where: { id: locationId },
@@ -779,6 +816,21 @@ describe('pickup without an appointment', () => {
     await ctx.prisma.clientMarket.update({ where: { personId }, data: { country: 'PL' } });
     await courier().expect(201);
     await create().expect(201);
+  });
+
+  it('queues one Base movement at handover, never for the hold (N66)', async () => {
+    await ctx.prisma.product.update({
+      where: { id: productId },
+      data: { externalRef: 'base:307:9001' },
+    });
+    const pickup = (await create().expect(201)).body;
+    expect(await ctx.prisma.baseStockOutbox.count()).toBe(0);
+    const deliver = () => change(pickup.id, { status: 'delivered' });
+    const results = await Promise.all([deliver(), deliver()]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(
+      await ctx.prisma.baseStockOutbox.findMany({ include: { movement: true } }),
+    ).toMatchObject([{ productId, movement: { change: -1, kind: 'sale' } }]);
   });
 
   it('rolls back pickup after a recount until a shipped order releases its hold', async () => {
@@ -1378,4 +1430,60 @@ it('rejects a pending checkout while paused and keeps earlier orders actionable'
   await change(order.body.id, { status: 'accepted' }).expect(200);
   await pause(false);
   await ctx.http().post(checkout).send(pending).expect(201);
+});
+
+it('reminds the courier seller once and releases only unaccepted holds at the local deadline', async () => {
+  const order = async () => {
+    const input = await guest();
+    return (await ctx.http().post(checkout).send(input).expect(201)).body;
+  };
+  const first = await order();
+  const second = await order();
+  await change(second.id, { status: 'accepted' }).expect(200);
+  const service = ctx.app.get(ReservationsService);
+  const createdAt = new Date(Date.now() - 2 * 86_400_000);
+  await ctx.prisma.shopOrder.updateMany({ data: { createdAt } });
+  const remind = () => service.expireOverdue(new Date(createdAt.getTime() + 86_400_000));
+  expect(await Promise.all([remind(), remind()])).toEqual([0, 0]);
+  const notices = () => ctx.prisma.shopOrderMail.findMany({ where: { notice: 'courier' } });
+  expect(await notices()).toMatchObject([{ orderId: first.id, recipient: 'orders@example.org' }]);
+  await ctx.app.get(ShippingMail).flush();
+  await remind();
+  expect(await notices()).toEqual([]);
+  expect(ctx.mail.lastTo('orders@example.org')?.subject).toBe(
+    'Zamówienie kurierskie czeka na przyjęcie',
+  );
+  const held = async () => (await service.heldByProduct([productId])).get(productId);
+  expect(await held()).toBe(2);
+  const expire = () => service.expireOverdue(new Date(createdAt.getTime() + 15 * 86_400_000));
+  expect((await Promise.all([expire(), expire()])).sort()).toEqual([0, 1]);
+  expect(await held()).toBe(1);
+  expect(await ctx.prisma.shopOrder.findUnique({ where: { id: second.id } })).toMatchObject({
+    status: 'accepted',
+  });
+  expect(await ctx.prisma.shopOrderMail.findMany()).toMatchObject([
+    { orderId: first.id, recipient: email, notice: 'cancelled' },
+  ]);
+  expect(await ctx.prisma.productSale.count()).toBe(0);
+  await change(first.id, { status: 'accepted' }).expect(409);
+});
+
+it('passes a full page of still waiting orders to cancel an older courier order', async () => {
+  const waiting = Array.from({ length: 101 }, (_, index) => ({
+    id: '00000000-0000-4000-8000-' + String(index).padStart(12, '0'),
+    locationId,
+    name: 'Test',
+    email,
+    tokenHash: 'page-' + index,
+    shippingGrosze: 0,
+    totalGrosze: 100,
+    currency: 'PLN',
+    locale: 'pl' as const,
+    createdAt: new Date(Date.now() - (index === 100 ? 20 * 86_400_000 : 60_000)),
+  }));
+  await ctx.prisma.shopOrder.createMany({ data: waiting });
+  expect(await ctx.app.get(ReservationsService).expireOverdue()).toBe(1);
+  expect(await ctx.prisma.shopOrderMail.findMany()).toMatchObject([
+    { orderId: waiting[100]!.id, notice: 'cancelled' },
+  ]);
 });

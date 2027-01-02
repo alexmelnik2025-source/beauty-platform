@@ -1340,6 +1340,7 @@ export const cs: Dictionary = {
     stockCsvHint:
       'Všechny produkty: cena, stav skladu, kdy dochází, co objednat, nákupní cena a kolik se prodalo za 30 dní — pro objednávku u dodavatele.',
     stockCsvFailed: 'Soubor se nepodařilo uložit.',
+    lotExpired: 'Na skladě je prošlá šarže. Prodej je zablokován.',
     outOfStock: 'Na skladě není dost kusů — upravte stav produktu v „Obchod“.',
     reserved: 'Klienti mají kusy tohoto produktu rezervované. Nejdřív zrušte jeho rezervace.',
     removeSaleFor: 'Odstranit produkt — {name}',

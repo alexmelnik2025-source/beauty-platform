@@ -1,3 +1,4 @@
+import { CheckoutInfo } from './CheckoutInfo';
 import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { Locale, MarketBasket } from '../../api';
@@ -237,6 +238,7 @@ export function SharedParts({
           }))}
         >
           <Pickup part={part} shared={shared} locale={locale} t={t} />
+          <CheckoutInfo locale={locale} items={part.items} />
         </PartCard>
       ))}
       {basket.unavailable.length > 0 && (

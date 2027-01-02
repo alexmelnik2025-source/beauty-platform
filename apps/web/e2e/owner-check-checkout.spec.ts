@@ -1,3 +1,4 @@
+import { setPaymentOnVisitDay } from './till-fixture';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -83,15 +84,16 @@ test('C5: owner checks out two visits and reconciles the day with the specialist
       FROM customer c WHERE a.customer_id=c.id AND a.location_id=:'loc'::uuid
         AND a.staff_id=:'staff'::uuid AND a.status='completed' AND a.paid_at IS NULL
         AND (a.start_at AT TIME ZONE 'Europe/Warsaw')::date=:'day'::date
-      RETURNING c.id,c.name;`,
+      RETURNING c.id,c.name,a.id;`,
       },
     ).trim();
     expect(row.split('\n')).toHaveLength(1);
-    const [customerId, client] = row.split('|');
+    const [customerId, client, visitId] = row.split('|');
     expect(client).toBeTruthy();
     return {
       person,
       customerId,
+      visitId: visitId!,
       client: client!,
       method: i === 0 ? 'Gotówka' : 'Karta',
       price: i === 0 ? 15000 : 25000,
@@ -185,6 +187,8 @@ test('C5: owner checks out two visits and reconciles the day with the specialist
     }
     await page.keyboard.press('Escape');
   }
+  for (const visit of visits) setPaymentOnVisitDay(visit.visitId);
+  await page.reload();
   const cash = 15000 - 3750 + 3995,
     card = 25000;
   const till = page.getByTestId('till');

@@ -139,10 +139,15 @@ const voucherRefused = (code: string, message: string) =>
  * the split: a voucher with too little pays the bill as far as it goes, never a part of the tip.
  * Without it (older apps) the voucher pays all or nothing.
  */
-async function takeVoucher(
+export async function takeVoucher(
   tx: Tx,
-  visit: Visit,
-  { voucherCode, voucherGrosze, tipGrosze }: z.infer<typeof checkoutSchema>,
+  location: Location,
+  bill: { appointmentId: string } | { counterSaleId: string },
+  {
+    voucherCode,
+    voucherGrosze,
+    tipGrosze,
+  }: Pick<z.infer<typeof checkoutSchema>, 'voucherCode' | 'voucherGrosze' | 'tipGrosze'>,
   due: number,
   userId: string,
 ): Promise<void> {
@@ -156,9 +161,9 @@ async function takeVoucher(
     SELECT id, balance_grosze AS balance, valid_until AS "validUntil",
       cancelled_at IS NOT NULL AS cancelled
     FROM gift_voucher
-    WHERE location_id = ${visit.locationId}::uuid AND code = ${voucherCode}
+    WHERE location_id = ${location.id}::uuid AND code = ${voucherCode}
     FOR UPDATE`;
-  const today = new Date(localToday(Date.now(), visit.location.timezone));
+  const today = new Date(localToday(Date.now(), location.timezone));
   const expired = !!voucher?.validUntil && voucher.validUntil < today;
   // A bill with products can exceed the Int column. Compare under the lock before decrementing.
   const enough = !!voucher && voucher.balance >= totalGrosze;
@@ -182,14 +187,14 @@ async function takeVoucher(
   });
   await tx.giftVoucherUse.create({
     data: {
-      appointmentId: visit.id,
+      ...bill,
       voucherId: voucher.id,
       checkout: true,
       amountGrosze,
       createdByUserId: userId,
     },
   });
-  await linkVoucherToVisitClient(tx, voucher.id, visit.id);
+  if ('appointmentId' in bill) await linkVoucherToVisitClient(tx, voucher.id, bill.appointmentId);
 }
 
 /**
@@ -283,7 +288,8 @@ export async function checkout(
   const ask = tipGrosze > 0 && method !== 'cash';
   if (ask !== (input.payTipNow !== undefined)) throw versionConflict();
   if (voucherReturnedGrosze) await returnExcess(tx, visit.id, voucherReturnedGrosze, userId);
-  if (input.method === 'voucher') await takeVoucher(tx, visit, input, due, userId);
+  if (input.method === 'voucher')
+    await takeVoucher(tx, visit.location, { appointmentId: visit.id }, input, due, userId);
   if (input.payTipNow) await movement(tx, visit, userId, tipGrosze, 'out');
   const data = {
     priceGrosze,

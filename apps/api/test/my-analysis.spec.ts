@@ -263,12 +263,18 @@ describe('the salon', () => {
     expect(result.previous).toMatchObject({ to: '2026-11-30', totalGrosze: 8500 });
 
     // The commissions are the very ones of «Moje rozliczenie».
+    await allow(true);
     const { body } = await ctx
       .http()
       .get(`${salon.base}/my-statement?month=2026-12`)
       .set(salon.kasia.auth)
       .expect(200);
-    expect(body).toMatchObject({ commissionGrosze: 12_000, productCommissionGrosze: 900 });
+    expect(body).toMatchObject({
+      commissionGrosze: 12_000,
+      productCommissionGrosze: 900,
+      tipsGrosze: 300,
+      payoutGrosze: 13_200,
+    });
   });
 
   it('compares the 31st with the last day of a 30-day month, in salon time', async () => {

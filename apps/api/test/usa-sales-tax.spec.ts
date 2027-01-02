@@ -868,6 +868,51 @@ describe('products without a visit', () => {
     expect((await report()).salesTax.totalGrosze).toBe(594);
   });
 
+  it('a voucher pays for the products first and then for their tax', async () => {
+    await ctx.prisma.product.update({ where: { id: oil }, data: { stockQuantity: 9 } });
+    const left = async (id: string) =>
+      (await ctx.prisma.giftVoucher.findUniqueOrThrow({ where: { id } })).balanceGrosze;
+    const before = await till();
+    // 25.00 of 25.98: the product, 1.00 of its tax and 0.98 in cash.
+    const small = await voucher(2500);
+    const split = { paymentMethod: 'voucher', voucherCode: small.code, voucherGrosze: 2500 };
+    const unseen = await sell({ ...split, voucherGrosze: 2400 });
+    expect(unseen.status).toBe(409);
+    expectError(unseen.body, 'SALES_TAX_ADDED');
+    const sold = await sell({ ...split, restMethod: 'cash', totalGrosze: 2598 });
+    expect(sold.body).toMatchObject({ totalGrosze: 2598, salesTaxGrosze: 198, restMethod: 'cash' });
+    expect(await left(small.id)).toBe(0);
+    const now = await till();
+    expect(now.expectedCashGrosze - before.expectedCashGrosze).toBe(98);
+    expect(now.counterSalesCashGrosze ?? 0).toBe(0);
+    expect(now.salesTaxCashGrosze).toBe(98);
+    expect((await report()).counterSales.payments).toEqual([
+      { method: 'voucher', amountGrosze: 2400 },
+    ]);
+    expect((await report()).salesTax.productsGrosze).toBe(198);
+
+    const big = await voucher(10000);
+    const whole = await sell({
+      paymentMethod: 'voucher',
+      voucherCode: big.code,
+      voucherGrosze: 2598,
+      totalGrosze: 2598,
+    });
+    expect(whole.status).toBe(201);
+    expect(await left(big.id)).toBe(7402);
+    expect((await till()).salesTaxCashGrosze).toBe(98);
+    const day = await get('/day-sales', { date: today });
+    shape('DaySales', day);
+    expect(day.sales.map((s: { paymentMethod: string }) => s.paymentMethod).sort()).toEqual([
+      'cash',
+      'voucher',
+    ]);
+    await post(`/counter-sales/${whole.body.id}/cancel`, {}).expect((r) =>
+      expect(r.status).toBeLessThan(300),
+    );
+    expect(await left(big.id)).toBe(10000);
+  });
+
   it('put on the bill of a visit: taxed when the visit is paid', async () => {
     const { id } = await visit();
     await sell({ paymentMethod: null, appointmentId: id, totalGrosze: 2598 }).then((r) =>

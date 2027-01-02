@@ -204,6 +204,7 @@ export const pl = {
     WAITLIST_DATE: 'Wybierz dzień od dziś do ostatniego dnia, na który salon przyjmuje rezerwacje.',
     NOT_COMPLETED: 'Najpierw oznacz, że klient przyszedł.',
     BARCODE_TAKEN: 'Ten kod kreskowy ma już inny produkt salonu.',
+    LOT_EXPIRED: 'W magazynie jest przeterminowana partia. Sprzedaż zablokowana.',
     OUT_OF_STOCK: 'Za mało sztuk w magazynie — popraw stan w „Produkty”.',
     PRODUCT_RESERVED:
       'Klienci mają zarezerwowane sztuki. Najpierw anuluj rezerwacje tego produktu.',
@@ -2022,7 +2023,7 @@ export const pl = {
     commissionPercent: 'Prowizja ({percent}%)',
     products: 'Sprzedane produkty',
     productCommission: 'Prowizja od produktów ({percent}%)',
-    tips: 'Napiwki',
+    tips: 'Napiwki do wypłaty',
     payout: 'Do wypłaty',
     empty: 'W tym miesiącu nie ma wizyt.',
   },
@@ -2475,6 +2476,11 @@ export const pl = {
     stocktakeMissing: 'brakuje {n} szt.',
     stocktakeExtra: 'nadwyżka {n} szt.',
     stocktakeSave: 'Zapisz inwentaryzację',
+    manualStockAsk:
+      'Ręczna zmiana stanu wyłączy aktualizacje z Base dla tego produktu. Kontynuować?',
+    resumeBaseStock: 'Wznów aktualizacje stanu z Base',
+    resumeBaseStockAsk:
+      'Przy następnej synchronizacji Base zastąpi ręcznie wpisany stan. Wznowić aktualizacje?',
     stockChanged: 'Stan magazynowy się zmienił. Sprawdź ilość przed ponownym zapisem.',
     saleRefreshFailed: 'Sprzedaż zaktualizowana. Nie udało się odświeżyć stanu magazynowego.',
     stocktakeSame: 'Nic się nie zmieniło — wpisz, ile sztuk jest na półce.',
@@ -2500,10 +2506,11 @@ export const pl = {
     ownerEarnings: 'Zarobek właściciela',
     ownerEarningsNote: 'utarg − prowizje',
     teamPayouts: 'Wypłaty dla zespołu',
-    teamPayoutsNote: 'prowizje {commissions} · napiwki {tips}',
+    teamPayoutsNote: 'prowizje {commissions} · napiwki do wypłaty {tips}',
     earningsHint:
-      'Zarobek właściciela = usługi po rabatach + produkty − prowizje specjalistów (od usług i od produktów). Napiwki należą do specjalistów i są w wypłatach.',
-    payoutRow: 'usługi: {n} · przychód {revenue} · prowizja {commission} · napiwki {tips}',
+      'Zarobek właściciela = usługi po rabatach + produkty − prowizje specjalistów (od usług i od produktów). Do wypłaty doliczamy tylko napiwki, których specjaliści jeszcze nie otrzymali.',
+    payoutRow:
+      'usługi: {n} · przychód {revenue} · prowizja {commission} · napiwki do wypłaty {tips}',
     chartDays: 'Przychód dzień po dniu',
     chartMonths: 'Przychód miesiąc po miesiącu',
     byMonth: 'Miesiąc po miesiącu',
@@ -2690,7 +2697,7 @@ export const pl = {
     vouchersExpired:
       'Przepadło na kartach podarunkowych, którym minął termin: {amount} (sztuk: {n})',
     vouchersHint:
-      'Karty podarunkowe sprzedane w tym okresie (bez anulowanych) i płatności nimi w tym okresie. Pieniądze za kartę podarunkową salon dostaje przy sprzedaży — płatność nią nie jest nowym przychodem.',
+      'Karty podarunkowe sprzedane w tym okresie (bez anulowanych) i płatności nimi w tym okresie. Salon otrzymuje pieniądze przy sprzedaży karty podarunkowej. Przychód powstaje przy jej wykorzystaniu.',
     productsHint:
       'Produkty sprzedane przy wizytach z tego okresu. Nie wchodzą do przychodu z wizyt; prowizja od produktów liczy się osobno.',
     tipsVisits: 'wizyty z napiwkiem: {n}',

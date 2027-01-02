@@ -84,6 +84,12 @@ test('I033: two specialists, a full week and a calendar month of paid visits', a
       commissionPercent: rate,
       productCommissionPercent: productRate,
     });
+  // A product rate counts from the month it is set in (N39). Here it was agreed before the visits.
+  execFileSync('psql', [db, '-X', '-v', 'ON_ERROR_STOP=1'], {
+    input: `UPDATE payroll.staff_product_rate r SET permille = s.product_commission_permille
+      FROM staff_member s WHERE s.id = r.staff_id AND r.from_month = '0001-01'
+      AND s.id IN (${people.map((p) => `'${p.person.id}'`).join(', ')});`,
+  });
   const product = await json<{ id: string }>(
     await request.post(base + '/products', {
       headers,
