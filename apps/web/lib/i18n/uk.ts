@@ -2829,6 +2829,8 @@ export const uk: Dict = {
     inCatalogue: 'є в каталозі',
     alsoOnline: 'також онлайн у Sklep',
     narrowDown: 'Показано перші 500 — уточніть пошук.',
+    importProgress: 'Оброблено {done} / {total}',
+    resumeImport: 'Продовжити імпорт',
     importTicked: 'Імпортувати позначені ({n})',
     noneTicked: 'Нічого не позначено — позначте товари з ціною.',
     imported: 'Готово: нових {created}, оновлено {updated}, пропущено {skipped}.',
