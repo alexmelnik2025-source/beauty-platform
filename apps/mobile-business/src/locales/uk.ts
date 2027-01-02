@@ -2310,7 +2310,9 @@ export const uk: Dictionary = {
     more: 'Показати старіші',
     system: 'Система',
     day: 'день: {date}',
+    exportRows: 'Кількість рядків: {count}',
     actions: {
+      'visits.exported': 'Завантажено файл візитів',
       'counter_sale.created': 'Продаж без візиту',
       'counter_sale.cancelled': 'Скасовано продаж без візиту',
       'organization.created': 'Створено компанію',

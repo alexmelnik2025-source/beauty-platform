@@ -9,6 +9,7 @@ const actions = [
   'review.reply_set',
   'review.reply_removed',
   'reviews.exported',
+  'visits.exported',
   'customers.exported',
   'customer.guard_released',
   'customer.guard_rule_set',

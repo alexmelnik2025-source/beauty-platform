@@ -2309,7 +2309,9 @@ export const sk: Dictionary = {
     more: 'Zobraziť staršie',
     system: 'Systém',
     day: 'deň: {date}',
+    exportRows: 'Počet riadkov: {count}',
     actions: {
+      'visits.exported': 'Stiahnutý súbor návštev',
       'counter_sale.created': 'Predaj bez návštevy',
       'counter_sale.cancelled': 'Zrušený predaj bez návštevy',
       'organization.created': 'Vytvorená firma',

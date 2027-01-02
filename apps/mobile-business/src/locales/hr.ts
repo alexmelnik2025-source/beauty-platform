@@ -2310,7 +2310,9 @@ export const hr: Dictionary = {
     more: 'Prikaži starije',
     system: 'Sustav',
     day: 'dan: {date}',
+    exportRows: 'Broj redaka: {count}',
     actions: {
+      'visits.exported': 'Preuzeta datoteka posjeta',
       'counter_sale.created': 'Prodaja bez termina',
       'counter_sale.cancelled': 'Otkazana prodaja bez termina',
       'organization.created': 'Dodana tvrtka',

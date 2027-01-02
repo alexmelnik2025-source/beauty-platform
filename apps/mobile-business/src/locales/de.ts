@@ -2504,7 +2504,9 @@ export const de: Dictionary = {
     more: 'Ältere anzeigen',
     system: 'System',
     day: 'Tag: {date}',
+    exportRows: 'Zeilen: {count}',
     actions: {
+      'visits.exported': 'Besuchsdatei heruntergeladen',
       'counter_sale.created': 'Verkauf ohne Termin',
       'counter_sale.cancelled': 'Verkauf ohne Termin storniert',
       'organization.created': 'Unternehmen angelegt',

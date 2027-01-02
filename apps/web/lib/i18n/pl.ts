@@ -1109,7 +1109,9 @@ export const pl = {
     more: 'Pokaż starsze',
     system: 'System',
     day: 'dzień: {date}',
+    exportRows: 'Liczba wierszy: {count}',
     actions: {
+      'visits.exported': 'Pobrano plik wizyt',
       'counter_sale.created': 'Sprzedaż bez wizyty',
       'counter_sale.cancelled': 'Anulowano sprzedaż bez wizyty',
       'seller.status_changed': 'Zmieniono status weryfikacji sprzedawcy',

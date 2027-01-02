@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { auditLogSchema } from '../src/audit-log/audit-log.service';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { occupancy } from '../src/reports/occupancy';
 import { cancelNotice, discounts, leadTime } from '../src/reports/reports.service';
@@ -282,6 +283,33 @@ describe('report access and salon dates (E055)', () => {
         if (user === kasiaUser && status === 200) expect(result.text).not.toContain('Ola');
       }
     }
+    // Only the four successful visits downloads above, including the two header-only files.
+    const downloads = await ctx.prisma.auditLog.findMany({
+      where: { action: 'visits.exported' },
+      select: {
+        organizationId: true,
+        actorUserId: true,
+        entityType: true,
+        entityId: true,
+        metadata: true,
+      },
+    });
+    const entry = (actorUserId: string, entityId: string, count: number) => ({
+      organizationId: orgId,
+      actorUserId,
+      entityType: 'location',
+      entityId,
+      metadata: { ...period, count },
+    });
+    expect(downloads).toHaveLength(4);
+    expect(downloads).toEqual(
+      expect.arrayContaining([
+        entry(owner.userId, locationId, 1),
+        entry(owner.userId, secondId, 0),
+        entry(manager.userId, locationId, 1),
+        entry(kasiaUser.userId, locationId, 0),
+      ]),
+    );
   }, 20_000);
 
   it('refuses writes to unassigned and foreign locations before changing anything', async () => {
@@ -4024,6 +4052,43 @@ describe('salon report', () => {
     const other = await signUp(ctx, 'other@example.com');
     await createOrgWithLocation(ctx, other, 'Other');
     await csv({}, other.auth).expect(404);
+  });
+
+  it('logs only the exported visits and keeps the actor after team removal', async () => {
+    await visit({ date: from, status: 'completed' });
+    await visit({ date: today, staffId: olaId, status: 'confirmed' });
+    const download = () =>
+      ctx
+        .http()
+        .get(`${base}/reports/visits-csv`)
+        .set(kasiaUser.auth)
+        .query({ from, to: today, locale: 'en' });
+    await download().expect(403);
+    await ctx.prisma.membership.update({
+      where: { id: kasiaMembershipId },
+      data: { permissionOverrides: { viewOwnEarnings: true } },
+    });
+    const file = await download().expect(200);
+    expect(file.text).toContain('Jan Nowak');
+    expect(file.text).not.toContain('Ola');
+    const org = `/v1/organizations/${orgId}`;
+    await ctx.http().delete(`${org}/members/${kasiaMembershipId}`).set(owner.auth).expect(204);
+    await download().expect(404);
+
+    const metadata = { from, to: today, count: 1 };
+    const rows = await ctx.prisma.auditLog.findMany({ where: { action: 'visits.exported' } });
+    expect(rows.map((r) => r.metadata)).toEqual([metadata]);
+    const log = await ctx.http().get(`${org}/audit-log`).set(owner.auth).expect(200);
+    const { items } = auditLogSchema.parse(log.body);
+    const events = items.filter((item) => item.action === 'visits.exported');
+    expect(events).toMatchObject([
+      {
+        actor: { id: kasiaUser.userId },
+        entityId: locationId,
+        visitExport: metadata,
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('Jan Nowak');
   });
 
   it('every visit of the period as CSV for the accountant, without client contacts', async () => {

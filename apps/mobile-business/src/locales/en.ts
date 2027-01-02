@@ -2308,7 +2308,9 @@ export const en: Dictionary = {
     more: 'Show older',
     system: 'System',
     day: 'day: {date}',
+    exportRows: 'Rows: {count}',
     actions: {
+      'visits.exported': 'Visits file downloaded',
       'counter_sale.created': 'Sale without a visit',
       'counter_sale.cancelled': 'Sale without a visit cancelled',
       'organization.created': 'Business created',

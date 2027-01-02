@@ -2312,7 +2312,9 @@ export const da: Dictionary = {
     more: 'Vis ældre',
     system: 'System',
     day: 'dag: {date}',
+    exportRows: 'Antal rækker: {count}',
     actions: {
+      'visits.exported': 'Fil med besøg hentet',
       'counter_sale.created': 'Salg uden tid',
       'counter_sale.cancelled': 'Salg uden tid annulleret',
       'organization.created': 'Virksomhed oprettet',

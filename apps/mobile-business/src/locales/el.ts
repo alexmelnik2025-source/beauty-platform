@@ -2339,7 +2339,9 @@ export const el: Dictionary = {
     more: 'Εμφάνιση παλαιότερων',
     system: 'Σύστημα',
     day: 'ημέρα: {date}',
+    exportRows: 'Γραμμές: {count}',
     actions: {
+      'visits.exported': 'Έγινε λήψη αρχείου επισκέψεων',
       'counter_sale.created': 'Πώληση χωρίς ραντεβού',
       'counter_sale.cancelled': 'Ακυρώθηκε πώληση χωρίς ραντεβού',
       'organization.created': 'Δημιουργήθηκε επιχείρηση',

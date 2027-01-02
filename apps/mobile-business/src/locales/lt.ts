@@ -2429,7 +2429,9 @@ export const lt: Dictionary = {
     more: 'Rodyti senesnius',
     system: 'Sistema',
     day: 'diena: {date}',
+    exportRows: 'Eilučių skaičius: {count}',
     actions: {
+      'visits.exported': 'Atsisiųstas vizitų failas',
       'counter_sale.created': 'Pardavimas be vizito',
       'counter_sale.cancelled': 'Atšauktas pardavimas be vizito',
       'organization.created': 'Sukurta įmonė',

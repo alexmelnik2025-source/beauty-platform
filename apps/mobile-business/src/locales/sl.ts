@@ -2306,7 +2306,9 @@ export const sl: Dictionary = {
     more: 'Pokaži starejše',
     system: 'Sistem',
     day: 'dan: {date}',
+    exportRows: 'Število vrstic: {count}',
     actions: {
+      'visits.exported': 'Prenesena datoteka obiskov',
       'counter_sale.created': 'Prodaja brez termina',
       'counter_sale.cancelled': 'Prodaja brez termina preklicana',
       'organization.created': 'Podjetje ustvarjeno',

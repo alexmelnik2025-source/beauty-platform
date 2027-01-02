@@ -62,6 +62,11 @@ function checkedPage(page: AuditLog): AuditLog {
       typeof entry.at !== 'string' ||
       !isScheduleDate(entry.at.slice(0, 10)) ||
       !Number.isFinite(Date.parse(entry.at)) ||
+      (entry.visitExport != null &&
+        (!isScheduleDate(entry.visitExport.from) ||
+          !isScheduleDate(entry.visitExport.to) ||
+          !Number.isSafeInteger(entry.visitExport.count) ||
+          entry.visitExport.count < 0)) ||
       (entry.date != null && (typeof entry.date !== 'string' || !isScheduleDate(entry.date)))
     )
       throw new ApiError(200, 'Invalid audit log entry');

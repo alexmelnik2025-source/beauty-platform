@@ -2314,7 +2314,9 @@ export const lv: Dictionary = {
     more: 'Rādīt vecākas',
     system: 'Sistēma',
     day: 'diena: {date}',
+    exportRows: 'Rindu skaits: {count}',
     actions: {
+      'visits.exported': 'Lejupielādēts vizīšu fails',
       'counter_sale.created': 'Pārdevums bez vizītes',
       'counter_sale.cancelled': 'Atcelts pārdevums bez vizītes',
       'organization.created': 'Izveidots uzņēmums',
