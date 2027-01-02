@@ -20,6 +20,14 @@ import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AppRequest } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { PrismaService } from '../prisma/prisma.service';
+import { marketHome } from './market-home';
+import {
+  homeQuery,
+  marketHomeSchema,
+  type HomeQuery,
+  type MarketHome,
+} from './market-home.schemas';
 import { ReservationsService } from './reservations.service';
 import {
   reserveProductSchema,
@@ -64,6 +72,7 @@ const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFo
 @Controller('public')
 export class PublicShopController {
   constructor(
+    private readonly db: PrismaService,
     private readonly shop: ShopService,
     private readonly reservations: ReservationsService,
     private readonly limiter: RateLimiterService,
@@ -84,6 +93,40 @@ export class PublicShopController {
   ): Promise<PublicSalonProductsResponse> {
     this.limiter.hit(`public:ip:${req.ip}`, 300, 60_000);
     return this.shop.salonProducts(slug, { country, token: readClientToken(req) });
+  }
+
+  @Get('shop/home')
+  @ApiOperation({
+    summary: 'Market home for a guest or a signed-in client',
+    description:
+      'Optional client cookie or bearer token. Only a live client session includes the nearest confirmed visit with pickup offers, latest available specialist selection and previously bought items. Empty sections are omitted. Poland only.',
+  })
+  @ApiBuyerCountry
+  @ApiQuery({
+    name: 'city',
+    required: false,
+    type: String,
+    description:
+      'Limit nearby pickup to this city. Defaults to the saved city without coordinates.',
+  })
+  @ApiQuery({
+    name: 'near',
+    required: false,
+    type: String,
+    example: '52.23,21.01',
+    description:
+      'Latitude,longitude for nearest pickup first. Without coordinates or a city, nearby is omitted.',
+  })
+  @ApiZodResponse(marketHomeSchema)
+  home(
+    @Req() req: AppRequest,
+    @Query(new ZodValidationPipe(homeQuery)) query: HomeQuery,
+  ): Promise<MarketHome> {
+    this.limiter.hit(`public:shop:ip:${req.ip}`, 120, 60_000);
+    const token = readClientToken(req);
+    return this.db.$transaction((tx) => marketHome(tx, query, token), {
+      isolationLevel: 'RepeatableRead',
+    });
   }
 
   @Get('shop/products')
