@@ -3,6 +3,7 @@ import {
   GUARD_LOOKBACK_DAYS,
   sameDayMoveNotice,
 } from '../cancellation-guard/cancellation-guard.service';
+import { linkedBusy } from '../scheduling/linked-calendar';
 import { recheckMovedPromo, promoSnapshotFields } from './visit-promo';
 import {
   checkout,
@@ -848,6 +849,15 @@ export class AppointmentsService {
       if (appointment.status === 'no_show' && input.status === 'completed') {
         // A no-show freed this time. Another visit may have taken it since.
         await lockStaff(tx, appointment.staffId);
+        if (
+          await linkedBusy(
+            tx,
+            { staffId: appointment.staffId },
+            appointment.startAt,
+            appointment.blockedUntil,
+          )
+        )
+          throw slotTaken();
         await this.assertSlotFree(tx, appointment.staffId, appointment);
       }
       // A visit that is no longer "came" is no longer paid either: what it earned is taken back.

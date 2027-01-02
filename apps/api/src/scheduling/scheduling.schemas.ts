@@ -200,7 +200,7 @@ export const createTimeOffSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      'Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to save anyway.',
+      'Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to allow local visits. Conflicts in a linked branch always return 409 SLOT_TAKEN.',
     ),
 });
 

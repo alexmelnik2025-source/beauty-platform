@@ -79,6 +79,7 @@ function toStaff(staff: StaffWithServices): StaffResponse {
     commissionPermille,
     productCommissionPermille,
     oldHandles,
+    calendarPersonId,
     ...rest
   } = staff;
   return {

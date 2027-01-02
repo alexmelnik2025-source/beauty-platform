@@ -1,5 +1,6 @@
 import { phoneExample } from '../american';
 import { staffLinkWords } from '../locales/staffLinkWords';
+import { StaffCalendarLink } from './StaffCalendarLink';
 import { readRates } from '../rateStepsApi';
 import { TeamRates } from './TeamRates';
 import { forPeople, rateSummary } from '../commissions';
@@ -560,6 +561,14 @@ export function TeamScreen(props: {
       )}
       {row ? (
         <>
+          <StaffCalendarLink
+            key={row.staff.id}
+            api={api}
+            salon={salon}
+            t={t}
+            locale={props.locale}
+            staffId={row.staff.id}
+          />
           {person && (
             <TeamRates
               api={api}

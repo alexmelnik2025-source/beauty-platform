@@ -4641,7 +4641,7 @@
                     "maxLength": 200
                   },
                   "checkAppointments": {
-                    "description": "Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to save anyway.",
+                    "description": "Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to allow local visits. Conflicts in a linked branch always return 409 SLOT_TAKEN.",
                     "type": "boolean"
                   }
                 },
@@ -4769,6 +4769,117 @@
         ],
         "summary": "Set the order of the staff on the booking page, in the apps and the calendar",
         "tags": ["staff"]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/calendar-link": {
+      "get": {
+        "operationId": "StaffCalendarLinkController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCalendarLink"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Other branch profiles and existing calendar overlaps in local time",
+        "tags": [
+          "staff"
+        ]
+      },
+      "put": {
+        "operationId": "StaffCalendarLinkController_set",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "otherStaffId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "otherStaffId",
+                  "linked"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCalendarLink"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link or unlink two calendars without moving any visits or granting access",
+        "tags": [
+          "staff"
+        ]
       }
     },
     "/v1/organizations/{orgId}/locations/{locationId}/availability": {
@@ -9963,7 +10074,7 @@
                     "maxLength": 200
                   },
                   "allowAppointments": {
-                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "description": "Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
                     "type": "boolean"
                   }
                 },
@@ -9995,7 +10106,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/time-blocks/series": {
       "post": {
-        "description": "start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.",
+        "description": "start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true only weeks with conflicts in the linked branch are skipped.",
         "operationId": "TimeBlocksController_createSeries",
         "parameters": [
           {
@@ -10046,7 +10157,7 @@
                     "maximum": 26
                   },
                   "allowAppointments": {
-                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "description": "Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
                     "type": "boolean"
                   }
                 },
@@ -10179,7 +10290,7 @@
                     ]
                   },
                   "allowAppointments": {
-                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "description": "Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
                     "type": "boolean"
                   }
                 },
@@ -29285,6 +29396,30 @@
                 }
               },
               "required": ["id", "displayName", "days"],
+              "additionalProperties": false
+            }
+          },
+          "linkedBusy": {
+            "description": "Read-only busy times for local staff, without details from the other branch",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "staffId",
+                "start",
+                "end"
+              ],
               "additionalProperties": false
             }
           },
@@ -54752,6 +54887,84 @@
           "masterStatement",
           "noShowRebookOffer",
           "version"
+        ],
+        "additionalProperties": false
+      },
+      "StaffCalendarLink": {
+        "type": "object",
+        "properties": {
+          "linked": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "locationName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "displayName",
+              "locationName"
+            ],
+            "additionalProperties": false
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "locationName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "displayName",
+                "locationName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "overlaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "linked",
+          "choices",
+          "timezone",
+          "overlaps"
         ],
         "additionalProperties": false
       },

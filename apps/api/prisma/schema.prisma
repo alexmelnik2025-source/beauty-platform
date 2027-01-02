@@ -931,6 +931,8 @@ model ServiceCategory {
 
 /// A person who performs services at a location. May or may not have a user account.
 model StaffMember {
+  /// Only for shared calendar locks and busy intervals across branches.
+  calendarPersonId          String?     @map("calendar_person_id") @db.Uuid
   creditedSales             ProductSale[]
   recommendations           ProductReservation[]
   shiftSettlements          ShiftSettlement[]
@@ -987,6 +989,7 @@ model StaffMember {
   @@unique([locationId, userId])
   @@unique([locationId, handle])
   @@index([locationId])
+  @@unique([calendarPersonId, locationId])
   @@map("staff_member")
 }
 

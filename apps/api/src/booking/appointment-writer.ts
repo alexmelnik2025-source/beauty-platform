@@ -1,3 +1,4 @@
+import { linkedBusy } from '../scheduling/linked-calendar';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import type { Appointment, Prisma, Service } from '../generated/prisma/client';
@@ -87,19 +88,17 @@ export function timesFor(
 }
 
 /**
- * Locks that queue writers of a staff member's time (appointments and time blocks).
- * - one staff member: shared lock on the location + exclusive lock on the staff member;
- * - the whole location (a salon-wide time block): exclusive lock on the location.
- * Without them, two transactions inserting overlapping rows can each wait for the
- * other inside the exclusion constraint (PostgreSQL aborts one as a deadlock after
- * 1 s), and a time block could slip in next to an appointment being written.
- * The order is always location → staff member, so the locks cannot deadlock.
+ * Lock the location before reading the calendar key in a fresh statement.
+ * Linking takes both location locks exclusively, so the key is stable until commit.
+ * Whole-location blocks also take all shared person locks in UUID order.
  */
 export async function lockStaff(tx: Prisma.TransactionClient, staffId: string): Promise<void> {
   await tx.$executeRaw`
     SELECT pg_advisory_xact_lock_shared(hashtextextended(location_id::text, 0))
     FROM staff_member WHERE id = ${staffId}::uuid`;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${staffId}::uuid::text, 0))`;
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(coalesce(calendar_person_id, id)::text, 0))
+    FROM staff_member WHERE id = ${staffId}::uuid`;
 }
 
 export async function lockLocation(
@@ -209,6 +208,7 @@ export class AppointmentWriter {
           select: { leftAt: true },
         });
         if (!staff || staff.leftAt) throw slotTaken();
+        if (await linkedBusy(tx, { staffId }, times.startAt, times.blockedUntil)) throw slotTaken();
         await this.releaseExpiredHolds(tx, staffId, times);
         if (await anyBlocked(tx, staffId, taken)) throw slotTaken();
         return write(tx);
