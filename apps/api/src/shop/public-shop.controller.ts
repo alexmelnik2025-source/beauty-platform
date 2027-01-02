@@ -33,6 +33,7 @@ import {
   publicShopProductSchema,
   publicShopQuerySchema,
   SHOP_CATEGORIES,
+  MARKET_SORTS,
   type PublicSalonProductsResponse,
   type PublicShopListResponse,
   type PublicShopProductResponse,
@@ -88,12 +89,45 @@ export class PublicShopController {
 
   @Get('shop/products')
   @ApiOperation({
-    summary:
-      'The "Sklep" tab: every product some salon sells online, with all the salons offering it',
+    summary: 'Search the public Market catalogue',
     description:
-      'Task Q3. A card is listed while at least one salon open for online booking sells it in the "Sklep" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.',
+      'Use cursor=start for the first compact page. Search, sort and offer filters also select compact cards: one best offer (available first, then cheapest), distinct sellerCount and full-result facets. Unfiltered legacy numbered lists retain all offers. The product detail always includes all public offers.',
   })
-  @ApiQuery({ name: 'q', required: false, type: String, example: 'pomada' })
+  @ApiQuery({
+    name: 'q',
+    required: false,
+    type: String,
+    description: 'Brand, name and variant words in any order, or exact EAN',
+  })
+  @ApiQuery({ name: 'sort', required: false, enum: MARKET_SORTS })
+  @ApiQuery({ name: 'brand', required: false, type: String })
+  @ApiQuery({ name: 'salon', required: false, type: String, description: 'Salon slug' })
+  @ApiQuery({
+    name: 'available',
+    required: false,
+    type: Boolean,
+    description: 'Only orderable offers after reservations and shop pauses when true',
+  })
+  @ApiQuery({
+    name: 'minPriceGrosze',
+    required: false,
+    type: Number,
+    minimum: 0,
+    maximum: 2147483647,
+  })
+  @ApiQuery({
+    name: 'maxPriceGrosze',
+    required: false,
+    type: Number,
+    minimum: 0,
+    maximum: 2147483647,
+  })
+  @ApiQuery({
+    name: 'cursor',
+    required: false,
+    type: String,
+    description: 'start or nextCursor from the preceding response, without page',
+  })
   @ApiQuery({ name: 'category', required: false, enum: SHOP_CATEGORIES })
   @ApiQuery({
     name: 'city',

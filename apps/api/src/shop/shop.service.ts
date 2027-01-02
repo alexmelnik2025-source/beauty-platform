@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { photoUrl, readOriginalPhoto, type PhotoResponse } from '../scheduling/photos.service';
 import { addVerifiedLabels } from './cosmetic-stock';
 import { openMarkets } from './country-settings';
+import { catalogPage } from './market-catalog';
+import { heldQuantities } from './put-aside';
 import { buyerMarket, offerWhere, type BuyerMarket } from './offer-visibility';
 import { heldQuantities } from './put-aside';
 import { ReservationsService } from './reservations.service';
@@ -480,8 +482,45 @@ export class ShopService {
     };
   }
 
-  /** The "Sklep" tab: every card at least one salon sells online, with all its offers. */
+  /** The compact catalogue and its offer details must use the same stock and seller snapshot. */
   async list(query: PublicShopQuery, buyer: BuyerMarket): Promise<PublicShopListResponse> {
+    if (
+      query.cursor ||
+      query.sort ||
+      query.q ||
+      query.brand ||
+      query.salon ||
+      query.available != null ||
+      query.minPriceGrosze != null ||
+      query.maxPriceGrosze != null
+    ) {
+      return this.prisma.$transaction(
+        async (tx) => {
+          const market = await buyerMarket(tx, buyer);
+          const { hits, ...summary } = await catalogPage(tx, market, query);
+          const result = { ...summary, pageSize: query.pageSize };
+          if (!hits.length) return { ...result, products: [] };
+          const ids = hits.map((h) => h.offer);
+          const cards = await tx.catalogProduct.findMany({
+            where: { id: { in: hits.map((h) => h.id) } },
+            include: this.publicInclude({
+              AND: [offerWhere(market, 'market', query.city), { id: { in: ids } }],
+            }),
+          });
+          const held = await heldQuantities(tx, ids);
+          const byId = new Map(cards.map((c) => [c.id, c]));
+          const products = hits.map(({ id, sellerCount, offer }) => {
+            const card = byId.get(id);
+            if (!card || card.offers[0]?.id !== offer) throw notFound('Offer');
+            return { ...this.toPublicProduct(card, held), sellerCount };
+          });
+          return { ...result, products };
+        },
+        { isolationLevel: 'RepeatableRead' },
+      );
+    }
+
+    // Existing apps group all salon offers locally on numbered browsing pages.
     const offers = offerWhere(await buyerMarket(this.prisma, buyer), 'market', query.city);
     // A card is listed while someone has it: the salon counts no pieces, or has some left.
     const inStock: Prisma.ProductWhereInput = {
@@ -490,20 +529,6 @@ export class ShopService {
     const where: Prisma.CatalogProductWhereInput = {
       offers: { some: inStock },
       ...(query.category ? { category: query.category } : {}),
-      ...(query.q
-        ? {
-            OR: [
-              { name: hasText(query.q) },
-              { brand: hasText(query.q) },
-              ...(/^\d{8,14}$/.test(query.q.replace(/[\s-]+/g, ''))
-                ? [
-                    { ean: query.q.replace(/[\s-]+/g, '') },
-                    { variantCodes: { has: query.q.replace(/[\s-]+/g, '') } },
-                  ]
-                : []),
-            ],
-          }
-        : {}),
     };
     // A sale between COUNT and SELECT must not shift the page within this response.
     const [total, cards] = await this.prisma.$transaction(
