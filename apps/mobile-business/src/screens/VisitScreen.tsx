@@ -39,7 +39,7 @@ import {
   type Locale,
   type VisitPhotoList,
 } from '../api';
-import { addDays, dayTitle, timeIn, todayIn } from '../day';
+import { addDays, dayTitle, timeIn, todayIn, visitTimeRange } from '../day';
 import { errorText } from '../errors';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
 import { fill, type Dictionary } from '../i18n';
@@ -1502,10 +1502,11 @@ const VisitHeader = memo(function VisitHeader({
 }) {
   // A newer server may know a way to pay that this version of the app does not.
   const method = visit.paymentMethod && v.paymentMethods[visit.paymentMethod];
+  const range = visitTimeRange(visit, timeZone);
   return (
     <View style={styles.summary}>
       <Heading>
-        {clockText(visit.time)}–{clockText(timeIn(visit.end, timeZone))}
+        {clockText(range.start)}–{clockText(range.end)}
       </Heading>
       <Text style={styles.muted}>{dayTitle(visit.date, locale)}</Text>
 
