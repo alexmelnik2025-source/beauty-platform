@@ -176,6 +176,7 @@ export async function readShifts(
     controlled
       ? db.tillMovement.findMany({
           where: {
+            removedAt: null,
             locationId,
             date: day.date,
             tipAppointmentId: { not: null },

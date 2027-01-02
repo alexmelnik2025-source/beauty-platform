@@ -309,6 +309,16 @@ describe('CO2', () => {
       fiscal,
     });
     expect(closed.body.movements).toHaveLength(1);
+    const history = await ctx
+      .http()
+      .get(base + '/reports/till-history')
+      .query({ date })
+      .set(manager.auth)
+      .expect(200);
+    expect(history.body.closes).toMatchObject([
+      { before: null, after: { fiscal } },
+      { before: { fiscal }, after: { fiscal } },
+    ]);
     await mode(false);
     await mode(true);
     expect((await read()).staff.every((s) => s.settled)).toBe(true);

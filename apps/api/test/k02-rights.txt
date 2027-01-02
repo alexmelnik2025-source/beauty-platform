@@ -269,6 +269,7 @@ GET /v1/organizations/:orgId/locations/:locationId/reports/settlement
 GET /v1/organizations/:orgId/locations/:locationId/reports/stock-history-csv
 GET /v1/organizations/:orgId/locations/:locationId/reports/till-close
 GET /v1/organizations/:orgId/locations/:locationId/reports/till-csv
+GET /v1/organizations/:orgId/locations/:locationId/reports/till-history
 GET /v1/organizations/:orgId/locations/:locationId/reports/vat-settings
 GET /v1/organizations/:orgId/locations/:locationId/reports/visits-csv
 GET /v1/organizations/:orgId/locations/:locationId/reviews

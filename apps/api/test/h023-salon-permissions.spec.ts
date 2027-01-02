@@ -257,11 +257,21 @@ describe.each(roles)('H023: %s', (role) => {
 
   it('only lets management change the till, even with report access', async () => {
     const path = '/reports/till-movements';
-    const initial = await asOwner.post(path, movement).expect(201);
+    const initial = await asOwner
+      .post(path, movement)
+      .set('Idempotency-Key', 'first-move')
+      .expect(201);
     await api.remove(path + '/' + initial.body.movements[0].id).expect(management ? 200 : 403);
-    await api.post(path, { ...movement, amountGrosze: 200 }).expect(management ? 201 : 403);
+    await api
+      .post(path, { ...movement, amountGrosze: 200 })
+      .set('Idempotency-Key', 'second-move')
+      .expect(management ? 201 : 403);
     await api
       .put('/reports/till-close', { date, countedCashGrosze: 16200 })
+      .expect(management ? 200 : 403);
+    await api
+      .get('/reports/till-history')
+      .query({ date })
       .expect(management ? 200 : 403);
     const till = await asOwner.get('/reports/till-close').query({ date }).expect(200);
     expect(till.body.movements).toMatchObject([{ amountGrosze: management ? 200 : 100 }]);
@@ -374,7 +384,11 @@ it('H023: even an owner cannot read or change another salon', async () => {
     await api.patch('/products/' + body.id, { priceGrosze: 100 }).expect(404);
     await api.post('/products/' + body.id + '/restock', { quantity: 1 }).expect(404);
     await api.get('/reports').query(period).expect(404);
-    await api.post('/reports/till-movements', movement).expect(404);
+    await api.get('/reports/till-history').query({ date }).expect(404);
+    await api
+      .post('/reports/till-movements', movement)
+      .set('Idempotency-Key', 'other-move')
+      .expect(404);
     await api.put('/reports/commissions/' + staff.id, { commissionPercent: 50 }).expect(404);
     await api.patch('', { version: 1, name: 'Changed' }).expect(404);
   }
