@@ -1,6 +1,6 @@
 import { hashToken } from '../common/crypto';
 import { notFound } from '../common/app-exception';
-import type { Prisma, RecommendationItem } from '../generated/prisma/client';
+import type { Prisma, Recommendation, RecommendationItem } from '../generated/prisma/client';
 import { lotPlanner } from './cosmetic-stock';
 import { enabledMarkets } from './country-settings';
 import { offerWhere } from './offer-visibility';
@@ -11,6 +11,17 @@ export const MASTER_PICKS = 'master_picks';
 
 // The appointment belongs to a salon customer. A verified account may be created
 // later, but reassigning the customer, email or specialist must never transfer a pick.
+export function matchesRecipient(
+  rec: Recommendation,
+  customerId: string,
+  staffId: string,
+  recipientHash: string,
+) {
+  return (
+    rec.customerId === customerId && rec.staffId === staffId && rec.recipientHash === recipientHash
+  );
+}
+
 export async function pickContext(db: Db, where: Prisma.AppointmentWhereInput) {
   const visit = await db.appointment.findFirst({
     where: {
@@ -47,13 +58,7 @@ export async function pickContext(db: Db, where: Prisma.AppointmentWhereInput) {
   const email = customer.email;
   const recipientHash = hashToken(email);
   const rec = visit.recommendation;
-  if (
-    rec &&
-    (rec.customerId !== customer.id ||
-      rec.staffId !== visit.staffId ||
-      rec.recipientHash !== recipientHash)
-  )
-    return null;
+  if (rec && !matchesRecipient(rec, customer.id, visit.staffId, recipientHash)) return null;
   const [markets, person] = await Promise.all([
     enabledMarkets(db),
     db.person.findUnique({
@@ -98,7 +103,7 @@ type Offer = {
   sellerOffer: { sellerId: string; variantId: string | null } | null;
 };
 
-function matchesPick(item: RecommendationItem, offer: Offer) {
+export function matchesPick(item: RecommendationItem, offer: Offer) {
   return (
     item.marketOfferId === offer.marketOfferId &&
     item.sellerId === offer.sellerOffer?.sellerId &&

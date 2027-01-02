@@ -30026,6 +30026,59 @@
                   },
                   "description": "Oldest first"
                 },
+                "counterSales": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "salon": {
+                        "type": "string"
+                      },
+                      "products": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unitPriceGrosze": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "currency": {
+                              "nullable": true,
+                              "description": "Unknown for some historical sales",
+                              "type": "string"
+                            },
+                            "soldAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "quantity",
+                            "unitPriceGrosze",
+                            "currency",
+                            "soldAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "salon",
+                      "products"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "visits": {
                   "type": "array",
                   "items": {
@@ -30115,6 +30168,138 @@
                       },
                       "bookedAt": {
                         "type": "string"
+                      },
+                      "wishPhotos": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string",
+                              "description": "Signed link to the picture, valid for an hour (for <img>)"
+                            },
+                            "contentType": {
+                              "type": "string"
+                            },
+                            "sizeBytes": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "url",
+                            "contentType",
+                            "sizeBytes",
+                            "createdAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Client-visible example photos, signed for one hour"
+                      },
+                      "purchasedProducts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unitPriceGrosze": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "currency": {
+                              "nullable": true,
+                              "description": "Unknown for some historical sales",
+                              "type": "string"
+                            },
+                            "soldAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "quantity",
+                            "unitPriceGrosze",
+                            "currency",
+                            "soldAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "usedProducts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "variantLabel": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "variantLabel"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "recommendation": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                          "sharedAt": {
+                            "type": "string"
+                          },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "marketOfferId": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "nullable": true,
+                                  "description": "Null if the original offer no longer matches",
+                                  "type": "string"
+                                },
+                                "variantLabel": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "marketOfferId",
+                                "name",
+                                "variantLabel"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "sharedAt",
+                          "items"
+                        ],
+                        "additionalProperties": false
                       },
                       "wishes": {
                         "type": "object",
@@ -30242,6 +30427,10 @@
                       "cancelledBy",
                       "cancelReason",
                       "bookedAt",
+                      "wishPhotos",
+                      "purchasedProducts",
+                      "usedProducts",
+                      "recommendation",
                       "wishes",
                       "review",
                       "products"
@@ -30423,6 +30612,7 @@
                 "company",
                 "client",
                 "consents",
+                "counterSales",
                 "visits",
                 "loyalty",
                 "waitlist"
@@ -34173,16 +34363,6 @@
                   "hu"
                 ]
               },
-              "note": {
-                "nullable": true,
-                "type": "string"
-              },
-              "tags": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
               "birthday": {
                 "nullable": true,
                 "description": "\"MM-DD\", no year (task 240)",
@@ -34198,8 +34378,6 @@
               "phone",
               "email",
               "language",
-              "note",
-              "tags",
               "birthday",
               "createdAt"
             ],
@@ -34232,11 +34410,196 @@
               "additionalProperties": false
             }
           },
+          "counterSales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salon": {
+                  "type": "string"
+                },
+                "products": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "unitPriceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "currency": {
+                        "nullable": true,
+                        "description": "Unknown for some historical sales",
+                        "type": "string"
+                      },
+                      "soldAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "quantity",
+                      "unitPriceGrosze",
+                      "currency",
+                      "soldAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "salon",
+                "products"
+              ],
+              "additionalProperties": false
+            }
+          },
           "visits": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
+                "wishPhotos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string",
+                        "description": "Signed link to the picture, valid for an hour (for <img>)"
+                      },
+                      "contentType": {
+                        "type": "string"
+                      },
+                      "sizeBytes": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "url",
+                      "contentType",
+                      "sizeBytes",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Client-visible example photos, signed for one hour"
+                },
+                "purchasedProducts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "unitPriceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "currency": {
+                        "nullable": true,
+                        "description": "Unknown for some historical sales",
+                        "type": "string"
+                      },
+                      "soldAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "quantity",
+                      "unitPriceGrosze",
+                      "currency",
+                      "soldAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "usedProducts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "variantLabel": {
+                        "nullable": true,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "variantLabel"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "recommendation": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "sharedAt": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "marketOfferId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "nullable": true,
+                            "description": "Null if the original offer no longer matches",
+                            "type": "string"
+                          },
+                          "variantLabel": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "marketOfferId",
+                          "name",
+                          "variantLabel"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sharedAt",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                },
                 "start": {
                   "type": "string"
                 },
@@ -34276,20 +34639,16 @@
                 "paid": {
                   "type": "boolean"
                 },
-                "note": {
-                  "nullable": true,
-                  "type": "string"
-                },
-                "paymentNote": {
-                  "nullable": true,
-                  "type": "string"
-                },
                 "cancelReason": {
                   "nullable": true,
                   "type": "string"
                 }
               },
               "required": [
+                "wishPhotos",
+                "purchasedProducts",
+                "usedProducts",
+                "recommendation",
                 "start",
                 "place",
                 "service",
@@ -34299,7 +34658,6 @@
                 "discountGrosze",
                 "currency",
                 "paid",
-                "note",
                 "cancelReason"
               ],
               "additionalProperties": false
@@ -34333,17 +34691,12 @@
                       },
                       "at": {
                         "type": "string"
-                      },
-                      "note": {
-                        "nullable": true,
-                        "type": "string"
                       }
                     },
                     "required": [
                       "type",
                       "points",
-                      "at",
-                      "note"
+                      "at"
                     ],
                     "additionalProperties": false
                   }
@@ -34642,6 +34995,7 @@
           "salon",
           "client",
           "consents",
+          "counterSales",
           "visits",
           "loyalty",
           "vouchers",

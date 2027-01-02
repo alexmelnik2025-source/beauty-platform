@@ -1,3 +1,12 @@
+import { VisitPhotosService } from './visit-photos.service';
+import {
+  counterSaleRows,
+  exportCounterSales,
+  exportedCounterSales,
+  visitExporter,
+  visitExportFields,
+  visitExportRows,
+} from './visit-export';
 import { forgetBasketPart } from '../shop/market-basket';
 import { exportedOrder, exportOrder } from '../shop/order-export';
 import { companyOrderRows, forgetOrders } from '../shop/market-orders';
@@ -35,8 +44,6 @@ export const customerExportSchema = responseSchema(
       phone: z.string(),
       email: z.string().nullable(),
       language: localeSchema,
-      note: z.string().nullable(),
-      tags: z.array(z.string()),
       birthday: z.string().nullable().describe('"MM-DD", no year (task 240)'),
       createdAt: z.string(),
     }),
@@ -48,8 +55,10 @@ export const customerExportSchema = responseSchema(
         at: z.string(),
       }),
     ),
+    counterSales: exportedCounterSales,
     visits: z.array(
       z.strictObject({
+        ...visitExportFields,
         start: z.string(),
         place: z.string(),
         service: z.string(),
@@ -59,8 +68,6 @@ export const customerExportSchema = responseSchema(
         discountGrosze: z.number().int(),
         currency: z.string(),
         paid: z.boolean(),
-        note: z.string().nullable(),
-        paymentNote: z.string().nullable().optional(),
         cancelReason: z.string().nullable(),
       }),
     ),
@@ -73,7 +80,6 @@ export const customerExportSchema = responseSchema(
             type: z.string(),
             points: z.number().int(),
             at: z.string(),
-            note: z.string().nullable(),
           }),
         ),
         coupons: z.array(
@@ -141,6 +147,7 @@ export class CustomerPrivacyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly photos: VisitPhotosService,
   ) {}
 
   async export(
@@ -149,50 +156,72 @@ export class CustomerPrivacyService {
     customerId: string,
   ): Promise<CustomerExportResponse> {
     const customer = await this.ownersClient(m, customerId);
-    const [organization, consents, visits, accounts, orders, vouchers, voucherOrders] =
-      await Promise.all([
-        this.prisma.organization.findUniqueOrThrow({ where: { id: m.organizationId } }),
-        this.prisma.consentRecord.findMany({
-          where: { customerId },
-          orderBy: { createdAt: 'asc' },
-        }),
-        this.prisma.appointment.findMany({
-          where: { customerId, status: { notIn: ['held', 'expired'] } },
-          include: { location: true, service: true, staff: true },
-          orderBy: { startAt: 'asc' },
-        }),
-        this.prisma.loyaltyAccount.findMany({
-          where: { customerId },
-          include: {
-            transactions: { orderBy: { createdAt: 'asc' } },
-            coupons: { orderBy: { createdAt: 'asc' } },
-          },
-        }),
-        customer.email ? companyOrderRows(this.prisma, customer.email, m.organizationId) : [],
-        customer.email
-          ? this.prisma.giftVoucher.findMany({
-              where: {
-                person: { email: customer.email },
-                location: { organizationId: m.organizationId },
-              },
-              include: {
-                location: { select: { name: true, currency: true } },
-                uses: { where: { undoneAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-              },
-              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            })
-          : [],
-        customer.email
-          ? this.prisma.giftVoucherOrder.findMany({
-              where: {
-                person: { email: customer.email },
-                location: { organizationId: m.organizationId },
-              },
-              include: { location: { select: { name: true, currency: true } } },
-              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-            })
-          : [],
-      ]);
+    if (customer.anonymizedAt) throw customerAnonymized();
+    const [
+      organization,
+      consents,
+      visits,
+      accounts,
+      orders,
+      vouchers,
+      voucherOrders,
+      counterSales,
+    ] = await Promise.all([
+      this.prisma.organization.findUniqueOrThrow({ where: { id: m.organizationId } }),
+      this.prisma.consentRecord.findMany({
+        where: { customerId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.appointment.findMany({
+        where: {
+          customerId,
+          location: { organizationId: m.organizationId },
+          status: { notIn: ['held', 'expired'] },
+        },
+        include: { ...visitExportRows(), location: true, service: true, staff: true },
+        orderBy: { startAt: 'asc' },
+      }),
+      this.prisma.loyaltyAccount.findMany({
+        where: { customerId },
+        include: {
+          transactions: { orderBy: { createdAt: 'asc' } },
+          coupons: { orderBy: { createdAt: 'asc' } },
+        },
+      }),
+      customer.email ? companyOrderRows(this.prisma, customer.email, m.organizationId) : [],
+      customer.email
+        ? this.prisma.giftVoucher.findMany({
+            where: {
+              person: { email: customer.email },
+              location: { organizationId: m.organizationId },
+            },
+            include: {
+              location: { select: { name: true, currency: true } },
+              uses: { where: { undoneAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+            },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          })
+        : [],
+      customer.email
+        ? this.prisma.giftVoucherOrder.findMany({
+            where: {
+              person: { email: customer.email },
+              location: { organizationId: m.organizationId },
+            },
+            include: { location: { select: { name: true, currency: true } } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          })
+        : [],
+      this.prisma.counterSale.findMany({
+        ...counterSaleRows,
+        where: {
+          ...counterSaleRows.where,
+          customerId,
+          location: { organizationId: m.organizationId },
+        },
+      }),
+    ]);
+    const details = await visitExporter(this.prisma, this.photos, visits);
     await this.audit.record({
       organizationId: m.organizationId,
       actorUserId,
@@ -209,8 +238,6 @@ export class CustomerPrivacyService {
         phone: customer.phone,
         email: customer.email,
         language: customer.locale,
-        note: customer.note,
-        tags: customer.tags,
         birthday: customer.birthday,
         createdAt: customer.createdAt.toISOString(),
       },
@@ -220,7 +247,9 @@ export class CustomerPrivacyService {
         granted: c.granted,
         at: c.createdAt.toISOString(),
       })),
+      counterSales: exportCounterSales(counterSales, m.organizationId),
       visits: visits.map((a) => ({
+        ...details(a, customer),
         start: a.startAt.toISOString(),
         place: a.location.name,
         service: a.service.name,
@@ -230,8 +259,6 @@ export class CustomerPrivacyService {
         discountGrosze: a.discountGrosze,
         currency: a.location.currency,
         paid: a.paidAt !== null,
-        note: a.note,
-        paymentNote: a.paymentNote,
         cancelReason: a.cancelReason,
       })),
       loyalty: accounts.map((account) => ({
@@ -241,8 +268,6 @@ export class CustomerPrivacyService {
           type: t.type,
           points: t.points,
           at: t.createdAt.toISOString(),
-          // The append-only ledger still contains the original adjustment reason.
-          note: customer.anonymizedAt ? null : t.note,
         })),
         coupons: account.coupons.map((c) => ({
           code: c.code,

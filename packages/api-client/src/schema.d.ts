@@ -7141,6 +7141,17 @@ export interface components {
                     ip: string | null;
                     at: string;
                 }[];
+                counterSales: {
+                    salon: string;
+                    products: {
+                        name: string;
+                        quantity: number;
+                        unitPriceGrosze: number;
+                        /** @description Unknown for some historical sales */
+                        currency: string | null;
+                        soldAt: string;
+                    }[];
+                }[];
                 /** @description Newest first */
                 visits: {
                     id: string;
@@ -7171,6 +7182,36 @@ export interface components {
                     cancelledBy: "customer" | "salon" | null;
                     cancelReason: string | null;
                     bookedAt: string;
+                    /** @description Client-visible example photos, signed for one hour */
+                    wishPhotos: {
+                        id: string;
+                        /** @description Signed link to the picture, valid for an hour (for <img>) */
+                        url: string;
+                        contentType: string;
+                        sizeBytes: number;
+                        createdAt: string;
+                    }[];
+                    purchasedProducts: {
+                        name: string;
+                        quantity: number;
+                        unitPriceGrosze: number;
+                        /** @description Unknown for some historical sales */
+                        currency: string | null;
+                        soldAt: string;
+                    }[];
+                    usedProducts: {
+                        name: string;
+                        variantLabel: string | null;
+                    }[];
+                    recommendation: {
+                        sharedAt: string;
+                        items: {
+                            marketOfferId: string;
+                            /** @description Null if the original offer no longer matches */
+                            name: string | null;
+                            variantLabel: string | null;
+                        }[];
+                    } | null;
                     /** @description What the client asked for this visit (task 80) */
                     wishes: {
                         /** @enum {string|null} */
@@ -8161,8 +8202,6 @@ export interface components {
                 email: string | null;
                 /** @enum {string} */
                 language: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
-                note: string | null;
-                tags: string[];
                 /** @description "MM-DD", no year (task 240) */
                 birthday: string | null;
                 createdAt: string;
@@ -8173,7 +8212,48 @@ export interface components {
                 granted: boolean;
                 at: string;
             }[];
+            counterSales: {
+                salon: string;
+                products: {
+                    name: string;
+                    quantity: number;
+                    unitPriceGrosze: number;
+                    /** @description Unknown for some historical sales */
+                    currency: string | null;
+                    soldAt: string;
+                }[];
+            }[];
             visits: {
+                /** @description Client-visible example photos, signed for one hour */
+                wishPhotos: {
+                    id: string;
+                    /** @description Signed link to the picture, valid for an hour (for <img>) */
+                    url: string;
+                    contentType: string;
+                    sizeBytes: number;
+                    createdAt: string;
+                }[];
+                purchasedProducts: {
+                    name: string;
+                    quantity: number;
+                    unitPriceGrosze: number;
+                    /** @description Unknown for some historical sales */
+                    currency: string | null;
+                    soldAt: string;
+                }[];
+                usedProducts: {
+                    name: string;
+                    variantLabel: string | null;
+                }[];
+                recommendation: {
+                    sharedAt: string;
+                    items: {
+                        marketOfferId: string;
+                        /** @description Null if the original offer no longer matches */
+                        name: string | null;
+                        variantLabel: string | null;
+                    }[];
+                } | null;
                 start: string;
                 place: string;
                 service: string;
@@ -8184,8 +8264,6 @@ export interface components {
                 discountGrosze: number;
                 currency: string;
                 paid: boolean;
-                note: string | null;
-                paymentNote?: string | null;
                 cancelReason: string | null;
             }[];
             loyalty: {
@@ -8195,7 +8273,6 @@ export interface components {
                     type: string;
                     points: number;
                     at: string;
-                    note: string | null;
                 }[];
                 coupons: {
                     code: string;

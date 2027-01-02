@@ -45,6 +45,13 @@ const fields = {
 } as const;
 type PhotoRow = Pick<VisitPhoto, 'id' | 'contentType' | 'sizeBytes' | 'createdAt'>;
 
+export const visiblePhotoRows = (appointmentId?: string) =>
+  ({
+    where: { appointmentId, appointment: { NOT: dueForDeletion(Date.now()) } },
+    select: { ...fields, locationId: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  }) satisfies Prisma.VisitPhotoFindManyArgs;
+
 const notAsked = (): AppException =>
   new AppException(
     HttpStatus.CONFLICT,
@@ -194,6 +201,12 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
     return `/v1/public/visit-photos/${photoId}?exp=${exp}&sig=${this.sign(photoId, exp)}`;
   }
 
+  /** A downloaded JSON file has no base URL to resolve a relative path against. */
+  exportPhoto(p: PhotoRow): VisitPhotoResponse {
+    const photo = this.toResponse(p);
+    return { ...photo, url: new URL(photo.url, this.config.APP_WEB_URL).href };
+  }
+
   async file(photoId: string, exp: string, sig: string): Promise<VisitPhoto> {
     const expires = Number(exp);
     const expected = Buffer.from(this.sign(photoId, expires));
@@ -245,11 +258,7 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async list(appointmentId: string): Promise<VisitPhotoResponse[]> {
-    const rows = await this.prisma.visitPhoto.findMany({
-      where: { appointmentId, appointment: { NOT: dueForDeletion(Date.now()) } },
-      select: fields,
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
+    const rows = await this.prisma.visitPhoto.findMany(visiblePhotoRows(appointmentId));
     return rows.map((p) => this.toResponse(p));
   }
 

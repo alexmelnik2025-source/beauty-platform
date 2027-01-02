@@ -1,3 +1,10 @@
+import { VisitPhotosService } from '../booking/visit-photos.service';
+import {
+  counterSaleRows,
+  exportCounterSales,
+  visitExporter,
+  visitExportRows,
+} from '../booking/visit-export';
 import { basketOrder } from '../shop/market-basket';
 import { exportOrder } from '../shop/order-export';
 import { orderRows, owned } from '../shop/shipping.service';
@@ -27,6 +34,7 @@ export class ClientExportService {
     private readonly prisma: PrismaService,
     private readonly limiter: RateLimiterService,
     private readonly vouchers: ClientVouchersService,
+    private readonly photos: VisitPhotosService,
   ) {}
 
   async export(auth: ClientAuth, now = new Date()): Promise<ClientExportResponse> {
@@ -41,7 +49,7 @@ export class ClientExportService {
     });
     const market = readChoice(person.market);
     const customers = await this.prisma.customer.findMany({
-      where: { email: auth.email },
+      where: { email: auth.email, anonymizedAt: null },
       orderBy: { createdAt: 'asc' },
       include: {
         organization: {
@@ -51,11 +59,15 @@ export class ClientExportService {
           },
         },
         consents: { orderBy: { createdAt: 'asc' } },
+        counterSales: counterSaleRows,
         appointments: {
           where: { status: { in: [...VISITS] } },
           orderBy: { startAt: 'desc' },
           include: {
-            location: { select: { name: true, timezone: true, currency: true } },
+            ...visitExportRows(),
+            location: {
+              select: { organizationId: true, name: true, timezone: true, currency: true },
+            },
             service: { select: { name: true } },
             staff: { select: { displayName: true } },
             review: { select: { rating: true, text: true, reply: true, createdAt: true } },
@@ -138,6 +150,11 @@ export class ClientExportService {
         createdAt: e.createdAt.toISOString(),
       }));
 
+    const details = await visitExporter(
+      this.prisma,
+      this.photos,
+      customers.flatMap((c) => c.appointments),
+    );
     const salons: ClientExportSalon[] = customers.map((c) => ({
       salon: c.organization.locations[0]?.name ?? c.organization.name,
       company: c.organization.name,
@@ -157,45 +174,49 @@ export class ClientExportService {
         ip: k.ip,
         at: k.createdAt.toISOString(),
       })),
-      visits: c.appointments.map((a) => {
-        const local = instantToLocal(a.startAt.getTime(), a.location.timezone);
-        return {
-          id: a.id,
-          salon: a.location.name,
-          date: local.date,
-          time: local.time,
-          timezone: a.location.timezone,
-          start: a.startAt.toISOString(),
-          durationMinutes: a.durationMinutes,
-          service: a.service.name,
-          staff: a.staff.displayName,
-          status: a.status,
-          source: a.source,
-          priceGrosze: a.priceGrosze,
-          discountGrosze: a.discountGrosze,
-          currency: a.location.currency,
-          paid: a.paidAt !== null,
-          cancelledBy: a.cancelledBy,
-          cancelReason: a.cancelReason,
-          bookedAt: a.createdAt.toISOString(),
-          wishes: { mood: a.wishMood, drink: a.wishDrink, note: a.wishNote },
-          review: a.review
-            ? {
-                rating: a.review.rating,
-                text: a.review.text,
-                reply: a.review.reply,
-                at: a.review.createdAt.toISOString(),
-              }
-            : null,
-          products: a.productReservations.map((r) => ({
-            name: r.name,
-            quantity: r.quantity,
-            unitPriceGrosze: r.unitPriceGrosze,
-            status: r.status,
-            reservedAt: r.createdAt.toISOString(),
-          })),
-        };
-      }),
+      counterSales: exportCounterSales(c.counterSales, c.organizationId),
+      visits: c.appointments
+        .filter((a) => a.location.organizationId === c.organizationId)
+        .map((a) => {
+          const local = instantToLocal(a.startAt.getTime(), a.location.timezone);
+          return {
+            id: a.id,
+            ...details(a, c),
+            salon: a.location.name,
+            date: local.date,
+            time: local.time,
+            timezone: a.location.timezone,
+            start: a.startAt.toISOString(),
+            durationMinutes: a.durationMinutes,
+            service: a.service.name,
+            staff: a.staff.displayName,
+            status: a.status,
+            source: a.source,
+            priceGrosze: a.priceGrosze,
+            discountGrosze: a.discountGrosze,
+            currency: a.location.currency,
+            paid: a.paidAt !== null,
+            cancelledBy: a.cancelledBy,
+            cancelReason: a.cancelReason,
+            bookedAt: a.createdAt.toISOString(),
+            wishes: { mood: a.wishMood, drink: a.wishDrink, note: a.wishNote },
+            review: a.review
+              ? {
+                  rating: a.review.rating,
+                  text: a.review.text,
+                  reply: a.review.reply,
+                  at: a.review.createdAt.toISOString(),
+                }
+              : null,
+            products: a.productReservations.map((r) => ({
+              name: r.name,
+              quantity: r.quantity,
+              unitPriceGrosze: r.unitPriceGrosze,
+              status: r.status,
+              reservedAt: r.createdAt.toISOString(),
+            })),
+          };
+        }),
       loyalty: c.loyaltyAccounts.map((account) => ({
         // Kept in hundredths; the export shows whole units like the other client endpoints.
         currency: account.currency,
@@ -232,6 +253,7 @@ export class ClientExportService {
         client: null,
         consents: [],
         visits: [],
+        counterSales: [],
         loyalty: [],
         waitlist: exportWaitlist(entries),
       });
