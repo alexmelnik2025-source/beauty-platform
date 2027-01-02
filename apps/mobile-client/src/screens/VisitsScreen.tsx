@@ -3,6 +3,8 @@ import { wrapText } from './profile/text';
 import { useLargeText } from './useLargeText';
 import { visitRows } from './visitRows';
 import { visitCopy } from '../locales/visitCopy';
+import { canBuyAgain, type BoughtAgain } from '../buyAgain';
+import { BuyAgain } from './BuyAgain';
 import { CurrentOrder, orderGroups, PastOrder } from './OrderCards';
 import { OrderTicket } from './MarketOrders';
 import { orderWords } from './orderWords';
@@ -66,6 +68,10 @@ import { waitlistOfferWords } from './waitlistOfferWords';
 import { windowLabel } from '../waitlistOffer';
 import { clockText } from '../us';
 import { themedStyles, useTheme } from '../theme';
+import { useVisitMemory } from '../useVisitMemory';
+import { pastVisits } from '../visitHistory';
+import { listedVisit, visitMemory } from '../visitMemory';
+import { OfflineBanner } from './OfflineBanner';
 
 type Tab = Scope | 'orders' | 'bonuses' | 'vouchers' | 'favorites';
 
@@ -128,25 +134,13 @@ function reuseVisits(current: TabData | null, next: TabData): TabData {
 const freshForMs = 30_000;
 const visitsPerPage = 20;
 
-function historyReader(api: ClientApi) {
-  let recent: { result: ReturnType<ClientApi['appointments']>; until: number } | undefined;
-  return (fresh: boolean) => {
-    if (!fresh && recent && recent.until > Date.now()) return recent.result;
-    const result = api.appointments('past');
-    recent = { result, until: Date.now() + freshForMs };
-    void result.catch(() => {
-      if (recent?.result === result) recent = undefined;
-    });
-    return result;
-  };
-}
-
 export function readTab(
   api: ClientApi,
   tab: Tab,
   past: () => ReturnType<ClientApi['appointments']>,
+  fresh = true,
 ): Promise<TabData> {
-  return withNetworkTimeout(loadTab(api, tab, past));
+  return withNetworkTimeout(loadTab(api, tab, past, fresh));
 }
 
 async function readVouchers(api: ClientApi) {
@@ -165,6 +159,7 @@ async function loadTab(
   api: ClientApi,
   tab: Tab,
   past: () => ReturnType<ClientApi['appointments']>,
+  fresh: boolean,
 ): Promise<TabData> {
   if (tab === 'orders') {
     const { orders } = await api.shippingOrders();
@@ -200,11 +195,16 @@ async function loadTab(
     }
     return { tab, items: visits.items, summary };
   }
+  const memory = visitMemory(api);
   const [visits, waiting, history] = await Promise.all([
-    api.appointments(tab),
+    // The start screen may have asked a moment ago.
+    memory ? (fresh ? memory.read() : memory.latest()) : api.appointments(tab),
     api.waitlist(),
     past(),
-  ]);
+  ]).catch((cause: unknown) => {
+    memory?.failed(cause);
+    throw cause;
+  });
   if (!Array.isArray(visits.items) || !Array.isArray(waiting.items)) {
     throw new TypeError('Incomplete upcoming visits');
   }
@@ -214,6 +214,16 @@ async function loadTab(
     waitlist: waiting.items,
     mine: recentSpecialists(history.items),
   };
+}
+
+/** Without internet "Upcoming" shows the phone's copy; null when there is none to show. */
+function savedUpcoming(api: ClientApi, current: TabData | null): TabData | null {
+  const memory = visitMemory(api)?.snapshot();
+  if (!memory?.offline || !memory.visits?.length) return null;
+  const items = memory.visits.map(listedVisit);
+  return current?.tab === 'upcoming'
+    ? { ...current, items }
+    : { tab: 'upcoming', items, waitlist: [], mine: [] };
 }
 
 function focusControl(control: ComponentRef<typeof View> | null) {
@@ -308,6 +318,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   initialWallet?: WalletTab;
   onVoucherOrder: (order: ClientVoucherOrder) => void;
   onBuyVoucher: () => void;
+  /** "Buy again": what is still sold, for the basket of the Market. */
+  onBuyAgain?: (again: BoughtAgain) => void;
   visible?: boolean;
   offerEntryId?: string;
   onDetailChange?: (open: boolean) => void;
@@ -346,7 +358,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   const [open, setOpen] = useState<ClientAppointment | null>(null);
   const [openOrder, setOpenOrder] = useState<string | null>(null);
   const changed = useRef<{ visit?: ClientAppointment } | null>(null);
-  const readHistory = useMemo(() => historyReader(api), [api]);
+  const { offline, readAt, visits: kept } = useVisitMemory(api);
   const cache = useRef(new Map<Tab, { data: TabData; until: number; version: number }>());
   const reading = useRef(
     new Map<
@@ -413,16 +425,18 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         read = {
           version,
           removals: [],
-          promise: readTab(api, tab, () => readHistory(fresh)),
+          promise: readTab(api, tab, () => pastVisits(api, fresh), fresh),
         };
         reading.current.set(tab, read);
       }
       setLoading(true);
+      // Known to be without internet: the copy does not wait for another attempt to fail.
+      if (tab === 'upcoming') setData((current) => savedUpcoming(api, current) ?? current);
       try {
         const response = await read.promise;
         const result = read.removals.reduce(withoutEntry, response);
         // Keep upcoming visits on a quick return. A late summary belongs to the
-        // abandoned history view. historyReader still shares the appointments.
+        // abandoned history view. pastVisits still shares the appointments.
         if (
           request === latestLoad.current ||
           (tab === 'upcoming' && reading.current.get(tab) === read)
@@ -436,13 +450,16 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
         if (!api.signedIn) return onSessionEnded();
         if (request !== latestLoad.current) return;
         cache.current.delete(tab);
-        setError({ cause });
+        if (tab === 'upcoming' && savedUpcoming(api, null)) {
+          setData((current) => savedUpcoming(api, current));
+          setError(null);
+        } else setError({ cause });
       } finally {
         if (reading.current.get(tab) === read) reading.current.delete(tab);
         if (request === latestLoad.current) setLoading(false);
       }
     },
-    [api, tab, version, readHistory, onSessionEnded],
+    [api, tab, version, onSessionEnded],
   );
 
   useEffect(() => {
@@ -452,6 +469,14 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       latestLoad.current++;
     };
   }, [load, visible, profileOverview]);
+
+  // The connection is back: whatever is on the screen is read again without a tap.
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    const back = wasOffline.current && !offline;
+    wasOffline.current = offline;
+    if (back && visible && !profileOverview) void load(true);
+  }, [offline, visible, profileOverview, load]);
 
   const lastEnd = useRef(0);
   useEffect(() => {
@@ -614,9 +639,13 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       void load(true);
     }
   }, [load]);
-  const visitChanged = useCallback((visit?: ClientAppointment) => {
-    if (visit || !changed.current) changed.current = { visit };
-  }, []);
+  const visitChanged = useCallback(
+    (visit?: ClientAppointment) => {
+      if (visit || !changed.current) changed.current = { visit };
+      visitMemory(api)?.changed(visit);
+    },
+    [api],
+  );
 
   const items = panel?.tab === 'upcoming' || panel?.tab === 'past' ? panel.items : null;
   const history = panel?.tab === 'past' ? panel.items : null;
@@ -667,6 +696,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     </>
   ) : (
     <>
+      {tab === 'upcoming' && offline && kept?.length ? (
+        <OfflineBanner readAt={readAt} locale={locale} />
+      ) : null}
       <View style={profile ? styles.profileHeader : styles.header}>
         <Heading>
           {profileOverview
@@ -676,7 +708,12 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
               : t.visits.title}
         </Heading>
         {profile ? (
-          <ProfileCard api={api} email={props.person.email} onSessionEnded={onSessionEnded} />
+          <ProfileCard
+            key={props.person.email}
+            api={api}
+            email={props.person.email}
+            onSessionEnded={onSessionEnded}
+          />
         ) : null}
       </View>
       <View
@@ -1076,7 +1113,6 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
             renderItem={({ item, index }) => {
               const current = index < orders!.current;
               const first = index === 0 || index === orders!.current;
-              const OrderCard = current ? CurrentOrder : PastOrder;
               return (
                 <View style={{ marginTop: first ? 18 : 10, gap: 8 }}>
                   {first && (
@@ -1084,7 +1120,28 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                       {orderWords[locale][current ? 'now' : 'history']}
                     </Text>
                   )}
-                  <OrderCard order={item} t={t} locale={locale} onOpen={showOrder} />
+                  {current ? (
+                    <CurrentOrder order={item} t={t} locale={locale} onOpen={showOrder} />
+                  ) : (
+                    <PastOrder
+                      order={item}
+                      t={t}
+                      locale={locale}
+                      onOpen={showOrder}
+                      action={
+                        props.onBuyAgain && canBuyAgain(item) ? (
+                          <BuyAgain
+                            api={api}
+                            t={t}
+                            locale={locale}
+                            order={item}
+                            onBought={props.onBuyAgain}
+                            onSessionEnded={onSessionEnded}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  )}
                 </View>
               );
             }}
@@ -1167,6 +1224,8 @@ function ProfileCard({
       active = false;
     };
   }, [api, email, onSessionEnded]);
+  // Opened without internet: whose profile it is will be known with the connection.
+  if (!name && !email) return null;
   const initials = (name || email)
     .split(/\s+/)
     .slice(0, 2)

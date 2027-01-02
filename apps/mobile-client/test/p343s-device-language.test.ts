@@ -60,6 +60,10 @@ vi.mock('../src/screens/ProfileEmpty', async () => ({
 }));
 vi.mock('../src/screens/SignInScreen', () => ({ SignInForm: () => null }));
 vi.mock('../src/screens/HomeScreen', () => ({ HomeScreen: () => null }));
+vi.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
+vi.mock('../src/visitCopyStore', () => ({
+  visitCopyStore: { get: async () => null, set: async () => {}, clear: async () => {} },
+}));
 vi.mock('../src/screens/VisitsScreen', () => ({
   VisitsScreen: ({
     locale,

@@ -12,12 +12,18 @@ import { visitCardWords } from './visitCardWords';
 import { themedStyles } from '../theme';
 
 /** "Wishes · Coffee, in silence ›": one line that opens the questions while they can change. */
-export function WishesRow(props: { locale: Locale; summary: string; onPress?: () => void }) {
+export function WishesRow(props: {
+  locale: Locale;
+  summary: string;
+  /** What "same as last time" stands for, on a line of its own. */
+  details?: string;
+  onPress?: () => void;
+}) {
   const { summary, onPress } = props;
   const words = visitCardWords[props.locale];
   const large = useLargeText();
   const value = summary || words.add;
-  const content = (
+  const line = (
     <>
       <Text style={styles.rowTitle}>{words.wishes}</Text>
       <View style={[styles.value, large && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' }]}>
@@ -31,11 +37,20 @@ export function WishesRow(props: { locale: Locale; summary: string; onPress?: ()
       </View>
     </>
   );
-  const box = [styles.row, large && styles.stacked];
+  const row = [styles.row, large && styles.stacked];
+  const box = props.details ? styles.box : row;
+  const content = props.details ? (
+    <>
+      <View style={[styles.line, large && styles.stacked]}>{line}</View>
+      <Text style={styles.details}>{props.details}</Text>
+    </>
+  ) : (
+    line
+  );
   return onPress ? (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${words.wishes}: ${value}`}
+      accessibilityLabel={[`${words.wishes}: ${value}`, props.details].filter(Boolean).join('. ')}
       onPress={onPress}
       style={({ pressed }) => [box, pressed && { opacity: 0.6 }]}
     >
@@ -165,6 +180,22 @@ export function WishesPage(props: {
 }
 
 const styles = themedStyles(() => ({
+  box: {
+    gap: 2,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+  },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  details: { fontSize: 14, lineHeight: 20, color: colors.muted },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

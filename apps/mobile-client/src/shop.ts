@@ -12,6 +12,7 @@ import {
   type VisitProducts,
   type UsedProducts,
 } from './api';
+import { visitMemory } from './visitMemory';
 import { withNetworkTimeout } from './withNetworkTimeout';
 import { americanWords } from './us';
 
@@ -141,6 +142,7 @@ export function invalidateProductLists(api: ClientApi) {
   catalogPages.clear(api);
   visitProductLists.clear(api);
   usedProductLists.clear(api);
+  visitMemory(api)?.productsChanged();
 }
 
 /** Use the existing public shop endpoint and error handling with a cancellable transport. */

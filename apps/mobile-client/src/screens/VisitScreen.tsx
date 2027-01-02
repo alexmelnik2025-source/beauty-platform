@@ -32,6 +32,8 @@ import { shareTools } from './shareTools';
 import { Button, Card, colors, Heading } from '../ui';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
+import { CompletedVisitCard } from './CompletedVisitCard';
+import { RebookTimes } from './RebookTimes';
 import { CancelVisit, MoveVisit, useVisitChanges } from './visitChanges';
 import { ShareIconButton, UpcomingVisitCard } from './UpcomingVisitCard';
 import { PaidFromWallet, PaymentRow, VisitPayment, VisitReceipt } from './VisitPayment';
@@ -50,6 +52,9 @@ import { visitDue } from '../visitDue';
 import { formatPhone } from '../phone';
 import { clockText } from '../us';
 import { themedStyles } from '../theme';
+import { useVisitMemory } from '../useVisitMemory';
+import { noConnection, visitMemory } from '../visitMemory';
+import { OfflineVisit } from './OfflineVisit';
 
 export { visitChangeRetry } from './visitChanges';
 
@@ -173,10 +178,35 @@ type VisitScreenProps = {
 };
 
 export function VisitScreen(props: VisitScreenProps) {
-  return <VisitDetails key={JSON.stringify([props.api.sessionId, props.visit.id])} {...props} />;
+  const { api, visit } = props;
+  const { visits, offline, readAt } = useVisitMemory(api);
+  // Only a visit that could not be opened gives way to the phone's copy: a connection lost later
+  // must not take away what the client is typing.
+  const [unread, setUnread] = useState(offline);
+  if (unread && !offline) setUnread(false);
+  const copy = unread && offline ? visits?.find((saved) => saved.id === visit.id) : undefined;
+  if (copy)
+    return (
+      <OfflineVisit
+        api={api}
+        t={props.t}
+        locale={props.locale}
+        visit={copy}
+        readAt={readAt}
+        onBack={props.onBack}
+        onSessionEnded={props.onSessionEnded}
+      />
+    );
+  return (
+    <VisitDetails
+      key={JSON.stringify([api.sessionId, visit.id])}
+      {...props}
+      onUnread={() => setUnread(true)}
+    />
+  );
 }
 
-function VisitDetails(props: VisitScreenProps) {
+function VisitDetails(props: VisitScreenProps & { onUnread: () => void }) {
   const large = useLargeText();
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const { api, t, locale, onBack, onSessionEnded } = props;
@@ -197,10 +227,14 @@ function VisitDetails(props: VisitScreenProps) {
   const [wishSource, setWishSource] = useState<ClientAppointment | null>(null);
   const [productsGrosze, setProductsGrosze] = useState(0);
   const [productsTaxed, setProductsTaxed] = useState(false);
-  const productsTotal = useCallback((grosze: number, taxed = false) => {
-    setProductsGrosze(grosze);
-    setProductsTaxed(taxed);
-  }, []);
+  const productsTotal = useCallback(
+    (grosze: number, taxed = false) => {
+      setProductsGrosze(grosze);
+      setProductsTaxed(taxed);
+      visitMemory(api)?.products(visitId, grosze);
+    },
+    [api, visitId],
+  );
 
   const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
   const tRef = useRef(t);
@@ -284,6 +318,10 @@ function VisitDetails(props: VisitScreenProps) {
   const openingFailed = useEffectEvent((e: unknown) => {
     if (!api.signedIn) return onSessionEnded();
     if (details) return; // A later mutation already supplied authoritative details.
+    if (noConnection(e)) {
+      visitMemory(api)?.failed(e);
+      props.onUnread();
+    }
     visitError(e);
     // The list snapshot still supports the secondary cards when revalidation fails.
     setVisit((current) => current ?? props.visit);
@@ -468,11 +506,12 @@ function VisitDetails(props: VisitScreenProps) {
   const again = visit.bookAgain;
   const address = salonAddress(visit.salon);
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
+  const completed = visit.status === 'completed';
+  // The salon has not marked the visit yet; a completed one is rated on its own card.
   const showReview =
-    details?.status === 'completed' ||
-    (details?.status === 'confirmed' &&
-      !details.awaitingApproval &&
-      Date.parse(details.end) <= Date.now());
+    details?.status === 'confirmed' &&
+    !details.awaitingApproval &&
+    Date.parse(details.end) <= Date.now();
 
   const review = showReview ? (
     <ReviewCard
@@ -648,9 +687,18 @@ function VisitDetails(props: VisitScreenProps) {
               visit={visit}
               calendar={!moving}
               disabled={busy}
+              routeFirst={visitActions(visit).tooLate}
               onSessionEnded={onSessionEnded}
             />
           }
+        />
+      ) : completed ? (
+        <CompletedVisitCard
+          api={api}
+          t={t}
+          locale={locale}
+          visit={visit}
+          onSessionEnded={onSessionEnded}
         />
       ) : (
         <Card>
@@ -677,6 +725,16 @@ function VisitDetails(props: VisitScreenProps) {
           {drink ? <Text style={styles.value}>{drink}</Text> : null}
         </Card>
       )}
+      {completed ? (
+        <RebookTimes
+          api={api}
+          t={t}
+          locale={locale}
+          visit={visit}
+          title={visitLabels[locale].again}
+          onBook={props.onBook}
+        />
+      ) : null}
       {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
       {details?.status === 'completed' ? (
         <CompletedVisitProducts
@@ -699,7 +757,7 @@ function VisitDetails(props: VisitScreenProps) {
       ) : null}
       <FormFeedback failure={error} retryLabel={t.retry} busy={busy} />
 
-      {props.initialAction === 'review' && review}
+      {review}
 
       {confirmed && visit.canChange && moving ? (
         <MoveVisit changes={changes} visit={visit} t={t} locale={locale} />
@@ -733,6 +791,15 @@ function VisitDetails(props: VisitScreenProps) {
         />
       ) : (
         <Card>
+          {completed ? (
+            <>
+              <Text style={styles.salon}>{visit.salon.name}</Text>
+              {address ? <Text style={mutedStyle}>{address}</Text> : null}
+              <Row label={day} value={time} />
+              <Row label={v.staff} value={visit.staff.displayName} />
+              {drink ? <Text style={styles.value}>{drink}</Text> : null}
+            </>
+          ) : null}
           <Row label={v.duration} value={`${visit.service.durationMinutes} ${t.visits.minutes}`} />
           <Row
             label={v.price}
@@ -754,7 +821,12 @@ function VisitDetails(props: VisitScreenProps) {
             <Row label={v.toPay} value={formatPrice(visitDue(visit), visit.currency, locale)} />
           ) : null}
           {payment ? (
-            <PaidFromWallet payment={payment} currency={visit.currency} locale={locale} />
+            <PaidFromWallet
+              payment={payment}
+              currency={visit.currency}
+              locale={locale}
+              earned={!completed}
+            />
           ) : null}
           {visit.status === 'completed' && (
             <VisitPointsHint
@@ -793,13 +865,11 @@ function VisitDetails(props: VisitScreenProps) {
           t={t}
           locale={locale}
           visitId={visit.id}
+          salonSlug={visit.salon.slug}
           completed={details.status === 'completed'}
           onTotal={productsTotal}
         />
       ) : null}
-
-      {props.initialAction !== 'review' && review}
-      {visit.status === 'completed' && rebook}
 
       <VisitPhotos t={t} api={api} locale={locale} visit={visit} />
 

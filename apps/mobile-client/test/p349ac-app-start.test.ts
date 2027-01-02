@@ -36,6 +36,9 @@ vi.mock('../src/storage', () => ({
   tokenStore: { get: vi.fn(async () => null), set: vi.fn() },
   recentSalonsStore: { get: async () => [] },
 }));
+vi.mock('../src/visitCopyStore', () => ({
+  visitCopyStore: { get: async () => null, set: vi.fn(), clear: vi.fn() },
+}));
 vi.mock('../src/ui', async () => ({
   colors: {},
   Button: vi.fn(() => null),
@@ -62,6 +65,7 @@ vi.mock('../src/screens/ProfileEmpty', async () => ({
 }));
 vi.mock('../src/screens/SignInScreen', () => ({ SignInForm: vi.fn(() => null) }));
 vi.mock('../src/screens/HomeScreen', () => ({ HomeScreen: vi.fn(() => null) }));
+vi.mock('../src/screens/home/HomeVisit', () => ({ HomeVisit: () => null }));
 vi.mock('../src/screens/VisitsScreen', () => ({ VisitsScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/SalonScreen', () => ({ SalonScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: () => null }));

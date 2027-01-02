@@ -3,6 +3,7 @@ import { changeFavorite, favoriteFailure as favoriteErrorText } from './Favorite
 import {
   memo,
   type ComponentProps,
+  type ReactNode,
   useCallback,
   useMemo,
   useEffect,
@@ -18,6 +19,7 @@ import type { Dictionary } from '../i18n';
 import { nearestSalons } from '../location';
 import type { RecentSalon } from '../recent';
 import { Button, colors, ErrorText, Pressable } from '../ui';
+import { useVisitMemory } from '../useVisitMemory';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { HomeCategories } from './home/HomeCategories';
 import { HomeIcon } from './home/HomeIcon';
@@ -106,6 +108,8 @@ export function HomeScreen(props: {
   onBestRated: (query?: string) => void;
   visible: boolean;
   active: boolean;
+  /** The client's own card above the categories: the nearest visit. */
+  visit?: ReactNode;
 }) {
   const large = useLargeText();
   const { api, locale, t, recent, visible } = props;
@@ -128,6 +132,13 @@ export function HomeScreen(props: {
     : null;
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // The connection is back: what it kept from loading is asked for again.
+  const { offline } = useVisitMemory(api);
+  const [wasOffline, setWasOffline] = useState(offline);
+  if (wasOffline !== offline) {
+    setWasOffline(offline);
+    if (!offline && failure) setAttempt(attempt + 1);
+  }
   const [favorites, setFavorites] = useState<string[] | null>(null);
   const pending = useRef(new Set<string>());
   const [saving, setSaving] = useState<string[]>([]);
@@ -153,6 +164,7 @@ export function HomeScreen(props: {
     return local.length ? local : recommended;
   }, [located, manual, recommended]);
   const hasRecommended = suggestions.length > 0;
+  const ranked = suggestions.filter((s) => s.rating != null && s.reviewCount > 0);
   useEffect(() => {
     const controller = new AbortController();
     setLoadedLocale(undefined);
@@ -360,6 +372,7 @@ export function HomeScreen(props: {
           onOpenChange={setPopup}
         />
       </View>
+      {props.visit}
       <HomeCategories t={t} onSearch={search} />
       {!manual && nearby.length > 0 && (
         <View style={styles.section}>
@@ -402,19 +415,18 @@ export function HomeScreen(props: {
           {cards(recent, 'recent')}
         </View>
       )}
-      <View style={styles.section}>
-        <SectionTitle
-          headingLabel={words.best}
-          actionLabel={`${t.catalog.allKinds}: ${words.best}`}
-          title={'★ ' + words.best}
-          action={t.catalog.allKinds + ' ›'}
-          onPress={() => props.onBestRated(city)}
-        />
-        {cards(
-          suggestions.filter((s) => s.rating != null && s.reviewCount > 0),
-          'ranked',
-        )}
-      </View>
+      {ranked.length > 0 && (
+        <View style={styles.section}>
+          <SectionTitle
+            headingLabel={words.best}
+            actionLabel={`${t.catalog.allKinds}: ${words.best}`}
+            title={'★ ' + words.best}
+            action={t.catalog.allKinds + ' ›'}
+            onPress={() => props.onBestRated(city)}
+          />
+          {cards(ranked, 'ranked')}
+        </View>
+      )}
       {openCount > 0 && (
         <Button
           kind="link"

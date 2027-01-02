@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import type { Locale, ShippingOrder } from '../api';
 import { formatInstant, formatPrice } from '../format';
@@ -147,7 +147,13 @@ export const CurrentOrder = memo(function CurrentOrder({ order, t, locale, onOpe
 });
 
 /** A finished order: where, when, how it ended and the photos of what was in it. */
-export const PastOrder = memo(function PastOrder({ order, t, locale, onOpen }: OrderProps) {
+export const PastOrder = memo(function PastOrder({
+  order,
+  t,
+  locale,
+  onOpen,
+  action,
+}: OrderProps & { action?: ReactNode }) {
   useTheme();
   const surface = useProductSurface();
   const place = order.salonName ?? marketWords[locale].courier;
@@ -155,14 +161,14 @@ export const PastOrder = memo(function PastOrder({ order, t, locale, onOpen }: O
   const status = statusText(order, locale, t);
   const total = formatPrice(order.totalGrosze, order.currency, locale);
   const cancelled = order.status === 'cancelled';
-  return (
+  const card = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={spoken([place, day, status, names(order), total])}
       onPress={() => onOpen(order)}
       style={({ pressed }) => pressed && { opacity: 0.6 }}
     >
-      <View style={s.past}>
+      <View style={action ? s.inside : s.past}>
         <View style={s.head}>
           <View style={s.place}>
             <Text style={s.name}>{place}</Text>
@@ -183,6 +189,15 @@ export const PastOrder = memo(function PastOrder({ order, t, locale, onOpen }: O
         </View>
       </View>
     </Pressable>
+  );
+  // The button stays beside the card that opens the order, never inside it.
+  return action ? (
+    <View style={s.past}>
+      {card}
+      {action}
+    </View>
+  ) : (
+    card
   );
 });
 
@@ -222,6 +237,7 @@ const s = themedStyles(() => ({
   text: { ...wrapText, fontSize: 15, color: colors.ink },
   muted: { ...wrapText, fontSize: 15, color: colors.muted },
   total: { ...wrapText, fontSize: 17, fontWeight: '700', color: colors.ink },
+  inside: { gap: 14 },
   past: {
     backgroundColor: colors.card,
     borderColor: colors.line,

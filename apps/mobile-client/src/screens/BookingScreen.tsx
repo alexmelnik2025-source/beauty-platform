@@ -3,6 +3,7 @@ import { VisitBonus } from './booking/VisitBonus';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { choiceLabel, filterLabel } from './clientAccessibility';
 import { PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
+import { forgetNearestTimes } from '../nearestTimes';
 import {
   memo,
   useCallback,
@@ -39,6 +40,7 @@ import {
   legalUrl,
   filterLanguages,
   priceRows,
+  quickTime,
   speakingStaff,
   staffFor,
   type BookingPreset,
@@ -65,6 +67,8 @@ import {
   answeredWishChoices,
   asksWishes,
   NO_WISHES,
+  wishesChanged,
+  wishesSummary,
   wishesToSend,
   type VisitWishes,
 } from '../wishes';
@@ -91,6 +95,7 @@ import {
   nearestByStaff,
   nearestText,
   ratingText,
+  salonAddress,
   slotsByDay,
 } from '../format';
 import { fill, type Dictionary } from '../i18n';
@@ -105,6 +110,10 @@ import { SlotList } from './booking/SlotList';
 import { PromoCard } from './booking/PromoCode';
 import { isPromoError } from './booking/promoWords';
 import { useHoldPromo } from './booking/useHoldPromo';
+import { QuickPayment, QuickVisit } from './booking/QuickSummary';
+import { rebookWords } from './rebookWords';
+import { visitCardWords } from './visitCardWords';
+import { WishesRow } from './VisitWishes';
 import { WaitlistPanel } from './WaitlistPanel';
 import { clockText } from '../us';
 import { accentFill, themedStyles, useBranded } from '../theme';
@@ -324,7 +333,12 @@ export function BookingScreen(props: {
   const { api, t, locale, salon } = props;
   const b = t.book;
   const [start] = useState(() => bookingStart(salon, props.preset));
-  const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes'>(start.step);
+  /** "Book again" with a time: it is held at once, and the summary is the only step. */
+  const [chosenTime] = useState(() => quickTime(start, props.preset, Boolean(props.person)));
+  const [quick, setQuick] = useState(Boolean(chosenTime));
+  const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes'>(
+    chosenTime ? 'summary' : start.step,
+  );
   /** The specialist is a step of this booking, not settled by the service or the link. */
   const [asksStaff, setAsksStaff] = useState(start.step === 'staff');
   const [serviceId, setServiceId] = useState(start.serviceId);
@@ -335,7 +349,13 @@ export function BookingScreen(props: {
   const [changeStaff, setChangeStaff] = useState(false);
   const questions = salon.wishQuestions;
   const hasQuestions = asksWishes(questions);
-  const [wishes, setWishes] = useState<VisitWishes>(NO_WISHES);
+  /** The answers of the last visit that the salon still asks for. */
+  const [lastWishes] = useState<VisitWishes>(() =>
+    chosenTime && props.preset?.wishes && asksWishes(questions)
+      ? wishesToSend(props.preset.wishes, questions)
+      : NO_WISHES,
+  );
+  const [wishes, setWishes] = useState<VisitWishes>(lastWishes);
   const [photosOpen, setPhotosOpen] = useState(false);
   /** Task 81: "Speaks EN" — only the specialists who speak the chosen language. */
   // Task 192: several languages at once (anyone speaking one of them).
@@ -379,7 +399,7 @@ export function BookingScreen(props: {
   const [asksDetails, setAsksDetails] = useState(false);
   /** The details are open to be corrected, and lead back to the summary. */
   const [correcting, setCorrecting] = useState(false);
-  const afterDetails = hasQuestions ? 'wishes' : 'summary';
+  const afterDetails = hasQuestions && !quick ? 'wishes' : 'summary';
   // Known details have nothing to fill in. While they load, the step waits with the held time.
   const step =
     chosenStep === 'details' && ready && !asksDetails && !correcting ? afterDetails : chosenStep;
@@ -637,7 +657,8 @@ export function BookingScreen(props: {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      if (holdRef.current && !doneRef.current) void api.releaseHold(holdRef.current);
+      if (holdRef.current && !doneRef.current)
+        void api.releaseHold(holdRef.current).finally(() => forgetNearestTimes(api));
     };
   }, [api]);
 
@@ -648,7 +669,13 @@ export function BookingScreen(props: {
       setPayNotice(null);
       return;
     }
-    if (!person || step === presetStep) props.onBack();
+    if (quick && person && step === 'wishes') setStep('summary');
+    else if (quick && person && step === 'time' && hold) setStep('summary');
+    else if (quick && step === 'details' && correcting) {
+      setCorrecting(false);
+      setStep('summary');
+    } else if (quick && step === 'summary' && asksDetails) setStep('details');
+    else if (quick || !person || step === presetStep) props.onBack();
     else if (step === 'staff') setStep('service');
     else if (step === 'time') {
       const toStaff = staffList.length > 1 || presetStep === 'staff';
@@ -662,6 +689,8 @@ export function BookingScreen(props: {
     else props.onBack();
   }, [
     step,
+    quick,
+    hold,
     hasQuestions,
     asksDetails,
     correcting,
@@ -684,6 +713,7 @@ export function BookingScreen(props: {
   }, [goBack, step]);
 
   function pickService(id: string) {
+    setQuick(false);
     setServiceId(id);
     setError('');
     setGone(undefined);
@@ -765,12 +795,17 @@ export function BookingScreen(props: {
         reloadSlots();
         setHold({ ...created, selection });
         setDay(created.date);
-        setStep('details');
+        setStep(quick && !asksDetails ? 'summary' : 'details');
       } catch (e) {
         if (!isNetworkError(e) && !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')) {
           lastHoldAttempt.current = null;
         }
         if (!mounted.current) return;
+        // The time from the card cannot be had: its day and the others are on the step of times.
+        if (quick) {
+          setDay(slot.date);
+          setStep('time');
+        }
         if (e instanceof ApiError && e.status === 401) return onSessionEnded();
         const { held } = attempt;
         if (held && heldTooLong(e)) {
@@ -783,7 +818,10 @@ export function BookingScreen(props: {
           }
         }
         fail(e, () => void pickTime(slot));
-        if (afterBookingError(e) === 'reloadTimes') reloadSlots();
+        if (afterBookingError(e) === 'reloadTimes') {
+          reloadSlots();
+          forgetNearestTimes(api);
+        }
       } finally {
         setHoldingSlot(null);
         setSubmitting(false);
@@ -796,6 +834,8 @@ export function BookingScreen(props: {
       serviceId,
       staffId,
       hold,
+      quick,
+      asksDetails,
       reloadSlots,
       setError,
       setSubmitting,
@@ -804,6 +844,13 @@ export function BookingScreen(props: {
       onSessionEnded,
     ],
   );
+  const holdChosenTime = useEffectEvent((slot: Slot) => void pickTime(slot));
+  const quickStarted = useRef(false);
+  useEffect(() => {
+    if (!chosenTime || quickStarted.current) return;
+    quickStarted.current = true;
+    holdChosenTime(chosenTime);
+  }, [chosenTime]);
 
   function updateContact(field: 'name' | 'email' | 'phone', value: string) {
     setFailure(null);
@@ -916,6 +963,7 @@ export function BookingScreen(props: {
       await bookingRulesStore.remember(person.id, salon.slug);
       if (attempt !== confirmationAttempt.current) return;
       setError('');
+      forgetNearestTimes(api);
       setDone(confirmed);
       setStep('done');
     } catch (e) {
@@ -963,11 +1011,14 @@ export function BookingScreen(props: {
   // Whether the details are a step is known only with the profile; correcting them is not one.
   const steps = bookingSteps({
     staff: asksStaff,
+    time: !quick,
     details: asksDetails || !ready,
-    wishes: hasQuestions,
+    wishes: hasQuestions && !quick,
   });
+  // Another time and the wishes of a repeat booking are side trips, not steps of it.
+  const counted = !!currentStep && steps.includes(currentStep);
   const progress =
-    currentStep && (ready || profileError) && !(correcting && step === 'details')
+    counted && (ready || profileError) && !(correcting && step === 'details')
       ? fill(b.progress, {
           n: String(steps.indexOf(currentStep) + 1),
           total: String(steps.length),
@@ -1108,12 +1159,32 @@ export function BookingScreen(props: {
     setCorrecting(true);
     setStep('details');
   }
+  function changeTime() {
+    setError('');
+    setPayNotice(null);
+    setCorrecting(false);
+    setStep('time');
+  }
+  const wishesText = asksWishes(questions)
+    ? wishesSummary({ wishes, wishQuestions: questions }, t)
+    : '';
+  const sameWishes = !!wishesText && !wishesChanged(wishes, lastWishes);
+  // The summary of a repeat booking has one sum: what is left after the code and the bonuses.
+  const quickDue =
+    (withCode?.totalGrosze ?? hold?.priceGrosze ?? 0) -
+    (hold && bonus?.id === hold.holdId ? fitBonus(bonus.amount) : 0);
+  const quickFull = withCode?.priceGrosze ?? hold?.listPriceGrosze ?? hold?.priceGrosze ?? 0;
+  const quickPrice = formatPrice(quickDue, hold?.currency ?? salon.currency, locale);
+  const quickOldPrice =
+    quickFull > quickDue
+      ? formatPrice(quickFull, hold?.currency ?? salon.currency, locale)
+      : undefined;
   function continueBooking() {
     if (step === 'staff') {
       pickMaster(footerStaff?.id);
     } else if (step === 'time') {
       if (heldOnDay && Date.parse(heldOnDay.expiresAt) <= Date.now()) backToTimes(b.HOLD_EXPIRED);
-      else if (heldOnDay) setStep('details');
+      else if (heldOnDay) setStep(quick && !asksDetails ? 'summary' : 'details');
     } else if (step === 'details') {
       const checked = checkContact({ ...form, acceptTerms: true }, dialForTimeZone(salon.timezone));
       if (!checked.ok) {
@@ -1405,7 +1476,7 @@ export function BookingScreen(props: {
                       setError('');
                       if (Date.parse(heldOnDay.expiresAt) <= Date.now())
                         backToTimes(b.HOLD_EXPIRED);
-                      else setStep('details');
+                      else setStep(quick && !asksDetails ? 'summary' : 'details');
                     }}
                   />
                 ) : null}
@@ -1439,7 +1510,53 @@ export function BookingScreen(props: {
           </View>
         ) : null}
 
-        {(step === 'details' || step === 'summary') && hold ? (
+        {quick && step === 'summary' && !hold && chosenTime ? (
+          <Text role="status" aria-live="polite" style={styles.text}>
+            {fill(b.holdingTime, { time: clock((holdingSlot ?? chosenTime).time) })}
+          </Text>
+        ) : null}
+        {quick && step === 'summary' && hold ? (
+          <>
+            <QuickVisit
+              when={`${clock(hold.time)} · ${formatDay(hold.date, locale, salon.timezone)}`}
+              details={[
+                hold.serviceName,
+                hold.staffName,
+                durationText(staffDuration(hold.staffId), t.units),
+              ].join(' · ')}
+              salon={salon.name}
+              address={salonAddress(salon)}
+              move={t.visit.move}
+              busy={busy}
+              onMove={changeTime}
+            >
+              <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
+            </QuickVisit>
+            {hasQuestions ? (
+              <WishesRow
+                locale={locale}
+                summary={sameWishes ? rebookWords[locale].lastTime : wishesText}
+                details={sameWishes ? wishesText : undefined}
+                onPress={() => {
+                  if (!busy) setStep('wishes');
+                }}
+              />
+            ) : null}
+            <QuickPayment
+              label={visitCardWords[locale].toPay}
+              price={quickPrice}
+              oldPrice={quickOldPrice}
+              discount={heldPercent ? `−${heldPercent}%` : undefined}
+              a11yLabel={[
+                quickOldPrice && `${t.visit.price} ${quickOldPrice}`,
+                heldPercent && `${t.visit.discount} −${heldPercent}%`,
+                `${visitCardWords[locale].toPay} ${quickPrice}`,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            />
+          </>
+        ) : (step === 'details' || step === 'summary') && hold ? (
           <Card>
             <Text testID="booking-selection" aria-live="polite" style={styles.big}>
               {clock(hold.time)} · {formatDay(hold.date, locale, salon.timezone)}
@@ -1474,17 +1591,7 @@ export function BookingScreen(props: {
             )}
             <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
             <View style={{ flexDirection: 'row', marginLeft: -8 }}>
-              <Button
-                kind="link"
-                label={t.visit.move}
-                disabled={busy}
-                onPress={() => {
-                  setError('');
-                  setPayNotice(null);
-                  setCorrecting(false);
-                  setStep('time');
-                }}
-              />
+              <Button kind="link" label={t.visit.move} disabled={busy} onPress={changeTime} />
             </View>
           </Card>
         ) : null}
@@ -1707,7 +1814,7 @@ export function BookingScreen(props: {
               />
             ) : null}
 
-            {step === 'summary' && hasQuestions && (
+            {step === 'summary' && hasQuestions && !quick && (
               <View style={{ gap: 4 }}>
                 {[
                   wishes.mood && t.wishStep.bookingMood[wishes.mood],
@@ -1743,7 +1850,8 @@ export function BookingScreen(props: {
               }}
               onChoice={(value) => {
                 // Moving on by itself would cut off a photo being added.
-                if (!photosOpen && answeredWishChoices(value, questions)) setStep('summary');
+                if (!quick && !photosOpen && answeredWishChoices(value, questions))
+                  setStep('summary');
               }}
             />
             {wishPhotos}
@@ -1800,7 +1908,7 @@ export function BookingScreen(props: {
       {currentStep && (
         <StepFooter
           service={step === 'details' || step === 'summary' ? undefined : service?.name}
-          paymentHint={step === 'summary' ? b.salonPayment : undefined}
+          paymentHint={step === 'summary' && !quick ? b.salonPayment : undefined}
           price={price}
           // "150 120 zł": the currency once, as there is little room next to the button.
           oldPrice={
