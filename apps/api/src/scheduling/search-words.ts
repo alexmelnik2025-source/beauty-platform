@@ -192,6 +192,21 @@ const SKILL_WORDS: { skill: Skill; stems: Stem[] }[] = [
   },
 ];
 
+const trade = (specialty: Specialty): Stem[] =>
+  TRADES.filter((t) => t.specialties.includes(specialty)).flatMap((t) => stemsOf(t.words));
+
+const ABOUT: Record<Skill, Stem[]> = {
+  curly_hair: CUT,
+  long_hair: CUT,
+  fade: CUT,
+  kids: CUT,
+  beard_styling: BEARD,
+  blonde: stemsOf(TRADES.find((t) => t.words.startsWith('koloryz'))!.words),
+  grey_coverage: stemsOf(TRADES.find((t) => t.words.startsWith('koloryz'))!.words),
+  nail_art: trade('nails'),
+  sensitive_skin: trade('cosmetologist'),
+};
+
 /** Little words between the ones that matter: "a haircut for curly hair in Warsaw". */
 const LINKS = new Set(
   plain(`for with and in at to the do dla na z ze w we i lub u od для и і й та с со у в во на з із зі да
@@ -288,6 +303,8 @@ export type OfferWord = {
   others: Stem[];
   /** The salon marked it on the specialist, or the service's own name says it. */
   skill: Skill | null;
+  /** The services the skill is about: a master of curly hair is shown with a haircut, not a beard. */
+  about: Stem[];
 };
 
 const all = trades.flatMap((trade) => trade.stems);
@@ -314,7 +331,7 @@ const offerWord = (text: string): OfferWord => {
   const skill = skillOf(text);
   if (skill) {
     const { stems } = SKILL_WORDS.find((s) => s.skill === skill)!;
-    return { text, stems, specialties: [], others: [], skill };
+    return { text, stems, specialties: [], others: [], skill, about: ABOUT[skill] };
   }
   const named = (stems: Stem[], specialties: Specialty[], others: Stem[]) => ({
     text,
@@ -322,13 +339,14 @@ const offerWord = (text: string): OfferWord => {
     specialties,
     others: [...otherThan(specialties, stems), ...others],
     skill: null,
+    about: [],
   });
   if (begins(MEN, text)) return named(MEN, ['barber'], [...WOMEN, ...KIDS]);
   if (begins(WOMEN, text)) return named(WOMEN, ['hairdresser'], [...MEN, ...KIDS]);
   if (begins(BEARD, text)) return named(BEARD, ['barber'], CUT);
   if (begins(CUT, text)) return named(CUT, ['hairdresser', 'barber'], BEARD);
   const trade = meaning(text);
-  if (trade.stems.length === 0) return { text, ...trade, others: [], skill: null };
+  if (trade.stems.length === 0) return { text, ...trade, others: [], skill: null, about: [] };
   return named(trade.stems, trade.specialties, []);
 };
 
@@ -343,6 +361,23 @@ export function offerWords(q: string): OfferWord[] {
   if (!words.some((word) => word.stems.length > 0)) return words;
   return words.filter((word) => word.stems.length > 0 || !AROUND.has(word.text));
 }
+
+/** The same for skills chosen from the list with no words at all. */
+export const skillWords = (skills: Skill[]): OfferWord[] =>
+  skills.map((skill) => ({
+    text: skill,
+    stems: SKILL_WORDS.find((s) => s.skill === skill)?.stems ?? BEARD,
+    specialties: [],
+    others: [],
+    skill,
+    about: ABOUT[skill],
+  }));
+
+/** The name of the service says the skill itself: "Strzyżenie kręconych włosów". */
+export const saysSkill = (name: string, skill: Skill): boolean =>
+  plain(name)
+    .split(/[^\p{L}\p{N}]+/u)
+    .some((word) => begins(SKILL_WORDS.find((s) => s.skill === skill)?.stems ?? BEARD, word));
 
 /** The same search without the skills it names: "strzyżenie męskie kręcone" → "strzyżenie męskie". */
 export const withoutSkills = (q: string): string =>

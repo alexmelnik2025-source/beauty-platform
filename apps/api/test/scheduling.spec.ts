@@ -583,6 +583,68 @@ describe('staff specialties (task 11a, part 3)', () => {
   });
 });
 
+describe('staff skills (owner 02.01.2027)', () => {
+  const change = (staffId: string, auth: Record<string, string>, body: object) =>
+    ctx.http().patch(`${base}/staff/${staffId}`).set(auth).send(body);
+
+  it('kept with the same right as specialties, and public', async () => {
+    const { staffId } = await setupStaff([]);
+    const staff = await ctx.http().get(`${base}/staff/${staffId}`).set(owner.auth).expect(200);
+    expect(staff.body.skills).toEqual([]);
+    const updated = await change(staffId, owner.auth, {
+      version: staff.body.version,
+      skills: ['fade', 'curly_hair', 'fade'],
+    }).expect(200);
+    // Repeats are dropped; the order is always that of the list.
+    expect(updated.body.skills).toEqual(['curly_hair', 'fade']);
+    // A change of something else leaves them.
+    const other = await change(staffId, owner.auth, {
+      version: updated.body.version,
+      specialties: ['barber'],
+    }).expect(200);
+    expect(other.body.skills).toEqual(['curly_hair', 'fade']);
+    const created = await ctx
+      .http()
+      .post(`${base}/staff`)
+      .set(owner.auth)
+      .send({ displayName: 'Ola', skills: ['nail_art'] })
+      .expect(201);
+    expect(created.body.skills).toEqual(['nail_art']);
+    const unknown = await change(staffId, owner.auth, {
+      version: other.body.version,
+      skills: ['magic'],
+    }).expect(400);
+    expectError(unknown.body, 'VALIDATION_ERROR');
+
+    const current = await ctx.http().get(base).set(owner.auth).expect(200);
+    const loc = await ctx
+      .http()
+      .patch(base)
+      .set(owner.auth)
+      .send({ version: current.body.version, onlineBookingEnabled: true, ...LEGAL_TEXTS })
+      .expect(200);
+    const page = await ctx.http().get(`/v1/public/locations/${loc.body.slug}`).expect(200);
+    expect(page.body.staff[0]).toMatchObject({ id: staffId, skills: ['curly_hair', 'fade'] });
+
+    const member = await signUp(ctx, 'skilled@example.com');
+    await ctx.prisma.membership.create({
+      data: {
+        userId: member.userId,
+        organizationId: orgId,
+        role: 'staff',
+        locations: { create: [{ locationId }] },
+      },
+    });
+    await ctx.prisma.staffMember.update({
+      where: { id: staffId },
+      data: { userId: member.userId },
+    });
+    await change(staffId, member.auth, { version: other.body.version, skills: ['blonde'] }).expect(
+      403,
+    );
+  });
+});
+
 describe('salon profile on the booking page', () => {
   const patch = async (extra: Record<string, unknown>, auth = owner.auth) => {
     const current = await ctx.http().get(base).set(auth).expect(200);

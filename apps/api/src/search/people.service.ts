@@ -7,7 +7,7 @@ import {
   type FreeTime,
 } from '../scheduling/availability.service';
 import { visitPrice } from '../scheduling/happy-hours';
-import { offerWords } from '../scheduling/search-words';
+import { offerWords, skillWords } from '../scheduling/search-words';
 import { addDays, localToday, parseClock } from '../scheduling/time';
 import { offerMatch } from './offer-match';
 import type { SORTS } from './offers.schemas';
@@ -140,7 +140,7 @@ export class PeopleService {
     sort: Sort,
     page: { limit: number; offset?: number; perSalon?: number; spread?: boolean },
   ): Promise<Candidate[]> {
-    const words = c.q ? offerWords(c.q) : [];
+    const words = c.q ? offerWords(c.q) : skillWords(c.skills ?? []);
     const place = placeScope(c);
     if (c.currency) place.push(Prisma.sql`l.currency = ${c.currency}`);
     if (c.salon) place.push(Prisma.sql`l.slug = ${c.salon.toLowerCase()}`);
