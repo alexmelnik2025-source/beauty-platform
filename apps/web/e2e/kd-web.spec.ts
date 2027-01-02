@@ -89,6 +89,19 @@ async function cabinet(page: Page, currency = 'PLN') {
         },
       ],
     },
+    [`${ORG}/loyalty/results`]: {
+      from: '2026-10-02',
+      to: '2027-01-02',
+      wholeSalon: true,
+      currencies: [],
+      returns: {
+        days: 60,
+        from: '2026-08-04',
+        to: '2026-11-03',
+        withBonuses: { clients: 0, returned: 0, percent: null },
+        withoutBonuses: { clients: 0, returned: 0, percent: null },
+      },
+    },
     [`${ORG}/loyalty/transactions`]: [
       {
         id: 'h',

@@ -46,6 +46,7 @@ test('retry a failed photo list without losing the booking note', async ({ page 
   await page.getByLabel(pl.book.name, { exact: true }).fill('Anna Nowak');
   await page.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
   await button(pl.book.next).click();
+  await page.getByTestId('summary-wishes').click();
   const note = page.getByRole('textbox', { name: w.noteQ });
   await note.evaluate(() => {
     for (const sheet of document.styleSheets)

@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
+import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import {
   auditBase,
   expectAuditTextFits,
@@ -154,7 +155,7 @@ for (const locale of ['pl', 'ru'] as const) {
         await clean();
         await button('‹ ' + t.navigation.settings).click();
         await button(t.salon.photos).click();
-        await expectAuditTextFits(heading(t.salon.photos));
+        await expectAuditTextFits(heading(formWords[locale].photos));
         for (const n of ['1', '2']) {
           const name = fill(t.salon.photo, { n });
           const photo = page.getByRole('img', { name, exact: true });

@@ -31,6 +31,10 @@ function mockElement(props: ElementProps) {
   return React.Children.toArray(props.children).filter(React.isValidElement);
 }
 
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: () => null,
+  SafeAreaView: () => null,
+}));
 jest.mock('react-native', () => ({
   ...jest.requireActual<object>('react-native-web'),
   BackHandler: { addEventListener: () => ({ remove: jest.fn() }) },

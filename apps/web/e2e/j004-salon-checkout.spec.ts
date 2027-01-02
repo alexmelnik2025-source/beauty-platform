@@ -107,6 +107,7 @@ test('J004: settle salon visits by cash, card, equal split, transfer and other',
         });
         if (method === 'mixed')
           expect(visit).toMatchObject({ checkoutMethod: 'mixed', splitCashGrosze: 4001 });
+        await checkout.skip.click();
         await page.getByRole('button', { name: pl.visit.back, exact: true }).click();
       });
     }

@@ -62,7 +62,6 @@ it('shows the original week again after a long swipe and a calendar jump back', 
     cursor = 0;
     return nodes(
       WeekStrip({
-        strip: { current: null },
         date,
         today: start,
         locale: 'en',

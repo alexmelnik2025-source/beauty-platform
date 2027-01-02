@@ -145,5 +145,7 @@ test('salon sections and booking at 320px with double text', async ({ page }) =>
   await tap(tab('O salonie'));
   await tap(tab('Usługi'));
   await tap(button(page, service));
-  await expect(page.getByRole('textbox', { name: t.signIn.email })).toBeVisible();
+  // Nobody has to sign in to choose a time.
+  await expect(page.getByRole('heading', { name: t.book.chooseMaster })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: t.signIn.email })).toHaveCount(0);
 });

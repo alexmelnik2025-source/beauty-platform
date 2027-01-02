@@ -114,7 +114,7 @@ it('keeps the complete address and description scalable at 320px and 200% withou
   });
   expect(page.html).not.toContain('Empty category');
   expect(page.html).not.toContain('<img');
-  expect(page.html).toContain('0 ' + t.salon.countMany);
+  expect(page.html).toContain(t.salon.book);
   for (const value of [addressLine + ', 00-001 Warszawa', description, t.salon.noServices]) {
     const props = vi.mocked(Text).mock.calls.find(([p]) => p.children === value)?.[0];
     expect(props).toBeDefined();

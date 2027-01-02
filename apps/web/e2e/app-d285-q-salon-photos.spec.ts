@@ -69,6 +69,8 @@ test('a long caption leaves room for the photo and navigation at 200%', async ({
 });
 
 test('the unavailable thumbnail message fits at 200%', async ({ page }) => {
+  // A photo is asked for only when its place is on the screen.
+  await page.getByText('Fale', { exact: true }).scrollIntoViewIfNeeded();
   const message = page.getByText(pl.salon.photoUnavailable);
   await message.scrollIntoViewIfNeeded();
   await expect(message).toBeInViewport({ ratio: 1 });

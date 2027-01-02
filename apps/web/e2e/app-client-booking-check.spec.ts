@@ -123,7 +123,7 @@ for (const locale of ['pl', 'ru', 'uk', 'en', 'tr', 'sq'] as const) {
               footer.getByRole('button', { name: n === 4 ? b.reserve : b.next, exact: true }),
             );
           const summary = n >= 3 ? page.getByText(service.name + ' · ' + master) : footer;
-          await expect(summary).toContainText(/80\s*zł/);
+          await expect(footer).toContainText(/80\s*zł/);
           if (n > 2) await expect(summary).toContainText(master);
           if (n < 3) await wrapped(footer.getByText(service.name, { exact: true }));
           if (n === 4) await wrapped(summary);
@@ -206,13 +206,16 @@ for (const locale of ['pl', 'ru', 'uk', 'en', 'tr', 'sq'] as const) {
         expect(reserveBox.y).toBeLessThan(hintBox.y + hintBox.height);
         expect(reserveBox.y + reserveBox.height).toBeGreaterThan(priceBox.y);
         await expect(page.getByText(b.whoIsComing, { exact: true })).toHaveCount(0);
-        await expect(button(b.editContact)).toHaveText('');
-        for (const text of ['AN', 'Anna Nowak', '600100200', 'anna@example.com']) {
-          await expectAuditTextFits(page.getByText(text, { exact: true }));
-        }
-        await control(button(b.editContact));
+        // One row with the client: a tap on it opens the details.
+        const contact = page.getByTestId('summary-contact');
+        for (const text of ['Anna Nowak', '600100200'])
+          await expectAuditTextFits(contact.getByText(text, { exact: true }));
+        await expect(contact).toHaveAccessibleName(
+          [b.editContact, 'Anna Nowak', '600100200', 'anna@example.com'].join(', '),
+        );
+        await control(contact);
         await aboveFooter(page.getByText(b.agreementLead, { exact: false }));
-        await button(b.editContact).click();
+        await contact.click();
         await expect(heading(b.yourVisit)).toBeInViewport({ ratio: 0.99 });
         await control(footer.getByRole('button', { name: b.next, exact: true }));
         await expect(page.getByLabel(b.name, { exact: true })).toHaveValue('Anna Nowak');

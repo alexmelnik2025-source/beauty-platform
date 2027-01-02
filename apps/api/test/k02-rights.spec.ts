@@ -166,6 +166,15 @@ const EXTRA: Record<string, Json> = {
   [`POST ${LOC}/shop/integrations/base/import`]: { items: [{ externalId: '1' }] },
   [`POST ${LOC}/appointments/{appointmentId}/coupons`]: { couponId: NOBODY },
   [`PUT ${LOC}/reports/settlement`]: { snapshot: '0'.repeat(64) },
+  [`PUT ${LOC}/reports/plan-settings`]: {
+    version: 0,
+    from: '2100-01-01',
+    fullDayMinutes: 480,
+    amountGrosze: 1,
+    staff: [],
+    staffSeesOwn: false,
+    staffSeesAll: false,
+  },
   [`PUT ${LOC}/reports/till-close`]: { countedCashGrosze: 1000 },
   [`PUT ${LOC}/reports/commissions/{staffId}`]: { commissionPercent: 99 },
 };
@@ -643,6 +652,7 @@ describe('inside one company', () => {
     `GET ${LOC}/daily-report`,
     `GET ${LOC}/daily-report/settings`,
     `GET ${LOC}/reports/day-net`,
+    `GET ${LOC}/reports/plan-settings`,
     `GET ${LOC}/reports/sales-tax-settings`,
     `GET ${LOC}/reports/vat-settings`,
     `PATCH ${ORG}`,
@@ -655,7 +665,9 @@ describe('inside one company', () => {
     `POST ${ORG}/staff-categories`,
     `PUT ${LOC}/daily-report/settings`,
     `PUT ${LOC}/gift-voucher-settings`,
+    `PUT ${LOC}/invib/settings`,
     `PUT ${LOC}/reports/commissions/{staffId}`,
+    `PUT ${LOC}/reports/plan-settings`,
     `PUT ${LOC}/reports/sales-tax-settings`,
     `PUT ${LOC}/reports/vat-settings`,
   ];

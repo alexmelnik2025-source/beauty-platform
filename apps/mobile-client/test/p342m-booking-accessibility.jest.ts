@@ -226,10 +226,10 @@ it.each(['pl', 'ru'] as const)(
     button(b.reserve);
     expect([...texts].find((p) => p.testID === 'booking-selection')).toMatchObject({
       'aria-live': 'polite',
-      children: ['11:30', ' · ', second],
+      children: `11:30 · ${second}`,
     });
     expect([...texts].find((p) => p.role === 'group')?.accessibilityLabel).toBe(
-      `Haircut, Ewa, ${t.visit.price} ${price}, ${t.visit.discount} −20%, ${t.visit.toPay} ${formatPrice(8000, 'PLN', locale)}`,
+      `${t.visit.price} ${price}, ${t.visit.discount} −20%, ${t.visit.toPay} ${formatPrice(8000, 'PLN', locale)}`,
     );
     await press(b.back);
     expect(button('11:30').accessibilityState?.selected).toBe(true);

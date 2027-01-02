@@ -72,7 +72,6 @@ function strip(date: string) {
     act(() =>
       root.render(
         h(WeekStrip, {
-          strip: { current: null },
           date: selected,
           today: '2024-01-01',
           locale: 'en',

@@ -101,7 +101,7 @@ import { inWindow } from '../waitlist/waitlist-rules';
 import { visibleCustomers } from './customer-visibility';
 import { birthdayWindow, customerAnonymized, lockCustomerPhone, rhythm } from './customers.service';
 
-function mayReadColleagueHistory(m: MembershipContext): boolean {
+export function mayReadColleagueHistory(m: MembershipContext): boolean {
   return m.permissions.viewClientHistory && m.permissions.viewClientNotes;
 }
 

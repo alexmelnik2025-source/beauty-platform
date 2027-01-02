@@ -1,13 +1,15 @@
-import { channelOpen, publicationAllowed } from '../common/platform-access';
+import { publicationAllowed } from '../common/platform-access';
 import sharp from 'sharp';
-import { workFields, workPhoto } from './profile-photos.schemas';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { ownWork, ownWorkFields } from './profile-photos.schemas';
+import { isSigned, photoLink, PUBLIC_PHOTO } from '../invib/visible';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import type { PhotoResponse } from '../common/system.responses';
-import type { Prisma } from '../generated/prisma/client';
+import { APP_CONFIG, type AppConfig } from '../config/config';
+import type { PhotoCopyKind, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -29,6 +31,9 @@ export const salonGallery = {
   serviceId: null,
   artistId: null,
 } as const;
+
+/** N97: the gallery as everybody sees it. */
+export const publicGallery = { ...salonGallery, hiddenAt: null } as const;
 
 const photoFields = { id: true, contentType: true, sizeBytes: true, createdAt: true } as const;
 
@@ -185,6 +190,7 @@ export class PhotosService {
     private readonly prisma: PrismaService,
     private readonly access: LocationAccessService,
     private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async profile(m: MembershipContext, locationId: string) {
@@ -258,10 +264,35 @@ export class PhotosService {
     await this.findStaff(locationId, artistId);
     const rows = await this.prisma.photo.findMany({
       where: { locationId, artistId },
-      select: workFields,
+      select: ownWorkFields,
       orderBy: { createdAt: 'asc' },
     });
-    return rows.map(workPhoto);
+    return rows.map((row) => ownWork(row, this.config.JWT_ACCESS_SECRET));
+  }
+
+  /** N22: the works of the whole team at once; the salon's own list, not a second storage. */
+  async teamPortfolio(m: MembershipContext, userId: string, locationId: string) {
+    await this.access.readable(m, locationId);
+    const staff = await this.prisma.staffMember.findMany({
+      where: { locationId, OR: [{ active: true }, { portfolio: { some: {} } }] },
+      select: {
+        id: true,
+        displayName: true,
+        active: true,
+        userId: true,
+        photo: { select: { id: true } },
+        portfolio: { select: ownWorkFields, orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: [{ active: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return staff.map((s) => ({
+      staffId: s.id,
+      name: s.displayName,
+      photoUrl: s.photo && photoUrl(s.photo.id),
+      active: s.active,
+      editable: m.role !== 'staff' || s.userId === userId,
+      works: s.portfolio.map((row) => ownWork(row, this.config.JWT_ACCESS_SECRET)),
+    }));
   }
 
   async editPortfolio(
@@ -359,10 +390,14 @@ export class PhotosService {
     await this.access.readable(m, locationId);
     const photos = await this.prisma.photo.findMany({
       where: { locationId, ...salonGallery },
-      select: photoFields,
+      select: { ...photoFields, hiddenAt: true },
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
-    return photos.map(toPhoto);
+    // N97: one hidden after a complaint is seen here only.
+    return photos.map((p) => ({
+      ...toPhoto(p),
+      ...(p.hiddenAt && { url: photoLink(p.id, undefined, this.config.JWT_ACCESS_SECRET) }),
+    }));
   }
 
   async addSalonPhoto(
@@ -459,19 +494,35 @@ export class PhotosService {
   }
 
   /** The picture itself, for the public link. */
+  /**
+   * A picture, or a copy of it. Without a signature only what everybody may see; whether it may be
+   * kept long depends on whether it can be taken back.
+   */
   async file(
     photoId: string,
-  ): Promise<{ contentType: string; data: Uint8Array; artistId: string | null }> {
-    const photo = await this.prisma.photo.findUnique({
-      where: {
-        id: photoId,
-        staged: false,
-        OR: [{ artistId: null }, { location: channelOpen('invib') }],
+    { copy, exp, sig }: { copy?: PhotoCopyKind; exp?: string; sig?: string } = {},
+  ): Promise<{ contentType: string; data: Uint8Array; cache: 'year' | 'fresh' | 'none' }> {
+    const signed = sig !== undefined && isSigned(this.config.JWT_ACCESS_SECRET, photoId, exp, sig);
+    const photo = await this.prisma.photo.findFirst({
+      where: { id: photoId, ...(signed ? { staged: false } : PUBLIC_PHOTO) },
+      select: {
+        contentType: true,
+        data: !copy,
+        artistId: true,
+        copies: copy ? { where: { kind: copy }, select: { contentType: true, data: true } } : false,
       },
-      select: { contentType: true, data: true, artistId: true },
     });
-    if (!photo) throw notFound('Photo');
-    return photo;
+    // The whole photo stands in for a small copy that was never made.
+    const file = copy ? photo?.copies?.[0] : photo;
+    if (!photo || !file) {
+      if (photo && copy === 'small') return this.file(photoId, { exp, sig });
+      throw notFound('Photo');
+    }
+    return {
+      contentType: file.contentType,
+      data: file.data,
+      cache: signed ? 'none' : photo.artistId ? 'fresh' : 'year',
+    };
   }
 
   private async findStaff(locationId: string, staffId: string): Promise<void> {

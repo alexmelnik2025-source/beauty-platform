@@ -104,10 +104,9 @@ for (const locale of LOCALES) {
             await expect(badge).toHaveCount(0);
             continue;
           }
-          await expect(badge).toHaveCSS(
-            'background-color',
-            i === 0 ? 'rgb(17, 17, 17)' : 'rgb(226, 226, 226)',
-          );
+          // An outline on the salon's own colour; the last tier has a star.
+          await expect(badge).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+          await expect(badge).toHaveText(i === 0 ? '★ ' + tierName : tierName);
           await expect(badge).toHaveCSS('text-overflow', 'ellipsis');
           expect(await badge.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
           expect(

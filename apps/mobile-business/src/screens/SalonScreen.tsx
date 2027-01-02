@@ -3,7 +3,8 @@ import { inUsa, US_STATE_OPTIONS, phoneExample, usState } from '../american';
 import { listGap } from '../listGap';
 import { OfflineError } from '../network';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
-import { checkedPhotoType, Thumbnail } from './ProfilePhotos';
+import { Thumbnail } from './ProfilePhotos';
+import { checkedPhotoType } from '../salonPhotos';
 import * as ImagePicker from 'expo-image-picker';
 import {
   useCallback,
@@ -33,6 +34,7 @@ import {
   type Location,
   type SalonPhoto,
   type SalonProfileSteps,
+  type TeamPortfolio,
 } from '../api';
 import { allProfileSteps } from '../locales/salonProfileSteps';
 import { photosLeft, uploadErrorText } from '../salonPhotos';
@@ -61,9 +63,13 @@ import { LegalScreen } from './LegalScreen';
 import { SalonLanguagesScreen } from './SalonLanguagesScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
+import { HandyTimesSection } from './HandyTimesSection';
+import { handyWords } from '../handyTimes';
 import { WhoSettlesSection } from './WhoSettlesSection';
 import { SalesTaxScreen } from './SalesTaxScreen';
 import { salesTaxWords } from './salesTaxWords';
+import { DailyReportSettingsScreen } from './DailyReportSettingsScreen';
+import { dailyReportWords } from './dailyReportWords';
 import { VatSettingsScreen } from './VatSettingsScreen';
 import { dayNetWords } from './dayNetWords';
 import {
@@ -77,7 +83,9 @@ import {
   type SalonEdits,
   type StoredSalonEdits,
 } from './SalonDraft';
+import { formWords } from './productFormWords';
 import { SalonPlace } from './SalonPlace';
+import { StaffWorks, StaffWorksPage } from './StaffWorks';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -90,6 +98,7 @@ type SettingsSection =
   | 'languages'
   | 'country'
   | 'rules'
+  | 'handy'
   | 'questions'
   | 'legal'
   | 'photos';
@@ -111,11 +120,16 @@ const sectionFields: Partial<Record<SettingsSection, readonly (keyof SalonEdits)
   ],
   country: ['country', 'timezone', 'currency'],
   rules: ['minLeadMinutes', 'bookingHorizonDays', 'clientCancelDeadlineMinutes', 'slotStepMinutes'],
+  handy: ['handyTimesFirst'],
   questions: ['askMood', 'askDrink', 'drinks', 'drinkMenu', 'askNote'],
   legal: LEGAL_KEYS,
 };
 /** These draw their own pages and answer Android "back" themselves. */
-const ownPages: readonly (string | null)[] = ['vat', 'languages', 'legal'];
+const ownPages: readonly (string | null)[] = ['vat', 'dailyReport', 'languages', 'legal'];
+/** Settings that are not the salon's own fields and are saved on their own screen. */
+type OwnPage = 'vat' | 'dailyReport';
+const isOwnPage = (section: string | null): section is OwnPage =>
+  section === 'vat' || section === 'dailyReport';
 
 // A partial response must never become the baseline for the next edit.
 function checkLocation(value: Location, salon: SalonChoice, changes?: object) {
@@ -222,7 +236,7 @@ export function SalonScreen(props: {
   const { api, t, locale, salon, onBack, onRenamed } = props;
   const s = t.salon;
   const updateCurrency = useContext(SalonCurrencyContext);
-  const [section, setSection] = useState<SettingsSection | 'vat' | null>(
+  const [section, setSection] = useState<SettingsSection | OwnPage | null>(
     props.initialSection ?? null,
   );
   const [fieldProblem, setFieldProblem] = useState<FieldProblem | null>(null);
@@ -244,6 +258,12 @@ export function SalonScreen(props: {
   const [sentTo, setSentTo] = useState<SettingsSection | null>(null);
   /** Task 325: the salon's photos (null while loading) and the one waiting for "remove?". */
   const [photos, setPhotos] = useState<SalonPhoto[] | null>(null);
+  /** N22: "Zdjęcia" has two parts; `person` is the specialist whose works are open. */
+  const [photoTab, setPhotoTab] = useState<'salon' | 'staff'>('salon');
+  const [person, setPerson] = useState<{
+    who: TeamPortfolio[number];
+    adding: boolean;
+  } | null>(null);
   const [photoAttempt, setPhotoAttempt] = useState(0);
   const pendingPhotos = useRef<ImagePicker.ImagePickerAsset[]>([]);
   const [showAllSteps, setShowAllSteps] = useState(false);
@@ -303,7 +323,7 @@ export function SalonScreen(props: {
       !!section &&
       (section === sentTo
         ? draft.dirty
-        : section !== 'vat' && draft.changedIn(sectionFields[section] ?? [])),
+        : !isOwnPage(section) && draft.changedIn(sectionFields[section] ?? [])),
   );
   // These sections follow their own values, so typing does not redraw the whole screen.
   useSalonValue(draft, () =>
@@ -527,14 +547,16 @@ export function SalonScreen(props: {
     what:
       section === 'legal'
         ? t.settings.changed.online
-        : section && section !== 'photos'
-          ? t.settings.changed[section]
-          : '',
+        : section === 'handy'
+          ? t.settings.changed.rules
+          : section && section !== 'photos' && section !== 'dailyReport'
+            ? t.settings.changed[section]
+            : '',
     busy,
     save,
     discard: () => {
       if (section === sentTo) discard();
-      else if (section && section !== 'vat') draft?.revert(sectionFields[section] ?? []);
+      else if (section && !isOwnPage(section)) draft?.revert(sectionFields[section] ?? []);
       setError('');
       setFieldProblem(null);
       setDrinkErrors({});
@@ -553,7 +575,7 @@ export function SalonScreen(props: {
       setSentTo(null);
     });
   }
-  useBackButton(goBack, !ownPages.includes(section));
+  useBackButton(goBack, !ownPages.includes(section) && !person);
 
   useEffect(() => {
     if (fieldProblem) invalidInput.current?.focus();
@@ -944,6 +966,12 @@ export function SalonScreen(props: {
     { key: 'languages', icon: '◎', title: s.languages, hint: w.languages.hint },
     { key: 'country', icon: '◷', title: s.country, hint: s.timeZoneHint },
     { key: 'rules', icon: '▦', title: s.rules, hint: rulesHint },
+    {
+      key: 'handy',
+      icon: '◔',
+      title: handyWords[locale].title,
+      hint: form?.handyTimesFirst ? handyWords[locale].handy : handyWords[locale].equal,
+    },
     { key: 'questions', icon: '?', title: s.questions, hint: w.questions.hint },
     {
       key: 'legal',
@@ -960,8 +988,18 @@ export function SalonScreen(props: {
     title: taxed ? salesTaxWords[locale].title : dayNetWords[locale].settings,
     hint: taxed ? salesTaxWords[locale].hint : dayNetWords[locale].settingsHint,
   };
+  const dailyReport = {
+    key: 'dailyReport' as const,
+    icon: '▤',
+    title: dailyReportWords[locale].title,
+    hint: dailyReportWords[locale].menuHint,
+  };
   const menu = sections.flatMap((item) =>
-    item.key === 'accounting' && salon.role === 'owner' ? [item, vat] : [item],
+    item.key !== 'accounting'
+      ? [item]
+      : salon.role === 'owner'
+        ? [item, vat, dailyReport]
+        : [item, dailyReport],
   );
   const stepKeys = Object.keys(steps ?? {}) as (keyof SalonProfileSteps)[];
   const nextStep = stepKeys.find((key) => !steps?.[key]);
@@ -1005,6 +1043,17 @@ export function SalonScreen(props: {
         }}
       />
     );
+  if (section === 'dailyReport')
+    return (
+      <DailyReportSettingsScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        backLabel={t.navigation.settings}
+        onBack={goBack}
+      />
+    );
   if (section === 'languages')
     return (
       <SalonLanguagesScreen
@@ -1036,6 +1085,20 @@ export function SalonScreen(props: {
         {check.sheet}
       </>
     );
+  if (section === 'photos' && person)
+    return (
+      <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+        <StaffWorksPage
+          api={api}
+          t={t}
+          locale={locale}
+          salon={salon}
+          person={person.who}
+          adding={person.adding}
+          onBack={() => setPerson(null)}
+        />
+      </ScrollView>
+    );
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -1052,7 +1115,7 @@ export function SalonScreen(props: {
           />
         </View>
         {selected ? (
-          <Heading>{selected.title}</Heading>
+          <Heading>{selected.key === 'photos' ? formWords[locale].photos : selected.title}</Heading>
         ) : (
           <SettingsHeading>{t.navigation.settings}</SettingsHeading>
         )}
@@ -1076,9 +1139,14 @@ export function SalonScreen(props: {
               const open =
                 key === 'images' || key === 'services'
                   ? profileLink(props.openServices)
-                  : key === 'hours' || key === 'portraits' || key === 'portfolio'
+                  : key === 'hours' || key === 'portraits'
                     ? profileLink(props.openTeam)
-                    : () => setSection(key === 'cover' || key === 'salon' ? 'photos' : 'details');
+                    : () => {
+                        setPhotoTab(key === 'portfolio' ? 'staff' : 'salon');
+                        setSection(
+                          ['cover', 'salon', 'portfolio'].includes(key) ? 'photos' : 'details',
+                        );
+                      };
               return (
                 <Button
                   key={key}
@@ -1111,7 +1179,41 @@ export function SalonScreen(props: {
             {info}
           </Text>
         ) : null}
-        {selected?.key === 'photos' ? (
+        {selected?.key === 'photos' && (
+          <View
+            role="radiogroup"
+            accessibilityLabel={formWords[locale].photos}
+            style={styles.photoTabs}
+          >
+            {(
+              [
+                ['salon', t.mySpace.salon],
+                ['staff', t.happyHours.staff],
+              ] as const
+            ).map(([tab, label]) => (
+              <Pressable
+                key={tab}
+                role="radio"
+                accessibilityLabel={label}
+                aria-checked={photoTab === tab}
+                disabled={uploading || deletingPhoto}
+                onPress={() => setPhotoTab(tab)}
+                style={[styles.photoTab, photoTab === tab && styles.photoTabOn]}
+              >
+                <Text style={photoTab === tab ? styles.value : styles.muted}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+        {selected?.key === 'photos' && photoTab === 'staff' ? (
+          <StaffWorks
+            api={api}
+            salon={salon}
+            t={t}
+            locale={locale}
+            onOpen={(who, adding) => setPerson({ who, adding })}
+          />
+        ) : selected?.key === 'photos' ? (
           <Card>
             <Text style={styles.section}>{s.photos}</Text>
             <Text style={styles.small}>{s.photosHint}</Text>
@@ -1374,6 +1476,7 @@ export function SalonScreen(props: {
                   }
                 />
               ),
+              handy: () => <HandyTimesSection draft={draft} locale={locale} />,
               questions: () => (
                 <BookingQuestionsSection
                   draft={draft}
@@ -1584,6 +1687,21 @@ const choiceGaps = listGap(2);
 const styles = themedStyles(() => ({
   invalid: { borderColor: colors.danger },
   measure: { position: 'absolute', opacity: 0, fontSize: 16 },
+  photoTabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.soft,
+    borderRadius: 14,
+    padding: 4,
+  },
+  photoTab: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  photoTabOn: { backgroundColor: colors.card },
   settingsRow: {
     minHeight: 56,
     flexDirection: 'row',

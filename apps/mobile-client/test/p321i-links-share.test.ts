@@ -30,12 +30,13 @@ it('accepts a default port and ignores empty tracking parameters', () => {
 });
 
 it.each([
-  ['service&staff=', undefined],
-  ['service=&staff=' + id, { staffId: id }],
-  ['service=' + id + '&staff=+', { serviceId: id }],
-  ['service=&%73ervice=' + id + '&staff=' + id, { staffId: id }],
-])('keeps only unambiguous nonempty presets for %s', (query, preset) => {
-  expect(parseDeepLink(salon.url + '?' + query)).toEqual({ slug: 'studio', preset });
+  ['service&staff=', {}],
+  // Only a specialist is known: their own page opens (N21).
+  ['service=&staff=' + id, { specialist: id }],
+  ['service=' + id + '&staff=+', { preset: { serviceId: id } }],
+  ['service=&%73ervice=' + id + '&staff=' + id, { specialist: id }],
+])('keeps only unambiguous nonempty presets for %s', (query, found) => {
+  expect(parseDeepLink(salon.url + '?' + query)).toEqual({ slug: 'studio', ...found });
 });
 
 it('reports failure when both browser APIs are blocked', async () => {

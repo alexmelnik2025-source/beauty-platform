@@ -10,6 +10,7 @@ import { fill, type Dictionary } from '../i18n';
 import { Button, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { visitCount } from './calendarHeaderWords';
 import { ClientScreen } from './ClientScreen';
+import type { NewVisitPreset } from '../waitlist';
 import type { SalonChoice } from './SalonsScreen';
 import { themedStyles } from '../theme';
 
@@ -25,6 +26,8 @@ type Props = {
   locale: Locale;
   salon: SalonChoice;
   timeZone: string;
+  /** N11: "Powtórz" on the photos of a client. */
+  onBookAgain?: (preset: NewVisitPreset) => void;
   onBack: () => void;
 };
 
@@ -154,6 +157,7 @@ function MyClientsList(props: Props) {
         salon={salon}
         id={openId}
         timeZone={timeZone}
+        onBookAgain={props.onBookAgain}
         onBack={() => setOpenId(null)}
       />
     );

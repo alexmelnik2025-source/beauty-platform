@@ -34,6 +34,9 @@ interface SessionValue {
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
+/** Sign-out of a platform administrator who has no salon; null = there is a salon. */
+const PanelOnlyContext = createContext<(() => Promise<void>) | null>(null);
+export const usePanelOnly = () => useContext(PanelOnlyContext);
 
 interface Onboarding {
   company: Pick<Organization, 'id' | 'name' | 'country'> | null;
@@ -115,8 +118,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname() ?? '';
   const onboarding = pathname.endsWith('/app/onboarding');
+  // N94: the platform panel needs no salon of its own.
+  const panel = pathname.includes('/app/admin');
   const [value, setValue] = useState<Omit<SessionValue, 'setLocationId' | 'reload' | 'signOut'>>();
   const [setup, setSetup] = useState<Onboarding>();
+  const [panelOnly, setPanelOnly] = useState(false);
 
   const [failure, setFailure] = useState<{ action: 'load' | 'logout'; error: unknown }>();
   const load = useCallback(async () => {
@@ -161,8 +167,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
+    const noSalon = () => {
+      setPanelOnly(me.isPlatformAdmin);
+      if (panel && me.isPlatformAdmin) return;
+      router.replace(`/${locale}/app/${me.isPlatformAdmin ? 'admin/sellers' : 'onboarding'}`);
+    };
     if (!org) {
-      router.replace(`/${locale}/app/onboarding`);
+      noSalon();
       return;
     }
     remember('bp.org', org.id);
@@ -172,10 +183,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ]);
     const location = locations.find((l) => l.id === remember('bp.loc')) ?? locations[0];
     if (!location) {
-      router.replace(`/${locale}/app/onboarding`);
+      noSalon();
       return;
     }
     setSetup(undefined);
+    setPanelOnly(false);
     setValue({
       me,
       orgId: org.id,
@@ -185,7 +197,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       locations,
       location,
     });
-  }, [locale, onboarding, router]);
+  }, [locale, onboarding, panel, router]);
 
   const open = useCallback(async () => {
     setFailure(undefined);
@@ -256,6 +268,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     ) : (
       <Spinner />
     );
+  if (panel && panelOnly) {
+    return <PanelOnlyContext.Provider value={signOut}>{children}</PanelOnlyContext.Provider>;
+  }
   if (!full || !words) return <Spinner />;
   return (
     <I18nProvider locale={locale} t={words}>

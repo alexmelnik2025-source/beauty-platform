@@ -6,6 +6,7 @@ import { stepCalendarDay } from './calendar-day-navigation';
 import { waitForEmail } from './mailpit';
 import { openBusinessTeamHours, serveApp } from './mobile-app';
 import { pickDay, saveDates } from './schedule-form';
+import { openWeek } from './calendar-panel';
 
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true });
 let app: Awaited<ReturnType<typeof serveApp>>;
@@ -58,8 +59,9 @@ async function openSalon(request: APIRequestContext, page: Page, displayName: st
   const code = await waitForEmail(email, /Kod logowania do aplikacji salonu/);
   await page.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
   await button('Zaloguj się').click();
-  await expect(button('Dziś')).toBeVisible();
+  await expect(page.getByTestId('calendar-date')).toBeVisible();
   await page.addStyleTag({ content: 'html { -webkit-text-size-adjust: 200% !important; }' });
+  await openWeek(page);
   const today = (await page
     .getByTestId(/^week-\d{4}-\d{2}-\d{2}$/)
     .getAttribute('data-testid'))!.slice(5);

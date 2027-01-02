@@ -6,6 +6,8 @@ import { Module } from '@nestjs/common';
 import { BookingModule } from '../booking/booking.module';
 import { AdminBookingFunnelController } from './booking-funnel.controller';
 import { AdminOutboxController } from './admin.controller';
+import { PanelAccessController } from './panel-access.controller';
+import { PanelAccessService } from './panel-access.service';
 import { PanelController } from './panel.controller';
 import { PlatformAdminGuard } from './platform-admin.guard';
 import { SellerReviewController } from './seller-review.controller';
@@ -17,11 +19,12 @@ import { SellerReviewController } from './seller-review.controller';
     SalonAccessController,
     CosmeticsReviewController,
     AdminOutboxController,
+    PanelAccessController,
     AdminBookingFunnelController,
     PanelController,
     LocationReviewController,
     SellerReviewController,
   ],
-  providers: [PlatformAdminGuard],
+  providers: [PlatformAdminGuard, PanelAccessService],
 })
 export class AdminModule {}

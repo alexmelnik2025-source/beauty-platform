@@ -1,7 +1,7 @@
 import { openImport, backToSettings } from './product-import';
-import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
+import { formWords } from '../../mobile-business/src/screens/productFormWords';
 import {
   auditBase,
   expectAuditTextFits,
@@ -282,7 +282,9 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
             t.salon.photos,
           ]) {
             await button(section).click();
-            await expectAuditTextFits(heading(section));
+            await expectAuditTextFits(
+              heading(section === t.salon.photos ? formWords[locale].photos : section),
+            );
             if (section === t.salon.photos) await expect(text(t.salon.photosNone)).toBeVisible();
             await button('‹ ' + t.navigation.settings).click();
           }

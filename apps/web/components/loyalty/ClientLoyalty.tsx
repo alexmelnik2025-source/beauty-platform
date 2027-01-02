@@ -157,6 +157,9 @@ export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId
           <span className="chip">
             {account.tier.current
               ? fill(t.loyalty.tierCurrent, { name: account.tier.current.name }) +
+                ((account.tier.current.bonusTenths ?? 10) > 10
+                  ? ` · ×${(account.tier.current.bonusTenths! / 10).toLocaleString(tag)}`
+                  : '') +
                 (account.tier.current.discountPercent
                   ? ` · −${account.tier.current.discountPercent}%`
                   : '')

@@ -19,6 +19,8 @@ jest.mock('../src/ui', () => ({
   Button: jest.fn(() => null),
   colors: {},
 }));
+// The QR code is SVG, which this test DOM cannot draw.
+jest.mock('../src/QrView', () => ({ QrView: () => null }));
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   jest.clearAllMocks();
@@ -130,7 +132,7 @@ it('exposes pending copy, blocks both actions and lets the user retry', async ()
   await act(async () => finish());
   expect(button(w.copy).busy).toBe(false);
   expect(button(w.share).disabled).toBe(false);
-  expect(status()?.children).toBe(w.copied);
+  expect(status()?.children).toBe(w.linkCopied);
   await act(async () => button(w.copy).onPress());
   expect(writeText).toHaveBeenCalledTimes(2);
 });
@@ -159,6 +161,6 @@ it('keeps the code readable and identifies both actions at 320px and 200% text',
     if (typeof style?.flexBasis === 'number')
       expect(style.flexBasis).toBeLessThanOrEqual(width / fontScale);
   }
-  expect(button(w.copy).a11yLabel).toBe(`${w.copy}: ${w.yourCode}, Studio`);
+  expect(button(w.copy).a11yLabel).toBe(`${w.copy}: ${w.link}, Studio`);
   expect(button(w.share).a11yLabel).toBe(`${w.share}: ${w.title}, Studio`);
 });

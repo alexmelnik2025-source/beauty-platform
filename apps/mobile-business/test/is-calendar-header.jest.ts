@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { Children, isValidElement, type ReactNode } from 'react';
-import { dayTitle } from '../src/day';
+import { dayHeading, dayTitle } from '../src/day';
 import { DICTIONARIES, LOCALES } from '../src/i18n';
 import { CalendarHeader } from '../src/screens/CalendarHeader';
 import { calendarHeaderWords } from '../src/screens/calendarHeaderWords';
@@ -18,6 +18,7 @@ jest.mock('../src/calendarNavigation', () => ({ useCalendarNavigation: () => moc
 
 // Preserve the header's month picker between shallow renders.
 let mockMonth: string | null;
+let mockPanel: boolean;
 const mockNavigation = {
   open: jest.fn(),
   jump: { current: {} as object | null },
@@ -25,12 +26,11 @@ const mockNavigation = {
 };
 jest.mock('react', () => ({
   ...jest.requireActual<typeof import('react')>('react'),
-  useId: () => 'hours-id',
   useRef: (current: unknown) => ({ current }),
   useMemo: (compute: () => unknown) => compute(),
   useEffect: () => undefined,
   useLayoutEffect: () => undefined,
-  // Only the month starts empty. The week strip keeps its own state for one render.
+  // Only the month starts empty and only the panel starts closed. The week strip keeps its own state for one render.
   useState: (initial: unknown) =>
     initial === null
       ? [
@@ -39,7 +39,14 @@ jest.mock('react', () => ({
             mockMonth = month;
           },
         ]
-      : [initial, () => undefined],
+      : initial === false
+        ? [
+            mockPanel,
+            (open: boolean) => {
+              mockPanel = open;
+            },
+          ]
+        : [initial, () => undefined],
 }));
 
 type NodeProps = {
@@ -83,6 +90,7 @@ function content(node: NodeProps): string {
 
 function header(locale: (typeof LOCALES)[number]) {
   mockMonth = null;
+  mockPanel = false;
   mockNavigation.jump.current = { date: '2026-12-01' };
   mockNavigation.open.mockClear();
   const props = {
@@ -102,6 +110,8 @@ function header(locale: (typeof LOCALES)[number]) {
     onDate: jest.fn(),
     onStaff: jest.fn(),
     onSummary: jest.fn(),
+    weekPinned: true,
+    onPinWeek: jest.fn(),
     onBell: jest.fn(),
     onWeek: jest.fn(),
   };
@@ -128,65 +138,58 @@ function selected(node: NodeProps, value: boolean) {
   });
 }
 
-const dates = {
-  pl: ['31 grudnia', 'czwartek'],
-  uk: ['31 грудня', 'четвер'],
-  ru: ['31 декабря', 'четверг'],
-  en: ['31 December', 'Thursday'],
-  lt: ['gruodžio 31 d.', 'ketvirtadienis'],
-  de: ['31. Dezember', 'Donnerstag'],
-  fr: ['31 décembre', 'jeudi'],
-  es: ['31 de diciembre', 'jueves'],
-  it: ['31 dicembre', 'giovedì'],
-  pt: ['31 de dezembro', 'quinta-feira'],
-  lv: ['31. decembris', 'Ceturtdiena'],
-  et: ['31. detsember', 'neljapäev'],
-  cs: ['31. prosince', 'čtvrtek'],
-  sk: ['31. decembra', 'štvrtok'],
-  nl: ['31 december', 'donderdag'],
-  ro: ['31 decembrie', 'joi'],
-  bg: ['31 декември', 'четвъртък'],
-  hr: ['31. prosinca', 'četvrtak'],
-  sl: ['31. december', 'četrtek'],
-  da: ['31. december', 'torsdag'],
-  sv: ['31 december', 'torsdag'],
-  fi: ['31. joulukuuta', 'torstai'],
-  el: ['31 Δεκεμβρίου', 'Πέμπτη'],
-  hu: ['december 31.', 'csütörtök'],
-} as const;
-
 describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
   const t = DICTIONARIES[locale];
   const words = calendarHeaderWords[locale];
-  const [date, weekday] = dates[locale];
+  const date = dayHeading('2026-12-31', locale);
 
-  it('distinguishes the selected date from today and announces the full day', () => {
+  it('shows the whole day, marks today for a screen reader and keeps the picked day', () => {
     const { props, render } = header(locale);
     const view = render();
-    expect(content(view.button(date))).toBe(date + ' ⌄');
     const heading = view.find((node) => node.accessibilityRole === 'header');
-    expect(heading.accessibilityLabel).toBe(dayTitle(props.date, locale));
-    expect(content(heading)).toBe(weekday + ' · ' + props.hours);
-    selected(view.button(dayTitle(props.date, locale)), true);
-    const today = view.button(dayTitle(props.today, locale));
+    expect(content(heading)).toBe(date + ' ⌄');
+    expect(date.toLowerCase()).toBe(dayTitle(props.date, locale).toLowerCase());
+    selected(view.byId('day-' + props.date), true);
+    const today = view.byId('day-' + props.today);
     selected(today, false);
     today.onPress!();
     expect(props.onDate.mock.calls).toEqual([[props.today]]);
     props.date = props.today;
-    expect(content(render().button(t.day.today))).toBe(t.day.today + ' ⌄');
+    const label = dayHeading(props.today, locale);
+    expect(content(render().button(t.day.today + ' · ' + label))).toBe(label + ' ⌄');
   });
 
-  it('describes the day with its visible hours only when available', () => {
+  it('opens the week, the hours and the load from the date and closes them again', () => {
     const { props, render } = header(locale);
-    const view = render();
-    const heading = view.find((node) => node.accessibilityRole === 'header');
-    const id = heading['aria-describedby'];
-    expect(id).toBeTruthy();
-    expect(content(view.find((node) => node.nativeID === id))).toBe(props.hours);
+    props.weekPinned = false;
+    const has = (id: string) => render().tree.some((node) => node.testID === id);
+    expect(has('week-pages') || has('calendar-panel')).toBe(false);
+    render().byId('calendar-date').onPress!();
+    const open = render();
+    expect(open.byId('calendar-date')['aria-expanded']).toBe(true);
+    open.byId('week-pages');
+    expect(content(open.byId('calendar-hours'))).toBe(props.hours);
+    open.button(t.week.open);
     props.hours = '';
-    expect(
-      render().find((node) => node.accessibilityRole === 'header')['aria-describedby'],
-    ).toBeUndefined();
+    expect(content(render().byId('calendar-hours')).trim()).toBe('');
+    render().byId('calendar-date').onPress!();
+    expect(has('week-pages') || has('calendar-panel')).toBe(false);
+  });
+
+  it('pins the week so that it stays when the panel is closed', () => {
+    const { props, render } = header(locale);
+    props.weekPinned = false;
+    render().byId('calendar-date').onPress!();
+    const pin = render().button(words.pinWeek);
+    selected(pin, false);
+    pin.onPress!();
+    expect(props.onPinWeek.mock.calls).toEqual([[true]]);
+    props.weekPinned = true;
+    selected(render().button(words.pinWeek), true);
+    render().byId('calendar-date').onPress!();
+    const closed = render();
+    closed.byId('week-pages');
+    expect(closed.tree.some((node) => node.testID === 'calendar-panel')).toBe(false);
   });
 
   it('keeps enlarged weekday labels within their day', () => {
@@ -203,7 +206,7 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
 
   it('skips redundant weekday labels in the month picker', () => {
     const { render } = header(locale);
-    render().byId('calendar-date').onPress!();
+    render().byId('day-2026-12-31').onPress!();
     const labels = nodes(render().byId('calendar-month').children)[0]!;
     expect(labels['aria-hidden']).toBe(true);
   });
@@ -211,7 +214,7 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
   it('commits a swipe once if the same momentum end arrives twice before render', () => {
     const { props, render } = header(locale);
     const strip = render().byId('week-pages');
-    const end = { nativeEvent: { contentOffset: { x: (WEEKS + 1) * (320 - 24), y: 0 } } };
+    const end = { nativeEvent: { contentOffset: { x: (WEEKS + 1) * 308, y: 0 } } };
     strip.onMomentumScrollEnd!(end);
     strip.onMomentumScrollEnd!(end);
     expect(props.onDate.mock.calls).toEqual([['2027-01-07']]);
@@ -220,7 +223,7 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
   it('commits a week only when the strip rests on another page', () => {
     const { props, render } = header(locale);
     const at = (page: number) => ({
-      nativeEvent: { contentOffset: { x: (WEEKS + page) * (320 - 24), y: 0 } },
+      nativeEvent: { contentOffset: { x: (WEEKS + page) * 308, y: 0 } },
     });
     for (const [page, days] of [
       [-1, ['2026-12-24']],
@@ -256,11 +259,11 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
 
   it('browses months across New Year without selecting until a day is pressed', () => {
     const { props, render } = header(locale);
-    const trigger = render().button(date);
-    expect(trigger['aria-expanded']).toBe(false);
-    trigger.onPress!();
+    const sheetOpen = () => render().tree.some((node) => node.testID === 'calendar-month');
+    render().byId('calendar-date').onPress!();
+    expect(sheetOpen()).toBe(false);
+    render().button(t.week.month).onPress!();
     const sheet = render();
-    expect(sheet.button(date)['aria-expanded']).toBe(true);
     selected(sheet.byId('pick-' + props.date), true);
     sheet.button(t.day.nextMonth).onPress!();
     const january = render();
@@ -279,19 +282,21 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
     expect(day.accessibilityLabel).toBe(dayTitle('2026-12-12', locale));
     day.onPress!();
     expect(props.onDate.mock.calls).toEqual([['2026-12-12']]);
-    expect(render().button(date)['aria-expanded']).toBe(false);
+    expect(sheetOpen()).toBe(false);
   });
 
   it('opens the picker from the active day, supports cancel and returns to today', () => {
     const { props, render } = header(locale);
-    render().button(dayTitle(props.date, locale)).onPress!();
+    const sheetOpen = () => render().tree.some((node) => node.testID === 'calendar-month');
+    render().byId('day-' + props.date).onPress!();
+    expect(sheetOpen()).toBe(true);
     render().button(t.visit.close).onPress!();
-    expect(render().button(date)['aria-expanded']).toBe(false);
+    expect(sheetOpen()).toBe(false);
     expect(props.onDate).not.toHaveBeenCalled();
-    render().button(date).onPress!();
+    render().byId('day-' + props.date).onPress!();
     render().button(t.day.today).onPress!();
     expect(props.onDate.mock.calls).toEqual([[props.today]]);
-    expect(render().button(date)['aria-expanded']).toBe(false);
+    expect(sheetOpen()).toBe(false);
   });
 
   it('selects a specialist or all staff and hides filters without permission', () => {
@@ -319,13 +324,14 @@ describe.each(LOCALES)('CalendarHeader (%s)', (locale) => {
 
   it('opens the week without a stale jump and exposes summary and notification actions', () => {
     const { props, render } = header(locale);
+    render().byId('calendar-date').onPress!();
     const view = render();
     view.button(t.week.open).onPress!();
     expect(mockNavigation.jump.current).toBeNull();
     expect(mockNavigation.open.mock.calls).toEqual([['week']]);
     expect(props.onWeek).toHaveBeenCalledTimes(1);
-    expect(content(view.byId('calendar-summary'))).toContain(words.title + props.summary);
-    view.button(words.open + ' · ' + words.title).onPress!();
+    expect(content(view.byId('calendar-summary'))).toBe(props.summary + '›');
+    view.button([words.open, words.title, props.summary].join(' · ')).onPress!();
     expect(props.onSummary).toHaveBeenCalledTimes(1);
     view.button(t.notifications.open).onPress!();
     expect(props.onBell).toHaveBeenCalledTimes(1);

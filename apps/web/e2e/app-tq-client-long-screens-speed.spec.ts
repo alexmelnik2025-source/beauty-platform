@@ -134,7 +134,7 @@ test('bonus history opens, scrolls and collapses', async ({ page }) => {
   const last = page.getByText(/Bonus 200$/);
   await last.waitFor();
   await reach(last);
-  await page.getByRole('button', { name: t.bonuses.hideHistory }).click();
+  await page.getByRole('button', { name: t.bonuses.tab, exact: true }).click();
   await expect(last).toHaveCount(0);
 });
 test('500 salon reviews scroll to the last review', async ({ page }) => {

@@ -6,6 +6,7 @@ import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
 import { serveApp } from './mobile-app';
 import { backInShop, openShopSettings } from './shop-screens';
+import { openWeek } from './calendar-panel';
 
 let api: APIRequestContext;
 let salon: Awaited<ReturnType<typeof createRoleSalon>>;
@@ -72,6 +73,7 @@ for (const locale of ['pl', 'en'] as const) {
           await expect(addBlock).toHaveCount(0);
           await button(t.day.actions).click();
         }
+        await openWeek(page);
         await button(t.week.open).click();
         await screen(t.week.open);
         await button(t.week.back).click();

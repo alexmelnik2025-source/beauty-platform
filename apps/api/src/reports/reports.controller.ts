@@ -86,6 +86,15 @@ import {
   type VatSettingsInput,
   type VatSettingsResponse,
 } from './vat-settings.service';
+import {
+  type DayPlan,
+  dayPlanSchema,
+  type PlanSettings,
+  planSettingsSchema,
+  type SavePlan,
+  savePlanSchema,
+  SalonPlanService,
+} from './salon-plan.service';
 
 const locationIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Location') });
 const staffIdPipe = new ParseUUIDPipe({ exceptionFactory: () => notFound('Staff member') });
@@ -102,6 +111,7 @@ export class ReportsController {
     private readonly commissions: CommissionsService,
     private readonly vat: VatSettingsService,
     private readonly salesTax: SalesTaxSettingsService,
+    private readonly plan: SalonPlanService,
   ) {}
 
   @Get()
@@ -212,6 +222,50 @@ export class ReportsController {
     @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
   ): Promise<DayReport> {
     return this.reports.dayReport(m, auth.userId, locationId, query.date);
+  }
+
+  @Get('plan')
+  @ApiOperation({
+    summary: '"Plan na dziś": the target, what is booked and what is earned on a salon-local day',
+    description:
+      'The whole salon for owners, managers and staff with the reports. A specialist gets their own or the whole plan only when the owner allowed it; otherwise visible is false and there are no numbers.',
+  })
+  @ApiQuery({ name: 'date', example: '2027-01-02' })
+  @ApiZodResponse(dayPlanSchema)
+  dayPlan(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Query(new ZodValidationPipe(tillCloseQuerySchema)) query: TillCloseQuery,
+  ): Promise<DayPlan> {
+    return this.plan.day(m, auth.userId, locationId, query.date);
+  }
+
+  @Get('plan-settings')
+  @ApiOperation({ summary: '"Cele": what a full day should bring, by specialist (owner only)' })
+  @ApiZodResponse(planSettingsSchema)
+  planSettings(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+  ): Promise<PlanSettings> {
+    return this.plan.settings(m, locationId);
+  }
+
+  @Put('plan-settings')
+  @ApiOperation({
+    summary: 'Save the salon’s plan from a day on (owner only)',
+    description:
+      'Days before `from` keep their target. 409 VERSION_CONFLICT when somebody saved first.',
+  })
+  @ApiZodBody(savePlanSchema)
+  @ApiZodResponse(planSettingsSchema)
+  savePlan(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', locationIdPipe) locationId: string,
+    @Body(new ZodValidationPipe(savePlanSchema)) body: SavePlan,
+  ): Promise<PlanSettings> {
+    return this.plan.save(m, auth.userId, locationId, body);
   }
 
   @Get('vat-settings')

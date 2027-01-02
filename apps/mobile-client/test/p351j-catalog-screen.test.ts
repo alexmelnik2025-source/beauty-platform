@@ -69,8 +69,8 @@ vi.mock('../src/ui', () => ({
   Heading: () => null,
   ErrorText: message,
   LoadingCards: ({ label }: { label: string }) => message({ children: label }),
-  Pressable: (props: typeof filter) => {
-    filter = props;
+  Pressable: (props: typeof filter & { testID?: string }) => {
+    if (props.testID === 'catalog-filters') filter = props;
     return null;
   },
 }));
@@ -172,6 +172,7 @@ async function mount(
         onSearched: vi.fn(),
         onClearHistory: vi.fn(),
         onTime: vi.fn(),
+        onWork: vi.fn(),
         onBook: vi.fn(),
         ...initial,
       }),

@@ -5,8 +5,6 @@ import { addDays, bookingUrl } from '../../mobile-client/src/api';
 import { formatDay } from '../../mobile-client/src/format';
 import { freshAddress } from './addresses';
 import { createRoleSalon } from './app-roles-business-fixture';
-import { waitForEmail } from './mailpit';
-import { DICTIONARIES as clientWords } from '../../mobile-client/src/i18n';
 import { seedBusinessLocale } from './business-locale';
 import { expandBusinessRow, serveApp } from './mobile-app';
 import { pickDay, saveDates, setHours } from './schedule-form';
@@ -109,14 +107,7 @@ for (const locale of ['pl', 'de'] as const)
             await expect(service).toHaveAccessibleDescription(/65,50\s*zł/);
             await service.click();
             await fits(customer);
-            const signIn = clientWords[locale].signIn;
-            const email = 'n115-' + site.id + '@example.com';
-            await customer.getByRole('textbox', { name: signIn.email, exact: true }).fill(email);
-            await button(customer, signIn.sendCode).click();
-            const mail = await waitForEmail(email, /./);
-            const code = /\b\d{6}\b/.exec(mail.text)![0];
-            await customer.getByRole('textbox', { name: signIn.code, exact: true }).fill(code);
-            await button(customer, signIn.confirm).click();
+            // The client signs in at the end of the booking: the prices and free times come first.
             await expect(
               customer.getByRole('button', { name: /^EJ Colleague/ }),
             ).toHaveAccessibleName(/90\s*zł/);

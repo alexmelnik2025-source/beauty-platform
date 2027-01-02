@@ -58,6 +58,19 @@ test.beforeEach(async ({ page }) => {
       activeBalanceGrosze: 2000,
       expiringSoon: { count: 0, until: '2026-12-10' },
     },
+    'loyalty/results': {
+      from: '2026-04-02',
+      to: '2026-07-02',
+      wholeSalon: true,
+      currencies: [],
+      returns: {
+        days: 60,
+        from: '2026-02-01',
+        to: '2026-05-03',
+        withBonuses: { clients: 0, returned: 0, percent: null },
+        withoutBonuses: { clients: 0, returned: 0, percent: null },
+      },
+    },
     'gift-vouchers/a': { voucher: a, uses: [] },
     'gift-vouchers/b': { voucher: b, uses: [] },
   };
@@ -76,7 +89,7 @@ test.beforeEach(async ({ page }) => {
 
 test('history follows the salon clock', async ({ page }) => {
   await page.goto('/pl/app/loyalty');
-  await expect(page.locator('.history')).toContainText('00:15');
+  await expect(page.locator('[aria-labelledby=loyalty-history] .history')).toContainText('00:15');
 });
 test('service rules keep the unsaved program and its original version', async ({ page }) => {
   await page.goto('/pl/app/loyalty');

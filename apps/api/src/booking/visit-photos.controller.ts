@@ -34,6 +34,8 @@ import { RateLimiterService } from '../common/rate-limiter.service';
 import type { AppRequest, AuthContext, MembershipContext } from '../common/request-context';
 import { CurrentMembership, MembershipGuard } from '../organizations/membership.guard';
 import {
+  customerPhotosSchema,
+  type CustomerPhotosResponse,
   resultPhotoListSchema,
   resultPhotoSchema,
   type ResultPhotoListResponse,
@@ -264,5 +266,31 @@ export class ResultPhotosController {
     @Param('appointmentId', uuid('Appointment')) appointmentId: string,
   ): Promise<void> {
     return this.photos.revoke(m, auth.userId, locationId, appointmentId);
+  }
+}
+
+/** N11: "Zdjęcia" on the card of a client. */
+@ApiTags('customers')
+@ApiBearerAuth()
+@Controller('organizations/:orgId/locations/:locationId/customers/:customerId/result-photos')
+@ApiParam({ name: 'orgId', type: String, format: 'uuid' })
+@UseGuards(MembershipGuard)
+export class CustomerPhotosController {
+  constructor(private readonly photos: ResultPhotosService) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'Private result photos of a client by visits at this location, newest first',
+    description:
+      'Own visits with the client; those of other specialists only with the right to work with them and with both viewClientHistory and viewClientNotes. Links work for an hour.',
+  })
+  @ApiZodResponse(customerPhotosSchema)
+  list(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('customerId', uuid('Customer')) customerId: string,
+  ): Promise<CustomerPhotosResponse> {
+    return this.photos.listForCustomer(m, auth.userId, locationId, customerId);
   }
 }

@@ -49,7 +49,7 @@ for (const width of [320, 390]) {
       await expect(row).toHaveAccessibleDescription(detail);
       const label = row.getByText(name, { exact: true });
       const meta = row.getByText(detail, { exact: true });
-      const pill = row.getByText('Zapisz', { exact: true });
+      const pill = row.getByText('Umów', { exact: true });
       await expect(pill.locator('..')).toHaveCSS('background-color', 'rgb(17, 17, 17)');
       const [title, subtitle, action] = await Promise.all([
         label.boundingBox(),

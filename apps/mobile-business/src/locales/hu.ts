@@ -2418,6 +2418,7 @@ export const hu: Dictionary = {
       'customer.guard_released': 'Vendég tiltása feloldva',
       'customer.guard_rule_set': 'Vendég védelmi szabálya módosítva',
       'staff.commission_set': 'Szakember jutaléka módosítva',
+      'location.plan_set': 'A szalon céljai módosultak',
       'location.vat_set': 'Áfa- és jutalékbeállítások módosítva',
       'loyalty.bonus_rules.replaced': 'Bónuszgyűjtési szabályok módosítva',
       'location.sales_tax_set': 'Forgalmi adó módosítva',

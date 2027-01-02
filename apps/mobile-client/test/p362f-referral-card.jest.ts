@@ -19,6 +19,8 @@ jest.mock('../src/ui', () => ({
   Button: jest.fn(() => null),
   colors: {},
 }));
+// The QR code is SVG, which this test DOM cannot draw.
+jest.mock('../src/QrView', () => ({ QrView: () => null }));
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   jest.clearAllMocks();
@@ -91,7 +93,7 @@ it.each<[string, string | undefined]>([
   const copy = button(w.copy).onPress;
   const send = button(w.share).onPress;
   await act(async () => copy());
-  expect(status()?.children).toBe(w.copied);
+  expect(status()?.children).toBe(w.linkCopied);
   await render({
     ...card,
     referral: { ...card.referral, code, friends: [{ status: 'waiting', firstName: 'Ada' }] },
@@ -114,7 +116,7 @@ it('allows the manual copy hint to wrap at 320 px and 200% and clears it on retr
   writeText.mockRejectedValueOnce(new Error('Clipboard blocked'));
   await render();
   await act(async () => button(w.copy).onPress());
-  expect(writeText).toHaveBeenCalledWith('ANNA7K2M');
+  expect(writeText).toHaveBeenCalledWith('http://localhost:3000/pl/b/studio?ref=ANNA7K2M');
   const hint = status()!;
   expect(hint.children).toBe(w.failed.replace('{code}', 'ANNA7K2M'));
   expect(hint['aria-live']).toBe('polite');
@@ -130,7 +132,7 @@ it('allows the manual copy hint to wrap at 320 px and 200% and clears it on retr
   expect(button(w.copy).busy).toBe(false);
   await act(async () => button(w.copy).onPress());
   expect(writeText).toHaveBeenCalledTimes(2);
-  expect(status()?.children).toBe(w.copied);
+  expect(status()?.children).toBe(w.linkCopied);
 });
 
 it('blocks repeat presses until a failed share fallback settles, then retries sharing', async () => {

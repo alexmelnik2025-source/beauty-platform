@@ -4,10 +4,11 @@ import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
 import type { Location } from '../generated/prisma/client';
 import { renderReviewRequestEmail } from '../reviews/review-request';
-import { addDays, instantToLocal } from '../scheduling/time';
+import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
 import { renderWaitlistFreeEmail } from '../waitlist/waitlist-templates';
 import { formatPrice, formatWhen, renderAppointmentEmail } from './booking-templates';
 import { renderVisitChange } from '../mail/visit-change';
+import { renderComebackEmail } from './comeback';
 import { renderRebookEmail } from './rebook-reminder';
 
 export const previewInput = z.object({
@@ -17,6 +18,7 @@ export const previewInput = z.object({
     'rebook',
     'birthday',
     'winback',
+    'comeback',
     'review',
     'waitlist',
     'client_confirmation',
@@ -30,6 +32,10 @@ export const previewResponse = responseSchema(
   z.strictObject({
     subject: z.string(),
     text: z.string(),
+    times: z
+      .array(z.string())
+      .optional()
+      .describe('"comeback": the free times under the text, each a link in the real message'),
   }),
 );
 
@@ -145,6 +151,27 @@ export function notificationPreview(
           }
         : (input.salonText ?? location.winbackText) || null;
     return marketingEmail(locale, location.name, link, link, offer);
+  }
+  if (input.kind === 'comeback') {
+    const today = instantToLocal(Date.now(), location.timezone).date;
+    const times = [1, 2, 4].map((days, i) => ({
+      start: new Date(
+        zonedToInstant(
+          addDays(today, days),
+          [17 * 60 + 15, 18 * 60, 16 * 60 + 30][i]!,
+          location.timezone,
+        ),
+      ).toISOString(),
+      link,
+    }));
+    const { body, actions } = renderComebackEmail(locale, {
+      ...details,
+      days: 28,
+      times,
+      bookLink: link,
+      unsubscribeLink: link,
+    });
+    return { subject: location.name, text: body, times: actions.map((a) => a.label) };
   }
   if (input.kind === 'rebook')
     return renderRebookEmail(locale, {

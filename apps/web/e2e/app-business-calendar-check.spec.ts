@@ -9,6 +9,7 @@ import {
   installAuditSession,
   useAuditPreview,
 } from './audit-business';
+import { openWeek } from './calendar-panel';
 
 const preview = useAuditPreview();
 const date = '2026-12-16';
@@ -85,10 +86,11 @@ for (const locale of ['pl', 'ru'] as const) {
           const button = (name: string) => page.getByRole('button', { name, exact: true });
           await calendar(page, role);
           const header = page.getByTestId('calendar-header');
-          await enlargeText(header.getByText(t.day.today + ' ⌄'), width);
+          await enlargeText(header.getByTestId('calendar-date').getByText(/⌄/), width);
           await expectAuditTextFits(header);
           const dateButton = page.getByTestId('calendar-date');
           expect((await reveal(dateButton)).height).toBeGreaterThanOrEqual(44);
+          await openWeek(page);
           await page.getByTestId('day-2026-12-17').click();
           await expect(dateButton).toContainText('17');
           await expectAuditTextFits(header);
@@ -135,6 +137,7 @@ for (const locale of ['pl', 'ru'] as const) {
           // The last visit of the day is reached in the calendar, not in the summary.
           await checkVisit(page);
           await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
+          await openWeek(page);
           await button(t.week.open).click();
           await expectAuditTextFits(page.getByRole('heading', { name: t.week.open }));
           await expectAuditTextFits(button(t.week.back));
@@ -158,6 +161,7 @@ for (const locale of ['pl', 'ru'] as const) {
           await page.getByTestId('load-' + date + '-15').click();
           await expect(page.getByTestId('calendar-visit-15')).toBeInViewport({ ratio: 1 });
           await checkVisit(page);
+          await openWeek(page);
           await button(t.week.open).click();
           await today.click();
           await plus.click();

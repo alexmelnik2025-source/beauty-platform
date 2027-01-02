@@ -16,6 +16,11 @@ export const searchAlertSchema = responseSchema(
     toMinute: z.number().int().nullable(),
     maxPriceGrosze: z.number().int().nullable(),
     currency: z.string().nullable(),
+    specialist: z
+      .strictObject({ id: z.string(), name: z.string() })
+      .nullable()
+      .describe('The search was for this one; null = anybody'),
+    salon: z.strictObject({ slug: z.string(), name: z.string() }).nullable(),
     status: z
       .enum(['waiting', 'notified'])
       .describe('notified = the one message was sent; the alert is over'),

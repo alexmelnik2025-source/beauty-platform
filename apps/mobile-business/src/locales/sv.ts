@@ -2392,6 +2392,7 @@ export const sv: Dictionary = {
       'customer.guard_released': 'Kundens spärr hävd',
       'customer.guard_rule_set': 'Kundens skyddsregel ändrad',
       'staff.commission_set': 'Specialistens provision ändrad',
+      'location.plan_set': 'Salongens mål ändrade',
       'location.vat_set': 'Inställningar för moms och provision ändrade',
       'loyalty.bonus_rules.replaced': 'Bonusregler ändrade',
       'location.sales_tax_set': 'Försäljningsskatten ändrad',

@@ -47,9 +47,8 @@ test('calendar filter stays usable and reports a failed save', async ({ page }) 
   await failNextWrite(page, key);
   const scope = page.getByTestId('calendar-scope');
   async function choose(name: string) {
-    await scope.click();
-    await page.getByTestId('calendar-scope-sheet').getByRole('radio', { name }).click();
-    await expect(scope).toContainText(name);
+    await scope.getByRole('radio', { name }).click();
+    await expect(scope.getByRole('radio', { checked: true })).toHaveText(name);
   }
   const { myCalendar, allStaff } = DICTIONARIES.pl.navigation;
   await choose(myCalendar);

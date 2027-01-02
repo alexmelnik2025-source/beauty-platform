@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { pl as business } from '../../mobile-business/src/locales/pl';
 import { freshAddress } from './addresses';
-import { signInForBooking } from './booking-account';
 import { listTo, textOf, waitForEmail } from './mailpit';
 
 /**
@@ -96,9 +95,8 @@ export async function signInSalon(page: Page, email: string) {
 }
 
 /** Client app: from the salon's link to the contact details with a held time. */
-export async function holdFirstTime(page: Page, email: string) {
+export async function holdFirstTime(page: Page) {
   await page.getByRole('button', { name: 'Umów wizytę', exact: true }).click();
-  await signInForBooking(page, email);
   await page.getByRole('button', { name: /^Strzyżenie,/ }).click();
   const master = page.getByRole('button', { name: /^Kasia(?:,|$)/ });
   const time = page.getByRole('button', { name: /^\d{2}:\d{2}/ }).first();

@@ -231,6 +231,8 @@ export async function bookVisit(page: Page, appUrl: string, options: Options = {
   await submit(button('10:35'), 'hold');
   await expect(button(t.book.reserve)).toBeEnabled();
   if (choose) {
+    // The products are a row of the summary until the client opens it.
+    await page.getByTestId('summary-products').click();
     await button(bookingProductsWords[locale].buyMore).click();
     const picker = page.getByTestId('booking-product-picker');
     const add = picker.getByRole('button', {

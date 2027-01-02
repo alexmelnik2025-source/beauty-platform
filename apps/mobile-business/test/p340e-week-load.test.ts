@@ -202,7 +202,6 @@ it.each([
   act(() =>
     root.render(
       h(WeekStrip, {
-        strip: { current: null },
         date: sunday,
         today: date,
         locale: 'en',
@@ -216,7 +215,7 @@ it.each([
   const pages = byId('week-pages')!;
   act(() => {
     pages.onScrollBeginDrag!();
-    pages.onScroll!({ nativeEvent: { contentOffset: { x: (WEEKS + 1) * 296 } } });
+    pages.onScroll!({ nativeEvent: { contentOffset: { x: (WEEKS + 1) * 308 } } });
     pages.onScrollEndDrag!();
     vi.advanceTimersByTime(150);
   });

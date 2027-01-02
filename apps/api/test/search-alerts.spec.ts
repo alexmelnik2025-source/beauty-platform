@@ -242,6 +242,18 @@ describe('"Powiadom mnie" for an empty search (owner 02.01.2027)', () => {
     expect(await alerts.sweep()).toBe(1);
   });
 
+  it('names the specialist and the salon asked for, so that the app opens the same search', async () => {
+    const anna = await signIn(ANNA);
+    expect(await create(anna)).toMatchObject({ specialist: null, salon: null });
+    const body = { ...WANTED, staffId: nazar.staff.Nazar, salon: nazar.slug };
+    const names = {
+      specialist: { id: nazar.staff.Nazar, name: 'Nazar' },
+      salon: { slug: nazar.slug, name: 'GESTALT' },
+    };
+    expect(await create(anna, body)).toMatchObject(names);
+    expect((await list(anna))[0]).toMatchObject(names);
+  });
+
   it('asks everything again: one who no longer fits is not offered', async () => {
     const anna = await signIn(ANNA);
     await create(anna);

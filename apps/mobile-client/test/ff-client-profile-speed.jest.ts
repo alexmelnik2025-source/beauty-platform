@@ -98,7 +98,7 @@ it('reuses a confirmed preference on an immediate remount only in the same sessi
   }
 });
 
-it('expands history without rendering the balance card again', async () => {
+it('opens the history in place of the balance card, without drawing that one again', async () => {
   const root = mount();
   const card: ClientLoyaltyCard = {
     organization: { id: 'ff', name: 'Studio' },
@@ -139,11 +139,13 @@ it('expands history without rendering the balance card again', async () => {
       ),
     );
     expect(Card).toHaveBeenCalledTimes(1);
+    const buttons = jest.mocked(Button).mock.calls.length;
     await act(async () => {
       jest.mocked(Button).mock.lastCall![0].onPress();
     });
-    expect(jest.mocked(Button).mock.lastCall![0].label).toBe(pl.bonuses.hideHistory);
-    expect(Card).toHaveBeenCalledTimes(1);
+    // One more card: the month of the history.
+    expect(Card).toHaveBeenCalledTimes(2);
+    expect(Button).toHaveBeenCalledTimes(buttons);
   } finally {
     await act(async () => root.unmount());
   }

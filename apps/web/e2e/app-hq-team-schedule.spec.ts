@@ -9,6 +9,7 @@ import {
 } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
 import { hoursRow, pickDay, saveDates, setHours } from './schedule-form';
+import { openWeek } from './calendar-panel';
 
 test.use({
   viewport: { width: 320, height: 740 },
@@ -130,11 +131,13 @@ test('a specialist sees seven days off in their own schedule and the empty salon
   await expect(button(page, s.saveWeek)).toHaveCount(0);
   await button(page, s.back).click();
   await page.getByRole('tab', { name: pl.navigation.calendar, exact: true }).click();
+  await openWeek(page);
   await button(page, 'Obłożenie').click();
   const free = pl.week.free + ' · ' + pl.week.closed;
   await expect(page.getByRole('button', { name: new RegExp(free) })).toHaveCount(7);
   const sunday = button(page, 'niedziela, 29 marca · ' + pl.week.today + ': ' + free);
   await expectAuditTextFits(sunday);
   await sunday.click();
+  await openWeek(page);
   await expect(button(page, 'Obłożenie')).toBeVisible();
 });

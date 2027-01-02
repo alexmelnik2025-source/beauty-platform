@@ -74,7 +74,6 @@ function strip() {
     act(() =>
       root.render(
         h(WeekStrip, {
-          strip: { current: null },
           date,
           today,
           locale: 'en',
@@ -91,7 +90,7 @@ function swipe() {
   const pages = [...mounted].find((p) => p.testID === 'week-pages')!;
   act(() => {
     pages.onScrollBeginDrag!();
-    pages.onScroll!({ nativeEvent: { contentOffset: { x: (WEEKS + 1) * (320 - 24) } } });
+    pages.onScroll!({ nativeEvent: { contentOffset: { x: (WEEKS + 1) * 308 } } });
     pages.onScrollEndDrag!();
   });
 }

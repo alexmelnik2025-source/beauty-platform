@@ -84,6 +84,10 @@ export const locationSchema = responseSchema(
     slotStepMinutes: z.number().int(),
     minLeadMinutes: z.number().int(),
     bookingHorizonDays: z.number().int(),
+    handyTimesFirst: z
+      .boolean()
+      .optional()
+      .describe('Free times that leave no gap too short for a visit are shown first'),
     clientCancelDeadlineMinutes: z.number().int(),
     reminderDaysBefore: z
       .number()
@@ -127,6 +131,22 @@ export const locationSchema = responseSchema(
     winbackEnabled: z.boolean().optional(),
     winbackDays: z.number().int().optional(),
     winbackText: z.string().nullable().optional(),
+    comebackEnabled: z
+      .boolean()
+      .optional()
+      .describe('N13: the message after the client’s usual break, with three free times'),
+    comebackHabit: z.boolean().optional(),
+    comebackDays: z
+      .number()
+      .int()
+      .optional()
+      .describe('Days for clients with fewer than three visits; 0 = they are not written to'),
+    marketingFromHour: z.number().int().optional(),
+    marketingToHour: z.number().int().optional(),
+    marketingRules: z
+      .boolean()
+      .optional()
+      .describe('Read only: at most one advertising message in 30 days, within the hours'),
     onlineBookingEnabled: z.boolean(),
     marketVerified: z.boolean().optional(),
     clientShop: clientShopFlag,

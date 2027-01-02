@@ -33,6 +33,7 @@ import type {
   WaitlistJoined,
 } from '@beauty/api-client';
 import type { components } from '@beauty/api-client';
+import type { ReportReason } from './screens/reportWords';
 import { appLocale, pickLocale } from './i18n';
 import type { alertQuery, OfferQuery, OfferSearch, SearchAlert, Suggestions } from './offers';
 
@@ -105,6 +106,9 @@ export type MarketChoice = NonNullable<MarketProfile['selection']>;
 export type MarketCountry = MarketProfile['countries'][number];
 /** What a promo code makes of the price of a held time (services only). */
 export type PromoQuote = components['schemas']['PromoQuote'];
+export type SpecialistPage = components['schemas']['SpecialistPage'];
+export type NearestTime = components['schemas']['PublicNearestTime'];
+export type TimeAlternatives = components['schemas']['TimeAlternatives'];
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
@@ -157,10 +161,36 @@ export const MAX_WISH_PHOTOS = 3;
 /** The catalogue shows this many salons at a time (the API allows up to 50). */
 export const PAGE_SIZE = 20;
 
+export type InvibWork = components['schemas']['InvibWork'];
+export type InvibFeed = components['schemas']['InvibFeed'];
+export type InvibPicture = InvibFeed['items'][number];
+export type InvibStyle = components['schemas']['InvibStyles']['styles'][number];
+export type ClientInvibWorks = components['schemas']['ClientInvibWorks'];
+export type InvibFeedQuery = {
+  style?: string;
+  city?: string;
+  latitude?: number;
+  longitude?: number;
+  radiusKm?: number;
+};
+
 /** The web booking page of a salon (the app books inside itself; this is for sharing). */
 export function bookingUrl(webUrl: string, locale: Locale, slug: string): string {
   return `${webUrl.replace(/\/+$/, '')}/${locale}/b/${encodeURIComponent(slug)}`;
 }
+/** The link a specialist gives out: their page on the website, which the app opens as its own. */
+export function specialistUrl(
+  webUrl: string,
+  locale: Locale,
+  slug: string,
+  who: { handle: string; staffId: string },
+): string {
+  // These two addresses belong to the salon's own pages.
+  const end = who.handle && !SALON_PAGES.includes(who.handle) ? who.handle : who.staffId;
+  return `${bookingUrl(webUrl, locale, slug)}/${encodeURIComponent(end)}`;
+}
+export const SALON_PAGES = ['privacy', 'regulamin'];
+
 /** The local date YYYY-MM-DD `days` days after `date` (calendar days, no time zone). */
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
@@ -285,16 +315,20 @@ export class ClientApi {
       clientType: 'mobile',
     });
     if (!res.token) throw new ApiError(500, 'No session token in the answer');
-    this.token = res.token;
+    await this.keep(res.token, res.person);
+    return res.person;
+  }
+
+  private async keep(token: string, person: ClientPerson): Promise<void> {
+    this.token = token;
     this.sessionVersion++;
     try {
-      await this.store.set(res.token);
+      await this.store.set(token);
     } catch {
       // The server has accepted the code. With full or broken storage the client signs in again
       // after closing the app.
     }
-    setRequestLocale(appLocale(res.person.locale));
-    return res.person;
+    setRequestLocale(appLocale(person.locale));
   }
 
   /**
@@ -814,6 +848,8 @@ export class ClientApi {
       staffIds?: string[];
       start: string;
       releaseHoldToken?: string;
+      /** The booking funnel: this one attempt to book (see bookingFunnel.ts). */
+      attemptId?: string;
     },
     key: string = newRequestKey(),
   ): Promise<Hold> {
@@ -838,28 +874,68 @@ export class ClientApi {
   }
 
   /**
-   * Booking, step 3: the code from the email books the visit. The same code twice (a lost
-   * answer, a second tap) books once: the key is the hold and the code, as on the web.
+   * The chosen time is taken: the nearest ones of the same specialist and the same hour with the
+   * others. Only reads; POST keeps the hold's token out of the address.
    */
-  confirmBooking(
+  alternatives(
+    slug: string,
+    lost: { serviceId: string; staffId?: string; start: string; holdToken?: string },
+  ): Promise<TimeAlternatives> {
+    return this.call('POST', `/v1/public/locations/${encodeURIComponent(slug)}/alternatives`, lost);
+  }
+
+  /** The booking funnel: a step the client reached. No name, device or account goes with it. */
+  bookingEvent(
+    slug: string,
+    event: {
+      attemptId: string;
+      step: 'salon_opened' | 'started' | 'times_shown' | 'no_times' | 'details_opened';
+    },
+  ): Promise<void> {
+    return this.call<void>(
+      'POST',
+      `/v1/public/locations/${encodeURIComponent(slug)}/booking-events`,
+      { ...event, source: 'app' },
+    );
+  }
+
+  /**
+   * Booking, step 3: the code from the email books the visit and signs the client in. The same
+   * code twice (a lost answer, a second tap) books once: the key is the hold and the code, as on
+   * the web. The session comes only with the first answer.
+   */
+  async confirmBooking(
     hold: Hold,
     code: string,
     /** Task 80: only when the salon asks (see wishesToSend). */
     wishes?: ClientAppointment['wishes'],
     payNoticeAccepted = false,
+    products?: { productId: string; quantity: number }[],
+    invibWorkId?: string,
   ): Promise<BookingConfirmed> {
-    return this.call<BookingConfirmed>(
+    const confirmed = await this.call<BookingConfirmed>(
       'POST',
       `/v1/public/holds/${encodeURIComponent(hold.holdId)}/confirm`,
       {
         holdToken: hold.holdToken,
         code,
+        signIn: true,
+        clientType: 'mobile',
+        ...(products ? { products } : {}),
+        ...(invibWorkId ? { invibWorkId } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },
       undefined,
-      { 'idempotency-key': `confirm-${hold.holdId}-${code}${payNoticeAccepted ? '-notice' : ''}` },
+      {
+        'idempotency-key': `confirm-${hold.holdId}-${code}${payNoticeAccepted ? '-notice' : ''}${
+          invibWorkId ? '-work' : ''
+        }`,
+      },
     );
+    const session = confirmed?.session;
+    if (session?.token && session.person) await this.keep(session.token, session.person);
+    return confirmed;
   }
 
   /**
@@ -876,6 +952,7 @@ export class ClientApi {
     /** Booked only at this price: another one is answered with PROMO_PRICE_CHANGED. */
     promoCode?: { code: string; expectedTotalGrosze: number },
     products?: { productId: string; quantity: number }[],
+    invibWorkId?: string,
   ): Promise<BookingConfirmed> {
     return this.authed<BookingConfirmed>(
       'POST',
@@ -887,11 +964,14 @@ export class ClientApi {
         ...(bonusGrosze ? { bonusGrosze } : {}),
         ...(promoCode ? { promoCode } : {}),
         ...(products ? { products } : {}),
+        ...(invibWorkId ? { invibWorkId } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },
       {
-        'idempotency-key': `confirm-signed-in-${hold.holdId}${payNoticeAccepted ? '-notice' : ''}`,
+        'idempotency-key': `confirm-signed-in-${hold.holdId}${payNoticeAccepted ? '-notice' : ''}${
+          invibWorkId ? '-work' : ''
+        }`,
       },
     );
   }
@@ -1164,6 +1244,25 @@ export class ClientApi {
     );
   }
 
+  /**
+   * A specialist's own page. `who` is the end of their link, an earlier one or their id: whoever
+   * left still has a page that names the others.
+   */
+  specialist(slug: string, who: string, options?: PublicReadOptions): Promise<SpecialistPage> {
+    return this.cachedPublic<SpecialistPage>(
+      `/v1/public/locations/${encodeURIComponent(slug)}/specialists/${encodeURIComponent(who)}`,
+      options,
+    );
+  }
+
+  /** The salon's nearest free time, for the service booked there most; `nearest: null` = none. */
+  nearestTime(slug: string, options?: PublicReadOptions): Promise<NearestTime> {
+    return this.cachedPublic<NearestTime>(
+      `/v1/public/locations/${encodeURIComponent(slug)}/nearest-time`,
+      options,
+    );
+  }
+
   /** "Favourite salons" of the signed-in client, newest first (public salon data only). */
   favorites(): Promise<ClientFavorites> {
     return this.authed<ClientFavorites>('GET', '/v1/client/favorites');
@@ -1210,6 +1309,57 @@ export class ClientApi {
 
   removeSearchAlert(id: string): Promise<void> {
     return this.authed<void>('DELETE', `/v1/client/search-alerts/${encodeURIComponent(id)}`);
+  }
+
+  /** N24: the ready list of haircuts that have the typed words; `name` in the client's language. */
+  invibStyles(q: string, locale: Locale, signal?: AbortSignal): Promise<{ styles: InvibStyle[] }> {
+    const params = new URLSearchParams({ locale, q });
+    return this.publicRead(`/v1/public/invib/styles?${params.toString()}`, signal);
+  }
+
+  /** N24: photos of works, the newest first; `next` opens the following page. */
+  invibFeed(query: InvibFeedQuery & { cursor?: string }, signal?: AbortSignal): Promise<InvibFeed> {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query))
+      if (value !== undefined) params.set(key, String(value));
+    return this.publicRead(`/v1/public/invib?${params.toString()}`, signal);
+  }
+
+  /** N24: one work; not found once it is no longer shown. */
+  invibWork(
+    id: string,
+    locale: Locale,
+    near?: { latitude: number; longitude: number } | null,
+  ): Promise<InvibWork> {
+    const params = new URLSearchParams({ locale });
+    if (near) {
+      params.set('latitude', String(near.latitude));
+      params.set('longitude', String(near.longitude));
+    }
+    return this.publicRead(`/v1/public/invib/${encodeURIComponent(id)}?${params.toString()}`);
+  }
+
+  /** N25: photos of my visits that specialists asked to show, the newest request first. */
+  invibRequests(): Promise<ClientInvibWorks> {
+    return this.authed<ClientInvibWorks>('GET', '/v1/client/invib');
+  }
+
+  /** The last answer counts from this moment, also after another one. */
+  answerInvib(id: string, agree: boolean): Promise<void> {
+    return this.authed<void>('PUT', `/v1/client/invib/${encodeURIComponent(id)}/consent`, {
+      agree,
+    });
+  }
+
+  private publicRead<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return this.call<T>('GET', path, undefined, undefined, {}, signal);
+  }
+
+  /** N97: a complaint about a photo or a review; the same one again changes nothing. */
+  report(
+    body: ({ photoId: string } | { reviewId: string }) & { reason: ReportReason; text?: string },
+  ): Promise<void> {
+    return this.authed<void>('POST', '/v1/client/reports', body);
   }
 
   /** Task 51: the signed-in client's waiting lists in every salon, soonest day first. */

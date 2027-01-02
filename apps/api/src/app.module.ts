@@ -16,6 +16,7 @@ import { OrganizationsModule } from './organizations/organizations.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { PushModule } from './push/push.module';
 import { ReportsModule } from './reports/reports.module';
+import { ComplaintsModule } from './complaints/complaints.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { SchedulingModule } from './scheduling/scheduling.module';
 import { StaffAlertsModule } from './staff-alerts/staff-alerts.module';
@@ -41,6 +42,7 @@ import { WaitlistModule } from './waitlist/waitlist.module';
     PushModule,
     ReportsModule,
     ReviewsModule,
+    ComplaintsModule,
     HealthModule,
     WaitlistModule,
     AdminModule,

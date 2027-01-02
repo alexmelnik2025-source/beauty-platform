@@ -10,6 +10,7 @@ import {
   createOrgWithLocation,
   createTestApp,
   expectError,
+  openPanel,
   resetState,
   signUp,
   type TestContext,
@@ -82,7 +83,9 @@ async function pastVisit(status: 'completed' | 'confirmed' | 'no_show', day = da
 }
 
 it('limits delivery failures and retries to platform administrators', async () => {
-  const { auth } = await signUp(ctx, 'admin@example.com');
+  const admin = await signUp(ctx, 'admin@example.com');
+  await openPanel(ctx, admin);
+  const { auth } = admin;
   const path = '/v1/admin/outbox';
   const failed = () =>
     json(

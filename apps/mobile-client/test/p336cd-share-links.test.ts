@@ -19,7 +19,9 @@ it.each([
   'not a link',
   'beauty-client://b/%zz',
   'beauty-client://unknown/b/studio',
-  'https://booking.example/pl/b/studio/extra',
+  // One part after the salon is a specialist's page (N21), except the salon's own pages.
+  'https://booking.example/pl/b/studio/anna/extra',
+  'https://booking.example/pl/b/studio/privacy',
   'https://booking.example/unknown?next=/pl/b/studio',
   'exp://localhost:8081/--/market/unknown/' + id,
   'beauty-client://market/products/' + id + '/extra',

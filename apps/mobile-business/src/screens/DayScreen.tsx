@@ -30,6 +30,7 @@ import type {
   Calendar,
   Locale,
   PermissionCatalog,
+  SalonDayPlan,
   SalonReport,
   StaffList,
   TillClose,
@@ -39,7 +40,15 @@ import type {
 import { BusinessTabPager, type MainTab } from '../BusinessTabPager';
 import { gridId } from '../usePagerDrag';
 import { calendarCards, calendarFilters, calendarForTeam, onlyColumn } from '../calendarColumns';
-import { hideSetup, readOwnCalendar, readSetupHidden, saveOwnCalendar } from '../storage';
+import {
+  hideSetup,
+  knownPinnedWeek,
+  readOwnCalendar,
+  readPinnedWeek,
+  readSetupHidden,
+  saveOwnCalendar,
+  savePinnedWeek,
+} from '../storage';
 import { useColumnHeaders } from '../CalendarColumnHeader';
 import { MoveUndo, restoreMove, useMoveUndo } from '../MoveUndo';
 import { ApiError } from '../api';
@@ -118,6 +127,10 @@ import { AnalysisScreen } from './AnalysisScreen';
 import { BusinessMenu, type MenuDestination } from './BusinessMenu';
 import { MenuDetail, type DetailPage } from './MenuDetail';
 import { themedStyles } from '../theme';
+import { planFigures, planProgress, validDayPlan } from '../salonPlan';
+import { salonPlanWords } from '../salonPlanWords';
+import { DayPlanRow, DayPlanScreen } from './DayPlanScreen';
+import { SalonGoalsScreen } from './SalonGoalsScreen';
 
 const REFRESH_MS = 30_000;
 
@@ -209,6 +222,9 @@ function SalonDay(props: DayScreenProps) {
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [vatOpen, setVatOpen] = useState(false);
+  /** N34: "Plan na dziś" or the owner's "Cele" over the day summary. */
+  const [planStep, setPlanStep] = useState<'plan' | 'goals' | null>(null);
+  const [dayPlan, setDayPlan] = useState<SalonDayPlan | null>(null);
   const calendarViewport = useRef<ComponentRef<typeof ScrollView>>(null);
   const headers = useColumnHeaders(calendarViewport);
   const pullStart = useRef<{ x: number; y: number } | null>(null);
@@ -261,6 +277,17 @@ function SalonDay(props: DayScreenProps) {
       active = false;
     };
   }, [userId, salon.locationId, salon.role]);
+  const [weekPinned, setWeekPinned] = useState<boolean | undefined>();
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void readPinnedWeek(userId).then((pinned) => {
+      if (active) setWeekPinned(pinned);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
   // Without a specialist's profile there is no own column to narrow the calendar to.
   const unlinked = staffList.length > 0 && !!userId && !mineId;
   const canBrowse = seesAll && (!ownDay || ownOnly === false || unlinked);
@@ -574,6 +601,23 @@ function SalonDay(props: DayScreenProps) {
       controller.abort();
     };
   }, [api, salon, date, today, canReport, dayResponse, reportAttempt]);
+  const [planAttempt, retryPlan] = useState(0);
+  // N34: the plan is extra, so the calendar stays as it was when it cannot be read.
+  useEffect(() => {
+    if (dayResponse?.from !== date) return;
+    const controller = screenRead(() => retryPlan((n) => n + 1));
+    const { signal } = controller;
+    dayRead(signal, (async () => api.dayPlan(salon.orgId, salon.locationId, date, signal))()).then(
+      (plan) => {
+        if (!signal.aborted) setDayPlan(validDayPlan(plan, date) && plan.visible ? plan : null);
+      },
+      (e) => {
+        if (!signal.aborted && !(e instanceof OfflineError)) setDayPlan(null);
+      },
+    );
+    return () => controller.abort();
+  }, [api, salon, date, dayResponse, planAttempt]);
+  const shownPlan = dayPlan?.date === date ? dayPlan : null;
   // In simple mode today needs no count without receipts. Keep manual reconciliation
   // accessible when management revisits a past day, even before recording cash.
   const till =
@@ -628,7 +672,6 @@ function SalonDay(props: DayScreenProps) {
   const summary = useMemo(() => {
     if (summaryCalendar?.from !== date) return '';
     const locale = props.locale;
-    const words = calendarHeaderWords[locale];
     const totals = overview(
       summaryCalendar.appointments,
       date,
@@ -637,7 +680,10 @@ function SalonDay(props: DayScreenProps) {
     );
     const parts = [visitCount(totals.visits, locale)];
     const report = dayReport?.report;
-    if (
+    const goal = shownPlan && planFigures(shownPlan, ownDay ? mineId : null);
+    if (goal) {
+      parts.push(planProgress(shownPlan, goal, today, locale));
+    } else if (
       canReport &&
       report?.from === date &&
       report.to === date &&
@@ -650,8 +696,6 @@ function SalonDay(props: DayScreenProps) {
           locale,
         ),
       );
-      if (!ownDay && report.scope === 'location' && dayReport?.close?.date === date)
-        parts.push(dayReport.close.close ? words.tillClosed : words.tillOpen);
     } else if (date > today && totals.expected != null) {
       parts.push(
         '~' +
@@ -668,6 +712,7 @@ function SalonDay(props: DayScreenProps) {
     ownDay,
     mineId,
     dayReport,
+    shownPlan,
     till?.revenueGrosze,
     salon.currency,
   ]);
@@ -697,6 +742,18 @@ function SalonDay(props: DayScreenProps) {
     });
     return () => sub.remove();
   }, [actionsOpen]);
+
+  /** Task 223, N11: the new-visit form with the same client, service and specialist. */
+  const bookAgain =
+    rights && mayAddVisits(rights, mineId)
+      ? (next: NewVisitPreset) => {
+          setOpenId(null);
+          setMine(null);
+          setReportsOpen(false);
+          setPreset(next);
+          setAdding(true);
+        }
+      : undefined;
 
   function selectTab(id: MainTab) {
     setActionsOpen(false);
@@ -740,6 +797,7 @@ function SalonDay(props: DayScreenProps) {
                     locale={props.locale}
                     salon={salon}
                     timeZone={props.timeZone}
+                    onBookAgain={bookAgain}
                     onBack={() => setTab('calendar')}
                   />
                 ),
@@ -932,9 +990,41 @@ function SalonDay(props: DayScreenProps) {
     settling: settlementDate,
     open: setSettlementDate,
   });
+  const refreshProps: ScrollViewProps = {
+    ...(Platform.OS === 'web' && {
+      onTouchStart: (event) => {
+        const { pageX: x, pageY: y } = event.nativeEvent.touches[0] ?? event.nativeEvent;
+        const element = event.currentTarget as unknown as HTMLElement;
+        pullStart.current =
+          !locked && element.scrollTop <= 0 && element.contains(event.target as unknown as Node)
+            ? { x, y }
+            : null;
+      },
+      onTouchEnd: (event) => {
+        const start = pullStart.current;
+        pullStart.current = null;
+        const { pageX: x, pageY: y } = event.nativeEvent.changedTouches[0] ?? event.nativeEvent;
+        if (start && !locked && y - start.y >= 64 && y - start.y > Math.abs(x - start.x) * 1.5)
+          void load();
+      },
+      onTouchCancel: () => {
+        pullStart.current = null;
+      },
+    }),
+    refreshControl: (
+      <RefreshControl
+        enabled={!locked}
+        refreshing={refreshing}
+        onRefresh={() => {
+          setRefreshing(true);
+          void load();
+        }}
+      />
+    ),
+  };
   let summaryDetail: ReactNode = null;
   // The report waits under a visit opened from one of its lists, at the same place.
-  const reportWaits = !!openId && !settlementDate && !vatOpen;
+  const reportWaits = !!openId && !settlementDate && !vatOpen && !planStep;
   if (settlementDate) {
     summaryDetail = (
       <SettlementScreen
@@ -963,6 +1053,34 @@ function SalonDay(props: DayScreenProps) {
         backLabel={calendarHeaderWords[props.locale].title}
         onBack={() => setVatOpen(false)}
         onTeam={() => setTeamOpen(true)}
+      />
+    );
+  } else if (planStep === 'goals' && summaryOpen) {
+    const below = shownPlan && planFigures(shownPlan) ? 'plan' : null;
+    summaryDetail = (
+      <SalonGoalsScreen
+        api={api}
+        t={t}
+        locale={props.locale}
+        salon={salon}
+        back={
+          below
+            ? salonPlanWords[props.locale][date === today ? 'today' : 'day']
+            : calendarHeaderWords[props.locale].title
+        }
+        onSaved={() => retryPlan((n) => n + 1)}
+        onBack={() => setPlanStep(below)}
+      />
+    );
+  } else if (planStep === 'plan' && shownPlan && summaryOpen) {
+    summaryDetail = (
+      <DayPlanScreen
+        plan={shownPlan}
+        today={today}
+        locale={props.locale}
+        refreshProps={refreshProps}
+        onBack={() => setPlanStep(null)}
+        onGoals={salon.role === 'owner' ? () => setPlanStep('goals') : undefined}
       />
     );
   }
@@ -1021,6 +1139,7 @@ function SalonDay(props: DayScreenProps) {
         today={today}
         timeZone={props.timeZone}
         team={staffList}
+        onBookAgain={bookAgain}
         onBack={() => setReportsOpen(false)}
         onOpenDay={(day) => {
           setDate(day);
@@ -1291,7 +1410,14 @@ function SalonDay(props: DayScreenProps) {
     if (mine === 'link')
       return <MyLinkScreen {...own} staff={staffList.find((person) => person.id === mineId)!} />;
     if (mine === 'clients')
-      return <MyClientsScreen {...own} locale={props.locale} timeZone={props.timeZone} />;
+      return (
+        <MyClientsScreen
+          {...own}
+          locale={props.locale}
+          timeZone={props.timeZone}
+          onBookAgain={bookAgain}
+        />
+      );
     return (
       <MyWaitlistScreen
         {...own}
@@ -1412,16 +1538,7 @@ function SalonDay(props: DayScreenProps) {
         ownStaffId={mineId}
         onBack={() => setOpenId(null)}
         onChanged={() => void load()}
-        onBookAgain={
-          rights && mayAddVisits(rights, mineId)
-            ? (next) => {
-                // Task 223: the new-visit form with the same client, service and specialist.
-                setOpenId(null);
-                setPreset(next);
-                setAdding(true);
-              }
-            : undefined
-        }
+        onBookAgain={bookAgain}
       />
     );
     if (!summaryOpen) return summaryDetail;
@@ -1554,38 +1671,6 @@ function SalonDay(props: DayScreenProps) {
   // Until the new day arrives, keep the height of the last one, so the page does not jump. The
   // error of the last day is cleared together with the start of the new read.
   const pending = calendar?.from !== date && (!error || activeDate.current !== date);
-  const refreshProps: ScrollViewProps = {
-    ...(Platform.OS === 'web' && {
-      onTouchStart: (event) => {
-        const { pageX: x, pageY: y } = event.nativeEvent.touches[0] ?? event.nativeEvent;
-        const element = event.currentTarget as unknown as HTMLElement;
-        pullStart.current =
-          !locked && element.scrollTop <= 0 && element.contains(event.target as unknown as Node)
-            ? { x, y }
-            : null;
-      },
-      onTouchEnd: (event) => {
-        const start = pullStart.current;
-        pullStart.current = null;
-        const { pageX: x, pageY: y } = event.nativeEvent.changedTouches[0] ?? event.nativeEvent;
-        if (start && !locked && y - start.y >= 64 && y - start.y > Math.abs(x - start.x) * 1.5)
-          void load();
-      },
-      onTouchCancel: () => {
-        pullStart.current = null;
-      },
-    }),
-    refreshControl: (
-      <RefreshControl
-        enabled={!locked}
-        refreshing={refreshing}
-        onRefresh={() => {
-          setRefreshing(true);
-          void load();
-        }}
-      />
-    ),
-  };
   const calendarPage = withNavigation(
     <FormScrollView
       ref={calendarViewport}
@@ -1688,6 +1773,11 @@ function SalonDay(props: DayScreenProps) {
         }}
         summary={summary}
         onSummary={() => setSummaryOpen(true)}
+        weekPinned={weekPinned ?? knownPinnedWeek(userId) ?? false}
+        onPinWeek={(pinned) => {
+          setWeekPinned(pinned);
+          if (userId) void savePinnedWeek(userId, pinned);
+        }}
       />
       {settle && (
         <SettleStrip settle={settle} t={t} onSettle={() => setSettlementDate(settle.date)} />
@@ -1781,6 +1871,16 @@ function SalonDay(props: DayScreenProps) {
           {error ? <ErrorText>{error}</ErrorText> : null}
           {!visits && loading && !error && <LoadingCards label={t.loading} />}
 
+          {shownPlan && (
+            <DayPlanRow
+              plan={shownPlan}
+              today={today}
+              locale={props.locale}
+              owner={salon.role === 'owner'}
+              onOpen={() => setPlanStep('plan')}
+              onGoals={() => setPlanStep('goals')}
+            />
+          )}
           {summaryCalendar?.from === date && date <= today && (
             <SettlementEntry
               key={date}

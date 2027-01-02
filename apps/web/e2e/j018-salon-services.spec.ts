@@ -101,7 +101,7 @@ test('J018: salon saves service and staff prices and keeps service-specific happ
     const mail = await waitForEmail(email, /Kod logowania do aplikacji salonu/);
     await page.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
     await button('Zaloguj się').click();
-    await expect(button('Dziś')).toBeVisible();
+    await expect(page.getByTestId('calendar-date')).toBeVisible();
 
     await openBusinessMenu(page, 'Usługi');
     const heading = page.getByRole('heading', { name: 'Usługi', exact: true });

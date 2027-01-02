@@ -1,3 +1,4 @@
+import { tierLine } from '../tiers';
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -290,9 +291,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
       account?.currency ?? salon.currency ?? 'PLN',
       props.locale,
     );
-  const tier = account.tier?.current
-    ? `${account.tier.current.name}${account.tier.current.discountPercent > 0 ? ` · −${account.tier.current.discountPercent}%` : ''}`
-    : null;
+  const tier = tierLine(account);
   const coupons = cancellableCoupons(account).filter((coupon) => coupon.id !== cancelled);
 
   return (

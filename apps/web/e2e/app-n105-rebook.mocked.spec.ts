@@ -216,6 +216,8 @@ for (const locale of ['pl', 'de'] as const)
         await tap(/^Ola,/);
         await tap(slot.time);
         await contact();
+        // The wishes are a row of the summary, not a step before it.
+        await page.getByTestId('summary-wishes').click();
         await page.getByLabel(w.noteQ, { exact: true }).fill(wishes.note);
         await tap(w.photosQ);
         const chooser = page.waitForEvent('filechooser');
@@ -241,7 +243,6 @@ for (const locale of ['pl', 'de'] as const)
         await tap(p.moveBook);
         await tap(later.time);
         await contact();
-        await tap(w.skip);
         await tap(t.book.reserve);
         await expect(done).toBeVisible();
         await expect(page.getByTestId('booked-products')).toContainText(product.name);

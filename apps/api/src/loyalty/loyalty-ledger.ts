@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
-import { daysBetween, instantToLocal, isoWeekday } from '../scheduling/time';
+import { daysBetween, instantToLocal, isoWeekday, localToday } from '../scheduling/time';
 import {
   bonusAllocation,
   bonusExpiry,
@@ -223,6 +223,35 @@ export async function creditDueBy(
     if (credit.deadline <= at.getTime()) due += credit.remaining;
   }
   return Math.min(balance, due);
+}
+
+/**
+ * What of the available balance goes off next, and when: the whole local day of the salon together,
+ * counted as in the warning email (loyalty-expiry.service). null = nothing has an end date.
+ */
+export async function nextExpiry(
+  db: Prisma.TransactionClient,
+  accountId: string,
+  /** balance − reserved, in hundredths. */
+  balance: number,
+  now: Date,
+  timeZone: string,
+): Promise<{ grosze: number; date: string } | null> {
+  if (balance <= 0) return null;
+  const { credits } = await creditHistory(db, accountId);
+  const dated = [...credits.values()]
+    .filter((c) => c.remaining > 0 && Number.isFinite(c.deadline))
+    .sort((a, b) => a.deadline - b.deadline);
+  // Already past ones are no longer shown in the balance.
+  let due = 0;
+  for (const c of dated) if (c.deadline <= now.getTime()) due += c.remaining;
+  const before = Math.min(balance, due);
+  const first = dated.find((c) => c.deadline > now.getTime());
+  if (!first || before >= balance) return null;
+  const date = localToday(first.deadline, timeZone);
+  for (const c of dated)
+    if (c.deadline > now.getTime() && localToday(c.deadline, timeZone) === date) due += c.remaining;
+  return { grosze: Math.min(balance, due) - before, date };
 }
 
 /**

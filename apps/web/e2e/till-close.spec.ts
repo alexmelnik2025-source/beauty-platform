@@ -12,6 +12,7 @@ import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
 import { chooseReportPreset } from './report-period';
+import { openWeek } from './calendar-panel';
 
 /**
  * Task 232: "Zamknij kasę". A visit paid in cash (90 zł) yesterday; in "Kasa dnia" the owner
@@ -274,6 +275,7 @@ test('the owner closes the till: counted cash beside the cash visits of the day'
     await app.getByRole('button', { name: 'Zaloguj się' }).click();
     await expect(app.getByRole('button', { name: 'Dziś' })).toBeVisible();
     const appTill = app.getByTestId('till');
+    await openWeek(app);
     for (let back = 0; back < 3 && !(await app.getByTestId('week-' + visit.date).count()); back++) {
       await stepCalendarDay(app, -1);
     }

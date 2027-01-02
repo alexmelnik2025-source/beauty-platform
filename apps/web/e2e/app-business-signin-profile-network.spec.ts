@@ -159,7 +159,7 @@ test('creating a salon retries only the failed step with the same form', async (
   expect(posts).toBe(1);
   await expect(page.getByLabel('Nazwa firmy', { exact: true })).not.toBeEditable();
   await create.click();
-  await expect(page.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Dziś · / })).toBeVisible();
   expect(company.calls()).toBe(1);
   expect(posts).toBe(2);
 });

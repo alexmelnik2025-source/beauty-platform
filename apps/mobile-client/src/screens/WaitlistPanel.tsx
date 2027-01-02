@@ -119,6 +119,8 @@ export function WaitlistPanel(props: {
   days: ReadonlyMap<string, { durationMinutes: number; slots: { time: string }[] }>;
   duration: number;
   signedIn: boolean;
+  /** Opened at once, for exactly this time ("HH:MM"–"HH:MM"). */
+  window?: { from: string; to: string };
 }) {
   const styles = useBranded(sheet);
   const palette = useColors();
@@ -128,12 +130,12 @@ export function WaitlistPanel(props: {
     (time: string) => clockText(time, locale, salon.timezone),
     [locale, salon.timezone],
   );
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!props.window);
   const [name, setName] = useState('');
   const words = waitlistWords[locale];
-  const [limited, setLimited] = useState(false);
-  const [from, setFrom] = useState('12:00');
-  const [to, setTo] = useState('19:00');
+  const [limited, setLimited] = useState(!!props.window);
+  const [from, setFrom] = useState(props.window?.from ?? '12:00');
+  const [to, setTo] = useState(props.window?.to ?? '19:00');
   const [windowError, setWindowError] = useState<'windowFrom' | 'windowTo'>();
   const fromInput = useRef<ComponentRef<typeof View>>(null);
   const nameInput = useRef<ComponentRef<typeof TextInput>>(null);

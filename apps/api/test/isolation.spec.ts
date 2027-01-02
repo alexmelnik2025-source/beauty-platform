@@ -48,6 +48,7 @@ type Ids = Record<
   | 'serviceCategoryId'
   | 'invitationId'
   | 'photoId'
+  | 'workId'
   | 'drinkId'
   | 'rewardId'
   | 'promoId'
@@ -127,6 +128,12 @@ function validBody(route: Route): object {
     p.endsWith('/photos/drinks/:drinkId')
   )
     return drinkPhoto;
+  if (p.endsWith('/invib/photo') || p.endsWith('/invib/before')) return PNG;
+  if (p.endsWith('/locations/:locationId/reports'))
+    return { reviewId: currentIds?.reviewId, reason: 'spam' };
+  if (p.endsWith('/invib/ask')) return { style: 'bob' };
+  if (p.endsWith('/works/:workId/approve')) return {};
+  if (p.endsWith('/invib/settings')) return { review: true };
   if (p.endsWith('/photos') || p.endsWith('/staff/:staffId/photo')) return PNG;
   if (p.endsWith('/shop/catalog/:cardId/photo')) return PNG;
   if (p.endsWith('/invitations')) {
@@ -288,6 +295,17 @@ function validBody(route: Route): object {
   if (p.endsWith('/notification-preview')) return { kind: 'days' };
   if (p.endsWith('/review-settings')) return { version: 0, enabled: true, requestHours: 2 };
   if (p.endsWith('/staff-alert-settings')) return { version: 0, morningSummary: false };
+  if (p.endsWith('/reports/plan-settings')) {
+    return {
+      version: 0,
+      from: '2100-01-01',
+      fullDayMinutes: 480,
+      amountGrosze: 1,
+      staff: [],
+      staffSeesOwn: true,
+      staffSeesAll: true,
+    };
+  }
   if (p.endsWith('/my-analysis/goal')) return { version: 0, amountGrosze: 800_000 };
   if (p.endsWith('/rebook-offer')) return {};
   if (p.endsWith('/till-check/card')) return { date: DATE, countedCardGrosze: 100 };
@@ -372,6 +390,7 @@ function urlFor(route: Route, ids: Ids): string {
     path.endsWith('/reports/day-summary') ||
     path.endsWith('/reports/day-net') ||
     path.endsWith('/reports/day-report') ||
+    path.endsWith('/reports/plan') ||
     path.endsWith('/till-check') ||
     path.endsWith('/day-sales') ||
     path.endsWith('/daily-report')
@@ -777,6 +796,24 @@ async function seedLocation(
     },
   });
   await ctx.prisma.giftVoucherSettings.create({ data: { locationId: org.locationId } });
+  const work = await ctx.prisma.invibWork.create({
+    data: {
+      appointment: { connect: { id: appointment.body.id } },
+      location: { connect: { id: org.locationId } },
+      staff: { connect: { id: staff.body.id } },
+      width: 1,
+      height: 1,
+      photo: {
+        create: {
+          locationId: org.locationId,
+          artistId: staff.body.id,
+          contentType: 'image/png',
+          sizeBytes: PNG.length,
+          data: new Uint8Array(PNG),
+        },
+      },
+    },
+  });
   const stop = await ctx.prisma.platformAccessEvent.create({
     data: {
       locationId: org.locationId,
@@ -788,6 +825,7 @@ async function seedLocation(
     },
   });
   return {
+    workId: work.id,
     promoId: promo.id,
     orgId: org.orgId,
     sellerId: seller.id,
@@ -869,6 +907,10 @@ async function snapshotOf(ids: Ids) {
       },
     }),
     drinkMenu: await ctx.prisma.locationDrink.findMany({ where: { locationId: ids.locationId } }),
+    works: await ctx.prisma.invibWork.findMany({
+      where: { locationId: ids.locationId },
+      orderBy: { id: 'asc' },
+    }),
     photos: await ctx.prisma.photo.findMany({
       where: { locationId: ids.locationId },
       select: { id: true, staffId: true, sizeBytes: true },
@@ -961,7 +1003,7 @@ describe('tenant isolation', () => {
       name: "B's services and staff under A's own location",
       ids: () => ({ ...bobIds, orgId: aliceIds.orgId, locationId: aliceIds.locationId }),
       applies: (r) =>
-        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId|stopId)/.test(
+        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|workId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId|stopId)/.test(
           r.path,
         ) ||
         r.path.endsWith('/availability') ||
@@ -1111,7 +1153,12 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/last-visit',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos',
+    // The work of a visit: a specialist's own visits only (n23-invib.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib',
+    'GET /v1/organizations/:orgId/locations/:locationId/invib/settings',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos',
+    // N11: the same photos by visits of one client; colleagues' only with both rights (result-photos.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/customers/:customerId/result-photos',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
     // AU-C8: whether «Umów nowy termin» can be sent for a visit they may see.
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
@@ -1130,9 +1177,12 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'GET /v1/organizations/:orgId/locations/:locationId/my-clients',
     // AU-C10: one's own statement only (another specialist's → 403, monthly-reports.spec.ts).
     'GET /v1/organizations/:orgId/locations/:locationId/my-statement',
+    // N34: without the owner's permission there are no numbers (n34-salon-plan.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/reports/plan',
     // «Ждут места ко мне»: one's own only (specialist-clients.spec.ts).
     'GET /v1/organizations/:orgId/locations/:locationId/waitlist/mine',
     'GET /v1/organizations/:orgId/locations/:locationId/photos',
+    'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
     'GET /v1/organizations/:orgId/locations/:locationId/photos/profile',
     'GET /v1/organizations/:orgId/locations/:locationId/products',
@@ -1176,6 +1226,11 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/used-products/:productId',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/hand-over',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reservations/:reservationId/cancel',
+    // InVib: a specialist's own visits only, for the front desk none (n23-invib.spec.ts).
+    'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib/photo',
+    'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib/before',
+    'DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib/before',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/invib/ask',
     // "Zapłać kartą podarunkową" — everyone in the salon (task 490).
     'POST /v1/organizations/:orgId/locations/:locationId/gift-vouchers/:voucherId/redeem',
   ];

@@ -111,7 +111,7 @@ for (const locale of ['pl', 'ru'] as const) {
           else await expect(button(t.favorites.add)).toHaveCount(0);
 
           const reserve = button(t.salon.book);
-          await expect(reserve).toHaveText(t.salon.reserve);
+          await expect(reserve).toHaveText(t.salon.book);
           await control(reserve);
           const select = async (name: string) => {
             const tab = page.getByRole('tab', { name, exact: true });
@@ -140,7 +140,10 @@ for (const locale of ['pl', 'ru'] as const) {
           await select(t.salonReviews.title);
           await readable(page.getByText(t.salonReviews.empty, { exact: true }));
           await select(t.salon.about);
-          await readable(page.getByText(salon.addressLine, { exact: false }));
+          // The address is said under the salon's name too; this is the section's own line.
+          const address = page.getByText(salon.addressLine, { exact: false });
+          await expect(address).toHaveCount(2);
+          await readable(address.last());
           await expect(page.locator('body')).not.toContainText(/undefined|NaN/);
 
           await select(t.salon.servicesTab);

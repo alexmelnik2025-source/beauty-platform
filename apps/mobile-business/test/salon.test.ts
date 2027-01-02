@@ -60,6 +60,7 @@ describe('salonForm', () => {
       bookingHorizonDays: '60',
       clientCancelDeadlineMinutes: '120',
       slotStepMinutes: 15,
+      handyTimesFirst: false,
       askMood: true,
       askDrink: true,
       drinks: ['coffee', 'water'],
@@ -180,6 +181,19 @@ describe('salonChanges — booking rules (task 319)', () => {
     };
     expect(salonChanges(salon(), form)).toEqual({
       changes: { minLeadMinutes: 30, bookingHorizonDays: 90, slotStepMinutes: 30 },
+    });
+  });
+
+  it('sends which times come first only when it changed; a salon without the choice has it off', () => {
+    const form = salonForm(salon());
+    expect(form.handyTimesFirst).toBe(false);
+    expect(salonChanges(salon(), { ...form, handyTimesFirst: true })).toEqual({
+      changes: { handyTimesFirst: true },
+    });
+    const on = { ...salon(), handyTimesFirst: true };
+    expect(salonChanges(on, salonForm(on))).toEqual({ changes: {} });
+    expect(salonChanges(on, { ...salonForm(on), handyTimesFirst: false })).toEqual({
+      changes: { handyTimesFirst: false },
     });
   });
 

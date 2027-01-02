@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { gridEditCancelled } from '../../mobile-business/src/calendarGridWords';
 import { DICTIONARIES } from '../../mobile-business/src/i18n';
+import { openWeek } from './calendar-panel';
 
 const preview = useAuditPreview();
 const date = '2026-12-15';
@@ -143,9 +144,11 @@ async function touchDrag(page: Page, x: number, y: number, dx: number, dy: numbe
   await input.detach();
 }
 
+const chosen = (page: Page) =>
+  page.getByTestId('calendar-scope').getByRole('radio', { checked: true });
+
 async function choose(page: Page, name: string) {
-  await page.getByTestId('calendar-scope').click();
-  await page.getByTestId('calendar-scope-sheet').getByRole('radio', { name }).click();
+  await page.getByTestId('calendar-scope').getByRole('radio', { name }).click();
 }
 
 test.use({
@@ -169,10 +172,6 @@ test('a specialist sees everyone, own column first, without money', async ({ pag
   // The day's count is about the own visits only.
   await expect(page.getByTestId('calendar-summary')).toContainText('1 визит');
   await page.screenshot({ path: test.info().outputPath('seeall-1.png') });
-
-  await page.getByTestId('calendar-scope').click();
-  await expect(page.getByTestId('calendar-scope-sheet')).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('seeall-2.png'), animations: 'disabled' });
 });
 
 test("a colleague's visit opens to look at and cannot be moved; holding there does nothing", async ({
@@ -230,22 +229,23 @@ test('the choice "my calendar" works in the day and the week and is kept for thi
 }) => {
   await open(page);
   await expect(columns(page)).toHaveCount(4);
-  await expect(page.getByTestId('calendar-scope')).toContainText(t.navigation.allStaff);
+  await expect(chosen(page)).toHaveText(t.navigation.allStaff);
   await choose(page, t.navigation.myCalendar);
-  await expect(page.getByTestId('calendar-scope')).toContainText(t.navigation.myCalendar);
+  await expect(chosen(page)).toHaveText(t.navigation.myCalendar);
   expect(await columnIds(page)).toEqual(['calendar-column-s2']);
   await expect(page.getByText(clients[0]!)).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByTestId('calendar-scope')).toContainText(t.navigation.myCalendar);
+  await expect(chosen(page)).toHaveText(t.navigation.myCalendar);
   await expect(columns(page)).toHaveCount(1);
   const saved = await page.evaluate(() =>
     Object.keys(localStorage).filter((key) => key.includes('ownCalendar')),
   );
   expect(saved).toEqual(['beauty.business.ownCalendar.user.loc']);
 
+  await openWeek(page);
   await page.getByRole('button', { name: t.week.open, exact: true }).click();
-  await expect(page.getByTestId('calendar-scope')).toContainText(t.navigation.myCalendar);
+  await expect(chosen(page)).toHaveText(t.navigation.myCalendar);
   await expect(
     page.getByRole('button', { name: /15 декабря.*визиты: 1 .*работают: 1/ }),
   ).toBeVisible();

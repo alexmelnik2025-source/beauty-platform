@@ -24,10 +24,12 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { z } from 'zod';
 import { CurrentAuth, Public } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import {
-  portfolioSchema,
+  ownPortfolioSchema,
+  teamPortfolioSchema,
   profileSchema,
   portfolioQuery,
   photoOrder,
@@ -46,6 +48,16 @@ import { MAX_SALON_PHOTOS, PhotosService, type PhotoResponse } from './photos.se
 
 const uuid = (what: string) => new ParseUUIDPipe({ exceptionFactory: () => notFound(what) });
 
+const pictureQuery = z.object({
+  copy: z.enum(['small', 'before']).optional(),
+  exp: z.string().max(20).optional(),
+  sig: z.string().max(100).optional(),
+});
+const CACHE = {
+  year: 'public, max-age=31536000, immutable',
+  fresh: 'no-store',
+  none: 'private, no-store',
+} as const;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const ImageBody = () =>
   applyDecorators(
@@ -105,8 +117,19 @@ export class LocationPhotosController {
     return this.photos.serviceImage(m, loc, id);
   }
 
+  @Get('portfolio')
+  @ApiOperation({ summary: 'Works of every specialist of the salon' })
+  @ApiZodResponse(teamPortfolioSchema)
+  teamPortfolio(
+    @CurrentMembership() m: MembershipContext,
+    @CurrentAuth() auth: AuthContext,
+    @Param('locationId', uuid('Location')) loc: string,
+  ) {
+    return this.photos.teamPortfolio(m, auth.userId, loc);
+  }
+
   @Get('portfolio/:staffId')
-  @ApiZodResponse(portfolioSchema)
+  @ApiZodResponse(ownPortfolioSchema)
   portfolio(
     @CurrentMembership() m: MembershipContext,
     @Param('locationId', uuid('Location')) loc: string,
@@ -260,20 +283,23 @@ export class PublicPhotosController {
   @Get(':photoId')
   @ApiOperation({
     summary: 'A salon or staff photo',
-    description: 'Portfolio images require a fresh access check. Other photo URLs are immutable.',
+    description:
+      'Works of specialists need a fresh access check every time: their client may take the ' +
+      'consent back and the platform may stop them. Other photo URLs are immutable.',
   })
+  @ApiQuery({ name: 'copy', required: false, enum: ['small', 'before'] })
+  @ApiQuery({ name: 'exp', required: false, type: String })
+  @ApiQuery({ name: 'sig', required: false, type: String })
   async get(
     @Req() req: AppRequest,
     @Param('photoId', uuid('Photo')) photoId: string,
+    @Query(new ZodValidationPipe(pictureQuery)) query: z.infer<typeof pictureQuery>,
     @Res() res: Response,
   ): Promise<void> {
     this.limiter.hit(`public:photo:ip:${req.ip}`, 1200, 60_000);
-    const photo = await this.photos.file(photoId);
+    const photo = await this.photos.file(photoId, query);
     res.setHeader('Content-Type', photo.contentType);
-    res.setHeader(
-      'Cache-Control',
-      photo.artistId ? 'no-store' : 'public, max-age=31536000, immutable',
-    );
+    res.setHeader('Cache-Control', CACHE[photo.cache]);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.end(Buffer.from(photo.data));

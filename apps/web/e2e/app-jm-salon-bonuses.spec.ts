@@ -1,4 +1,4 @@
-import { bonusesTab, openClientTab } from './client-tabs';
+import { bonusesTab, openClientTab, openWalletSalon } from './client-tabs';
 import { expect, test } from '@playwright/test';
 import { pl } from '../../mobile-client/src/locales/pl';
 import { serveApp } from './mobile-app';
@@ -80,26 +80,33 @@ test('retries on the same tab and keeps PLN history and legacy coupons with thei
     await expect(first.getByText(/^45,25\s*zł$/)).toBeVisible();
     await expect(second.getByText(/^0,05\s*zł$/)).toBeVisible();
     await expect(page.getByText(pl.bonuses.appOnly)).toHaveCount(1);
+    await expect(second.getByRole('list')).toHaveCount(0);
+    await openWalletSalon(page, 'GESTALT');
+    await expect(second).toHaveCount(0);
     const coupons = first.getByRole('list', { name: pl.bonuses.coupons });
     await expect(coupons).toContainText('OLD-25');
     await expect(coupons).toContainText('ważny do 10 mar 2027');
+    await expect(first).not.toContainText(/pieczątk|punkt/i);
     await first.getByRole('button', { name: pl.bonuses.showHistory }).click();
-    const history = first.getByRole('list', { name: pl.bonuses.history });
+    const history = page.getByRole('region', { name: pl.bonuses.history });
     await expect(history.getByRole('listitem').first()).toContainText(
       /Broda.*ważny do 15 sty 2027.*\+2,25\s*zł/,
     );
     await expect(history.getByRole('listitem').last()).toContainText(/Płatność bonusami.*-5\s*zł/);
-    await expect(second.getByRole('list')).toHaveCount(0);
-    await expect(first).not.toContainText(/pieczątk|punkt/i);
-    await first.locator('[dir="auto"]').evaluateAll((nodes) => {
+    await expect(history).not.toContainText(/pieczątk|punkt/i);
+    await history.locator('[dir="auto"]').evaluateAll((nodes) => {
       const sizes = nodes.map((node) => parseFloat(getComputedStyle(node).fontSize));
       nodes.forEach((node, i) => {
         (node as HTMLElement).style.fontSize = sizes[i]! * 1.3 + 'px';
       });
     });
-    expect(await first.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await first.getByRole('button', { name: pl.bonuses.hideHistory, expanded: true }).click();
+    expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // Back to the salon, and from there to all of them.
+    await page.getByRole('button', { name: 'GESTALT', exact: true }).click();
     await expect(history).toHaveCount(0);
+    await expect(first).toBeVisible();
+    await page.getByRole('button', { name: pl.bonuses.tab, exact: true }).click();
+    await expect(second).toBeVisible();
     expect(requests).toBe(2);
   } finally {
     app.server.close();

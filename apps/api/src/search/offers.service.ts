@@ -1,8 +1,8 @@
-import { channelOpen } from '../common/platform-access';
 import { Injectable } from '@nestjs/common';
 import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
+import { PUBLIC_PHOTO } from '../invib/visible';
 import { photoUrl } from '../scheduling/photos.service';
 import { CATALOGUE } from '../scheduling/public-directory.controller';
 import { anySalon, offerWords, withoutSkills } from '../scheduling/search-words';
@@ -16,6 +16,7 @@ import {
   type Person,
   type Sort,
 } from './people.service';
+import { EmptySearchesService } from './empty-searches.service';
 import { VocabularyService } from './vocabulary.service';
 
 /** Specialists whose calendars are read together, and how many times at most. */
@@ -23,6 +24,8 @@ import { VocabularyService } from './vocabulary.service';
 const DAYS_AHEAD = 7;
 export const BATCH = 200;
 const MAX_BATCHES = 3;
+/** People who meet everything but the time, asked once per search. */
+type Read = (c: Conditions, sort: Sort) => Promise<Candidate[]>;
 const WORKS = 3;
 
 const NOBODY = Number.POSITIVE_INFINITY;
@@ -73,20 +76,23 @@ export class OffersService {
     private readonly prisma: PrismaService,
     private readonly people: PeopleService,
     private readonly vocabulary: VocabularyService,
+    private readonly empty: EmptySearchesService,
   ) {}
 
   async search(input: OffersSearchInput, now = Date.now()): Promise<OffersResponse> {
     const { sort: _s, perSalon: _p, page, pageSize, ...asked } = input;
     let conditions: Conditions = asked;
     let correctedQuery: string | null = null;
-    let found = await this.find(conditions, input, now);
+    const read = this.reader();
+    let found = await this.find(conditions, input, now, read);
     if (asked.q && found.nobody) {
       conditions = await this.readable(asked);
       if (conditions !== asked) {
         correctedQuery = conditions.q ?? null;
-        found = await this.find(conditions, input, now);
+        found = await this.find(conditions, input, now, read);
       }
     }
+    if (found.total === 0 && page === 1) this.empty.note(conditions, now);
     const words = conditions.q ? offerWords(conditions.q) : [];
     const understoodSkills = [
       ...new Set([...(asked.skills ?? []), ...words.flatMap((w) => w.skill ?? [])]),
@@ -110,14 +116,15 @@ export class OffersService {
               : 'any',
       correctedQuery,
       understoodSkills,
-      alternatives: found.total === 0 && page === 1 ? await this.alternatives(conditions, now) : [],
+      alternatives:
+        found.total === 0 && page === 1 ? await this.alternatives(conditions, now, read) : [],
     };
   }
 
   /** Is anybody free for these conditions right now? */
   async anybody(c: Conditions, now: number): Promise<boolean> {
     const one = { sort: 'soonest', perSalon: 1, page: 1, pageSize: 1 } as const;
-    return (await this.find(c, one, now)).total > 0;
+    return (await this.find(c, one, now, this.reader())).total > 0;
   }
 
   /** The conditions with a typing mistake put right; the same ones when there is none. */
@@ -144,7 +151,32 @@ export class OffersService {
     return found !== null;
   }
 
-  private async find(c: Conditions, input: Paging, now: number) {
+  /**
+   * Matching the words with every service in the country is the slow part, and it does not depend
+   * on the day or the hours: the same people serve every batch and every alternative of a search.
+   */
+  private reader(): Read {
+    const known = new Map<string, Promise<Candidate[]>>();
+    return (c, sort) => {
+      const key = JSON.stringify([
+        sort,
+        Object.entries({ ...c, date: undefined, fromMinute: undefined, toMinute: undefined })
+          .filter(([, value]) => value !== undefined)
+          .sort(([a], [b]) => (a < b ? -1 : 1)),
+      ]);
+      let people = known.get(key);
+      if (!people) {
+        people = this.people.candidates(c, sort, {
+          limit: BATCH * MAX_BATCHES,
+          spread: sort === 'soonest' && !c.near,
+        });
+        known.set(key, people);
+      }
+      return people;
+    };
+  }
+
+  private async find(c: Conditions, input: Paging, now: number, read: Read) {
     const { sort, page, pageSize } = input;
     const perSalon = perSalonOf(input);
     const free = !hasTimeCondition(c) && c.maxPriceGrosze === undefined;
@@ -166,18 +198,13 @@ export class OffersService {
       };
     }
     const people: Person[] = [];
+    const candidates = await read(c, sort);
+    const all = candidates[0]?.total ?? 0;
     let looked = 0;
-    let all = 0;
-    for (let batch = 0; batch < MAX_BATCHES; batch++) {
-      const rows = await this.people.candidates(c, sort, {
-        limit: BATCH,
-        offset: looked,
-        spread: sort === 'soonest' && !c.near,
-      });
-      if (batch === 0) all = rows[0]?.total ?? 0;
+    while (looked < candidates.length) {
+      const rows = candidates.slice(looked, looked + BATCH);
       looked += rows.length;
       people.push(...(await this.people.withTimes(rows, c, now)));
-      if (rows.length < BATCH || looked >= all) break;
       if (capped(people, perSalon).listed.length >= page * pageSize) break;
     }
     people.sort(compare(sort));
@@ -214,7 +241,7 @@ export class OffersService {
           languages: true,
           photo: { select: { id: true } },
           portfolio: {
-            where: { location: channelOpen('invib') },
+            where: PUBLIC_PHOTO,
             select: { id: true, caption: true, exampleServiceId: true },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           },
@@ -294,12 +321,9 @@ export class OffersService {
   }
 
   /** Nobody fits: which ONE changed condition brings somebody, each counted by a real search. */
-  private async alternatives(c: Conditions, now: number): Promise<OfferAlternative[]> {
+  private async alternatives(c: Conditions, now: number, read: Read): Promise<OfferAlternative[]> {
     const people = async (changed: Conditions, sort: Sort = 'soonest') => {
-      const rows = await this.people.candidates(changed, sort, {
-        limit: BATCH,
-        spread: sort === 'soonest' && !changed.near,
-      });
+      const rows = (await read(changed, sort)).slice(0, BATCH);
       return { rows, complete: rows.length >= (rows[0]?.total ?? 0) };
     };
     const counted = async (

@@ -39,6 +39,8 @@ type BookingDoneProps = {
   locale: Locale;
   salon: PublicLocation;
   booked: BookingConfirmed;
+  /** false: the visit is booked, but the answer that signs the client in was lost. */
+  signedIn?: boolean;
   products: Pick<ComponentProps<typeof BookedProducts>, 'chosen' | 'result' | 'nameOf'>;
   /** The visit is not the one the list of visits may already show. */
   onChanged: () => void;
@@ -375,6 +377,12 @@ function VisitDetails(props: BookingDoneProps) {
           {mapFailed && <ErrorText>{t.error.generic}</ErrorText>}
         </View>
       )}
+      {props.signedIn === false ? (
+        <View style={{ gap: 4 }}>
+          <Text style={muted}>{b.signInLead}</Text>
+          <Button kind="secondary" label={b.signInButton} onPress={props.onVisits} />
+        </View>
+      ) : null}
       <View style={styles.links}>
         {/* Task 418: tell someone when and where, right after booking (as on the site, 413). */}
         {cancelled || moving ? null : (

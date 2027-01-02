@@ -2419,6 +2419,7 @@ export const nl: Dictionary = {
       'customer.guard_released': 'Blokkade van klant opgeheven',
       'customer.guard_rule_set': 'Beschermingsregel voor klant gewijzigd',
       'staff.commission_set': 'Commissie van specialist gewijzigd',
+      'location.plan_set': 'Doelen van de salon gewijzigd',
       'location.vat_set': 'Instellingen voor btw en commissie gewijzigd',
       'loyalty.bonus_rules.replaced': 'Regels voor bonus sparen gewijzigd',
       'location.sales_tax_set': 'Verkoopbelasting gewijzigd',

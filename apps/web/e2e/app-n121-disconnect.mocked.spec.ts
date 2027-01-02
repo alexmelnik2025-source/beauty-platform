@@ -67,6 +67,7 @@ for (const width of [320, 390])
           await page.getByLabel(c.book.name, { exact: true }).fill('Mira Test');
           await page.getByLabel(c.book.phone, { exact: true }).fill('600100200');
           await button(page, c.book.next).click();
+          await page.getByTestId('summary-wishes').click();
           await button(page, c.wishStep.bookingMood.quiet).click();
           await button(page, c.book.reserve).click();
           await expect(page.getByRole('alert')).toContainText(c.error.network);
@@ -106,6 +107,7 @@ for (const width of [320, 390])
           await expect(method).toHaveAttribute('aria-pressed', 'true');
           expect(attempts).toHaveLength(1);
           await checkout.pay.click();
+          await checkout.skip.click();
           await button(page, t.visit.edit).click();
           await expect(button(page, t.visit.unmarkPaid)).toBeVisible();
           const payment = { version: 1, paid: true, method: 'transfer' };

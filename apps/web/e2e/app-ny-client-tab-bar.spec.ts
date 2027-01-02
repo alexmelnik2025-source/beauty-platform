@@ -112,7 +112,8 @@ test('service deep link opens booking over the tabs and Back returns home', asyn
     }),
   );
   await page.goto(app.url + '/pl/b/ny?service=' + id);
-  await expect(page.getByRole('textbox', { name: pl.signIn.email, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: pl.book.chooseMaster })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: pl.signIn.email, exact: true })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Główna' })).toHaveCount(0);
   await page.getByRole('button', { name: pl.book.back, exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Główna', selected: true })).toBeVisible();

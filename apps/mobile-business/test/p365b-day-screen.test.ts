@@ -158,9 +158,9 @@ function setup() {
   return { calendar, mount };
 }
 async function choose(date: string) {
-  const open = controls.get('calendar-date')!;
-  controls.clear();
-  await act(async () => open.onPress!());
+  if (!controls.has('calendar-month-open'))
+    await act(async () => controls.get('calendar-date')!.onPress!());
+  await act(async () => controls.get('calendar-month-open')!.onPress!());
   const row = controls.get('pick-' + date)!;
   expect(row.accessibilityRole).toBe('button');
   expect(row.style?.minHeight).toBeGreaterThanOrEqual(44);

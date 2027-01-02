@@ -4,6 +4,7 @@ import { pl as business } from '../../mobile-business/src/locales/pl';
 import { pl as client } from '../../mobile-client/src/locales/pl';
 import { freshAddress } from './addresses';
 import { signInForBooking } from './booking-account';
+import { openVisitsSignIn } from './client-tabs';
 import { serveApp } from './mobile-app';
 import { openNewClient } from './new-visit';
 import { holdFirstTime, phoneSalon, signInSalon } from './phone-salon';
@@ -21,11 +22,16 @@ test('a client whose session has ended signs in and finishes the same booking', 
   try {
     const email = `j095-${randomUUID()}@example.com`;
     await page.setExtraHTTPHeaders(freshAddress());
+    await page.goto(app.url);
+    await openVisitsSignIn(page);
+    await signInForBooking(page, email);
+    await expect(page.getByRole('tab', { name: client.visits.upcoming })).toBeVisible();
     await page.goto(`${app.url}/pl/b/${salon.slug}`);
-    await holdFirstTime(page, email);
+    await holdFirstTime(page);
     await page.getByLabel(client.book.name).fill('Anna Kończy');
     await page.getByLabel('Telefon', { exact: true }).fill('600 700 831');
     await page.getByRole('button', { name: client.book.next, exact: true }).click();
+    await page.getByTestId('summary-wishes').click();
     await page.getByRole('button', { name: 'W ciszy', exact: true }).click();
     const session = await page.evaluate(() => localStorage.getItem('beauty.client.session'));
     await expect(

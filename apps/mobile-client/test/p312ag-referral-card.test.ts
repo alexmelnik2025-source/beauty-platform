@@ -102,5 +102,5 @@ it('prevents a second clipboard write during share fallback and allows retry', a
   expect(copy).toHaveBeenCalledWith(expect.stringContaining('ANNA7K2M'));
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   actions.get(w.copy)!();
-  expect(copy).toHaveBeenLastCalledWith('ANNA7K2M');
+  expect(copy).toHaveBeenLastCalledWith('http://localhost:3000/pl/b/studio?ref=ANNA7K2M');
 });

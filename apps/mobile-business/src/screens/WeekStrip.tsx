@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentRef,
-  type RefObject,
-} from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Platform,
   ScrollView,
@@ -29,6 +22,8 @@ import { themedStyles } from '../theme';
  */
 export const WEEKS = 260;
 const NEAR = 2;
+/** Seven days, each wide enough for a finger. */
+const MIN_WIDTH = 7 * 44;
 const IDLE_MS = 120;
 const web = Platform.OS === 'web';
 
@@ -42,7 +37,6 @@ export function settledPage(x: number, width: number) {
 }
 
 export function WeekStrip(props: {
-  strip: RefObject<ComponentRef<typeof View> | null>;
   date: string;
   today: string;
   locale: Locale;
@@ -53,7 +47,8 @@ export function WeekStrip(props: {
   const { date, today, locale, onDate } = props;
   const screen = useWindowDimensions().width;
   // The day screen has a padding of 12 on both sides. The layout corrects any other width.
-  const [width, setWidth] = useState(screen - 24);
+  // The first frame already has the width that the layout will report.
+  const [width, setWidth] = useState(Math.max(screen - 24, MIN_WIDTH));
   const [base, setBase] = useState(date);
   let index = WEEKS + weeksBetween(base, date);
   if (index <= 0 || index >= 2 * WEEKS) {
@@ -151,7 +146,6 @@ export function WeekStrip(props: {
   const pages = Array.from({ length: Math.max(1, last - first + 1) }, (_, i) => first + i);
   return (
     <View
-      ref={props.strip}
       style={s.strip}
       collapsable={false}
       nativeID={weekStripId}
@@ -258,7 +252,7 @@ const snapPage = { scrollSnapAlign: 'start', scrollSnapStop: 'always' } as ViewS
 
 const s = themedStyles(() => ({
   // Use up to six points of the day screen's padding on each side at 320.
-  strip: { alignSelf: 'center', width: '100%', minWidth: 7 * 44 },
+  strip: { alignSelf: 'center', width: '100%', minWidth: MIN_WIDTH },
   week: { flexDirection: 'row' },
   day: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   weekday: { maxWidth: '100%', textAlign: 'center', fontSize: 12, color: colors.muted },

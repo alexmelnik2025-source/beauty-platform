@@ -131,10 +131,10 @@ test('the owner changes the salon from the business app (task 131)', async ({
     await openBusinessMenu(app, 'Ustawienia');
     await expect(app.getByRole('heading', { name: 'Ustawienia', exact: true })).toBeVisible();
     const backToSettings = app.getByRole('button', { name: '‹ Ustawienia', exact: true });
-    async function openSettingsSection(name: string) {
+    async function openSettingsSection(name: string, title = name) {
       if (await backToSettings.isVisible()) await backToSettings.click();
       await app.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-      await expect(app.getByRole('heading', { name, exact: true })).toBeVisible();
+      await expect(app.getByRole('heading', { name: title, exact: true })).toBeVisible();
     }
 
     await openSettingsSection('Dane salonu');
@@ -440,14 +440,12 @@ test('the owner changes the salon from the business app (task 131)', async ({
       .toEqual(['# Regulamin', '# Prywatność\n\nAdministratorem danych jest GESTALT sp. z o.o.']);
 
     // ── Task 325: the salon's photos — one removed at once ──────────────────
-    await openSettingsSection('Zdjęcia salonu');
+    await openSettingsSection('Zdjęcia salonu', 'Zdjęcia');
     await expect(app.getByLabel('Zdjęcie 1', { exact: true })).toBeVisible();
     await expect(app.getByLabel('Zdjęcie 2', { exact: true })).toBeVisible();
     await app.getByRole('button', { name: 'Usuń: Zdjęcie 1' }).click();
     await expect(app.getByText('Usunąć to zdjęcie ze strony rezerwacji?')).toBeVisible();
-    await app
-      .getByRole('heading', { name: 'Zdjęcia salonu', exact: true })
-      .scrollIntoViewIfNeeded();
+    await app.getByText('Zdjęcia salonu', { exact: true }).scrollIntoViewIfNeeded();
     await shot(app, '325-business-app-salon-photos');
     await app.getByRole('button', { name: 'Tak, usuń: Zdjęcie 1' }).click();
     await expect(app.getByText('Zdjęcie usunięte.')).toBeVisible();
@@ -470,9 +468,7 @@ test('the owner changes the salon from the business app (task 131)', async ({
     });
     await expect(app.getByText('Zdjęcie dodane', { exact: false })).toBeVisible();
     await expect(app.getByLabel('Zdjęcie 2', { exact: true })).toBeVisible();
-    await app
-      .getByRole('heading', { name: 'Zdjęcia salonu', exact: true })
-      .scrollIntoViewIfNeeded();
+    await app.getByText('Zdjęcia salonu', { exact: true }).scrollIntoViewIfNeeded();
     await shot(app, '337-business-app-salon-photo-added');
     const now = await json<{ contentType: string }[]>(
       await request.get(`${path}/photos`, { headers: owner }),

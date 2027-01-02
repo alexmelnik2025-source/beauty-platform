@@ -215,7 +215,7 @@ it('shows each salon balance in its own currency', async () => {
   expect(markup).toMatch(/>100\szł</);
 });
 
-it('offers one collapsed coupon guide only when there are coupons', async () => {
+it('counts the coupons of every salon in the list and has one collapsed guide on its page', async () => {
   expect(await renderCards([card()])).not.toContain('ⓘ');
   const items = ['A', 'B'].map((id) =>
     card({
@@ -237,9 +237,13 @@ it('offers one collapsed coupon guide only when there are coupons', async () => 
       ],
     }),
   );
-  const markup = await renderCards(items);
+  // The codes are a tap away, on the page of their salon.
+  const list = await renderCards(items);
+  expect(list.match(new RegExp(`>${pl.bonuses.coupons}: 1<`, 'g'))).toHaveLength(2);
+  expect(list).not.toContain('CODE-');
+  const markup = await renderCards([items[0]!]);
   expect(markup.match(/ⓘ/g)).toHaveLength(1);
   expect(markup).not.toContain(pl.bonuses.couponHint);
   expect(markup).not.toContain(pl.bonuses.showHistory);
-  for (const { coupons } of items) expect(markup).toContain(coupons[0]!.code);
+  expect(markup).toContain(items[0]!.coupons[0]!.code);
 });

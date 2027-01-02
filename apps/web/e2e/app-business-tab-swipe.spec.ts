@@ -3,6 +3,7 @@ import { pl } from '../../mobile-business/src/locales/pl';
 import { addDays } from '../../mobile-business/src/day';
 import { auditBase, installAuditSession, useAuditPreview } from './audit-business';
 import { backInShop, openShopSettings } from './shop-screens';
+import { openWeek } from './calendar-panel';
 
 const url = useAuditPreview();
 const today = '2026-12-07';
@@ -15,6 +16,15 @@ const selected = (page: Page, name: string) =>
 
 async function middle(control: Locator) {
   await expect(control).toBeVisible();
+  // A panel that has just opened may still move its rows down.
+  let y = NaN;
+  await expect
+    .poll(async () => {
+      const before = y;
+      y = (await control.boundingBox())!.y;
+      return y === before;
+    })
+    .toBe(true);
   const box = (await control.boundingBox())!;
   return box.y + box.height / 2;
 }
@@ -93,6 +103,7 @@ for (const width of [320, 390]) {
       page,
     }) => {
       const touch = await open(page);
+      await openWeek(page);
       const week = page.getByTestId('week-' + today);
       await swipe(touch, -175, await middle(week));
       const next = page.getByTestId('week-' + addDays(today, 7));
@@ -122,7 +133,9 @@ for (const width of [320, 390]) {
         await swipe(touch, 175);
         await selected(page, name);
       }
-      await expect(week).toBeVisible();
+      // Two roots away the calendar starts afresh: the week is folded unless it is pinned.
+      await expect(date).toBeInViewport();
+      await expect(week).toHaveCount(0);
     });
 
     test('reduced motion waits for release, calendar summary swipes, inner screens do not', async ({

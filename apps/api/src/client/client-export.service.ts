@@ -55,6 +55,13 @@ export class ClientExportService {
           },
         },
         searchAlerts: { orderBy: { createdAt: 'asc' } },
+        invibWorks: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            staff: { select: { displayName: true } },
+            location: { select: { name: true } },
+          },
+        },
         basket: { include: { items: { orderBy: basketOrder }, pickups: true } },
       },
     });
@@ -323,6 +330,13 @@ export class ClientExportService {
         specialist: f.staff.displayName,
         salon: f.staff.location.name,
         since: f.createdAt.toISOString(),
+      })),
+      invibWorks: person.invibWorks.map((w) => ({
+        specialist: w.staff.displayName,
+        salon: w.location.name,
+        answer: w.consent,
+        askedAt: w.askedAt?.toISOString() ?? null,
+        answeredAt: w.answeredAt?.toISOString() ?? null,
       })),
       searchAlerts: person.searchAlerts.map((a) => ({
         q: (a.conditions as { q?: string }).q ?? null,

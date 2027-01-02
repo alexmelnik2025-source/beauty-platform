@@ -74,6 +74,7 @@ import {
 import type { SalonChoice } from './SalonsScreen';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
 import type { PaymentMethod } from '../payment';
+import { handyFirst, handyWords } from '../handyTimes';
 import { themedStyles } from '../theme';
 
 // Bound the whole operation, including transports that ignore cancellation.
@@ -203,6 +204,7 @@ export function NewVisitScreen(props: {
     () => (availability ? freeTimes(availability, staffId, date) : null),
     [availability, staffId, date],
   );
+  const handyTimes = useMemo(() => handyFirst(times ?? []), [times]);
   const suggestedStart = preset?.time && times?.find((slot) => slot.time === preset.time)?.start;
   // null = untouched, so the suggested time still applies; '' = no time is chosen.
   const [slot, setSlot] = useFormDraft<string | null>(`${draftKey}start`, null);
@@ -1107,7 +1109,20 @@ export function NewVisitScreen(props: {
       ) : times.length === 0 ? (
         <Text style={styles.muted}>{n.noTimes}</Text>
       ) : (
-        timeButtons(times)
+        (handyTimes
+          ? ([
+              [handyWords[props.locale].recommended, handyTimes.recommended],
+              [handyWords[props.locale].other, handyTimes.other],
+            ] as const)
+          : ([['', times]] as const)
+        ).map(([title, list]) =>
+          list.length ? (
+            <View key={title} role={title ? 'group' : undefined} aria-label={title || undefined}>
+              {title ? <Text style={styles.muted}>{title}</Text> : null}
+              {timeButtons(list)}
+            </View>
+          ) : null,
+        )
       )}
       {otherOpen ? (
         otherTimes

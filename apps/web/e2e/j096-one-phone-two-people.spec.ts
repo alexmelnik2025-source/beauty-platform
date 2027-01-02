@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { pl as business } from '../../mobile-business/src/locales/pl';
 import { pl as client } from '../../mobile-client/src/locales/pl';
 import { freshAddress } from './addresses';
-import { signInForBooking } from './booking-account';
+import { confirmWithBookingCode, signInForBooking } from './booking-account';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { openBusinessMenu, serveApp } from './mobile-app';
 import { holdFirstTime, phoneSalon, signInSalon } from './phone-salon';
@@ -20,12 +20,10 @@ test('the next client on the phone sees nothing of the previous one', async ({ p
     const first = `j096-a-${randomUUID()}@example.com`;
     const second = `j096-b-${randomUUID()}@example.com`;
     await page.goto(`${app.url}/pl/b/${salon.slug}`);
-    await holdFirstTime(page, first);
+    await holdFirstTime(page);
     await page.getByLabel(client.book.name).fill('Pierwsza Osoba');
     await page.getByLabel('Telefon', { exact: true }).fill('600 700 811');
-    await page.getByRole('button', { name: client.book.next, exact: true }).click();
-    await page.getByRole('button', { name: 'Pomiń', exact: true }).click();
-    await page.getByRole('button', { name: client.book.reserve, exact: true }).click();
+    await confirmWithBookingCode(page, first);
     await expect(page.getByRole('heading', { name: client.book.doneTitle })).toBeVisible();
 
     await page.goto(app.url);

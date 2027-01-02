@@ -130,7 +130,7 @@ it('ServiceCard links the fixed price and duration to the booking button', () =>
     ' ',
   );
   expect(html).toContain('>Strzyżenie<');
-  expect(html).toContain('>Zapisz<');
+  expect(html).toContain('>Umów<');
   const button = mockControls[0]!;
   expect(button).toMatchObject({ accessibilityRole: 'button', accessibilityLabel: 'Strzyżenie' });
   const details = 'od 99,50 zł · 1 godz. 15 min';

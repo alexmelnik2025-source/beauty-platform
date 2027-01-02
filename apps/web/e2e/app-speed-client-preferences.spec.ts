@@ -129,8 +129,10 @@ test('leaving the booking during the first upload skips the remaining photo', as
   await page.getByLabel(pl.book.phone, { exact: true }).fill('600100200');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button(pl.book.next).click();
+  const wishes = page.getByTestId('summary-wishes');
+  await wishes.press('Enter');
   await button(pl.wishStep.bookingMood.quiet).press('Enter');
-  await button(pl.book.back).click();
+  await wishes.click();
   const choice = button(pl.wishStep.bookingMood.quiet);
   await expect(choice).toHaveAttribute('aria-pressed', 'true');
   await choice.press('Space');
@@ -154,7 +156,7 @@ test('leaving the booking during the first upload skips the remaining photo', as
   try {
     await expect.poll(() => uploads).toBe(1);
     await page.getByRole('button', { name: pl.book.back, exact: true }).click();
-    await expect(page.getByLabel(pl.book.phone, { exact: true })).toBeVisible();
+    await expect(wishes).toBeVisible();
   } finally {
     release();
   }

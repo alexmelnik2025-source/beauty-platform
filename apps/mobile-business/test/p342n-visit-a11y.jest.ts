@@ -35,6 +35,8 @@ jest.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
 }));
+jest.mock('../src/screens/InvibWork', () => ({ VisitInvib: () => null }));
+jest.mock('../src/screens/FinishVisit', () => ({ FinishVisit: () => null }));
 jest.mock('../src/FormScrollView', () => ({ FormScrollView: MockGroup }));
 jest.mock('../src/screens/ProductSalesSection', () => ({ ProductSalesSection: () => null }));
 jest.mock('../src/screens/ToHandSection', () => ({ ToHandSection: () => null }));
@@ -90,6 +92,7 @@ async function openVisit(
   const api = {
     appointment: async () => visit,
     visitPhotos: async () => ({ items: [] }),
+    lastVisit: async () => ({ lastVisit: null }),
     customer: async () => ({ products: [] }),
   } as unknown as BusinessApi;
   await act(async () =>

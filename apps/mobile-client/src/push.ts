@@ -73,6 +73,19 @@ export function searchAlertFromPush(data: unknown): string | null {
   return typeof data.searchAlertId === 'string' ? data.searchAlertId.trim() || null : null;
 }
 
+/** N25: a specialist asks to show a photo of the visit; the push opens that request. */
+export function invibConsentFromPush(data: unknown): string | null {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('type' in data) ||
+    data.type !== 'invib_consent' ||
+    !('invibWorkId' in data)
+  )
+    return null;
+  return typeof data.invibWorkId === 'string' ? data.invibWorkId.trim() || null : null;
+}
+
 export function useClientPush(
   api: ClientApi,
   personId: string | null,
@@ -82,6 +95,7 @@ export function useClientPush(
   openBonuses: (organizationId: string) => void = () => undefined,
   openVouchers: () => void = () => undefined,
   openSearch: (alertId: string) => void = () => undefined,
+  openConsent: (workId: string) => void = () => undefined,
 ) {
   const [device, setDevice] = useState<{ personId: string; token: string } | null>(null);
   const prompted = useRef(false);
@@ -91,6 +105,7 @@ export function useClientPush(
   const showBonuses = useEffectEvent(openBonuses);
   const showVouchers = useEffectEvent(openVouchers);
   const showSearch = useEffectEvent(openSearch);
+  const showConsent = useEffectEvent(openConsent);
   const labels = useEffectEvent(() => DICTIONARIES[locale].visits);
 
   useEffect(() => {
@@ -127,7 +142,9 @@ export function useClientPush(
         const entry = waitlistEntryFromPush(request.content.data);
         const gift = bonusesFromPush(request.content.data);
         const search = searchAlertFromPush(request.content.data);
+        const consent = invibConsentFromPush(request.content.data);
         if (entry) showOffer(entry);
+        else if (consent) showConsent(consent);
         else if (search) showSearch(search);
         else if (gift !== null) showBonuses(gift);
         else if (voucherFromPush(request.content.data)) showVouchers();

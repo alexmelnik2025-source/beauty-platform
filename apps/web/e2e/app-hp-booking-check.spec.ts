@@ -122,7 +122,7 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
           owner.refreshToken,
         );
         await business.goto(businessApp.url);
-        await expect(button(business, 'Dziś')).toBeVisible();
+        await expect(business.getByTestId('calendar-date')).toBeVisible();
         for (let date = todayIn(location!.timezone); date < day; date = addDays(date, 1)) {
           await stepCalendarDay(business, 1);
         }
@@ -181,10 +181,9 @@ test('HP: a web booking moves from both apps, is cancelled, and its slot can be 
     await button(client, 'Umów ponownie').click();
     await button(client, dayLabel).click();
     await button(client, '12:00').click();
-    await button(client, 'Pomiń').click();
-    await expect(client.getByText(customer, { exact: true })).toBeVisible();
+    await expect(client.getByTestId('summary-contact')).toContainText(customer);
     await expect(client.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
-    const second = await confirm(client, 'Zarezerwuj');
+    const second = await confirm(client, 'Umów wizytę');
     expect(second.appointment.id).not.toBe(first.appointment.id);
     expect(second.appointment).toMatchObject({
       date: day,

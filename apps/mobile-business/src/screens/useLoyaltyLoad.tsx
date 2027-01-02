@@ -107,6 +107,9 @@ function validCatalog(items: { id: string; name: string }[]) {
   );
 }
 
+/** The periods of "Wyniki": the last month, three months and year. */
+export const RESULT_MONTHS = [1, 3, 12] as const;
+
 function createSections(api: BusinessApi, { orgId, locationId }: SalonChoice) {
   const history = section(
     (signal) => api.loyaltyTransactions(orgId, 100, signal),
@@ -161,6 +164,27 @@ export function loyaltySections(api: BusinessApi, salon: SalonChoice) {
     bySalon.set(salon, sections);
   }
   return sections;
+}
+
+function createResults(api: BusinessApi, { orgId }: SalonChoice) {
+  const results = (months: (typeof RESULT_MONTHS)[number]) =>
+    section(
+      (signal) => api.loyaltyResults(orgId, months, signal),
+      (data) =>
+        Array.isArray(data?.currencies) &&
+        !!data.returns?.withBonuses &&
+        !!data.returns.withoutBonuses,
+    );
+  return { 1: results(1), 3: results(3), 12: results(12) };
+}
+const resultsBySalon = new WeakMap<SalonChoice, ReturnType<typeof createResults>>();
+export function loyaltyResults(api: BusinessApi, salon: SalonChoice) {
+  let results = resultsBySalon.get(salon);
+  if (!results) {
+    results = createResults(api, salon);
+    resultsBySalon.set(salon, results);
+  }
+  return results;
 }
 
 // Keep the editor mounted during conflict recovery, but never submit the stale snapshot.

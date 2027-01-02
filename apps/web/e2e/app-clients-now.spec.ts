@@ -133,7 +133,7 @@ test('business app: the owner sees the salon as clients see it now', async ({
     const code = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await phone.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(code.text)![1]!);
     await phone.getByRole('button', { name: 'Zaloguj się' }).click();
-    await expect(phone.getByRole('button', { name: 'Dziś', exact: true })).toBeVisible();
+    await expect(phone.getByRole('button', { name: /^Dziś · / })).toBeVisible();
 
     const card = phone.getByTestId('clients-now');
     const open = card.getByLabel('Klienci widzą teraz: Otwarte · do północy', { exact: true });
