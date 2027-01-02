@@ -67,8 +67,8 @@ export function PriceRange({
         {Platform.OS === 'web' && (
           <style>{`
         .market-range { position:absolute; width:calc(100% - ${targetSize}px); margin:0; height:${targetSize}px; background:transparent; appearance:none; pointer-events:none; }
-        .market-range::-webkit-slider-thumb { appearance:none; cursor:grab; pointer-events:auto; background:radial-gradient(circle, white 9px, #111 10px 11px, transparent 12px); width:${targetSize}px; height:${targetSize}px; border:none; border-radius:50%; }
-        .market-range::-moz-range-thumb { cursor:grab; pointer-events:auto; background:radial-gradient(circle, white 9px, #111 10px 11px, transparent 12px); width:${targetSize}px; height:${targetSize}px; border:none; border-radius:50%; }
+        .market-range::-webkit-slider-thumb { appearance:none; cursor:grab; pointer-events:auto; background:radial-gradient(circle, ${colors.card} 9px, ${colors.ink} 10px 11px, transparent 12px); width:${targetSize}px; height:${targetSize}px; border:none; border-radius:50%; }
+        .market-range::-moz-range-thumb { cursor:grab; pointer-events:auto; background:radial-gradient(circle, ${colors.card} 9px, ${colors.ink} 10px 11px, transparent 12px); width:${targetSize}px; height:${targetSize}px; border:none; border-radius:50%; }
       `}</style>
         )}
         {(['min', 'max'] as const).map((key) => {
@@ -165,7 +165,7 @@ export function PriceRange({
 }
 const styles = themedStyles(() => ({
   invalid: { borderWidth: 1, borderColor: colors.danger, borderRadius: 8 },
-  label: { maxWidth: '100%' },
+  label: { color: colors.plain, maxWidth: '100%' },
   labels: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' },
   target: {
     width: targetSize,
@@ -174,5 +174,12 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     position: 'absolute',
   },
-  knob: { width: 24, height: 24, borderWidth: 2, borderRadius: 12, backgroundColor: colors.card },
+  knob: {
+    width: 24,
+    height: 24,
+    borderWidth: 2,
+    borderColor: colors.plain,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+  },
 }));

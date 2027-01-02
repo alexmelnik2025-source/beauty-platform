@@ -265,7 +265,12 @@ function VisitProductsContent(props: Props) {
           </Text>
         )) ?? null
     );
-  if (!data && !feedback && props.showEmpty) return <Text role="status">{t.loading}</Text>;
+  if (!data && !feedback && props.showEmpty)
+    return (
+      <Text style={{ color: colors.plain }} role="status">
+        {t.loading}
+      </Text>
+    );
   if (!data)
     return (
       feedback && (
@@ -279,7 +284,11 @@ function VisitProductsContent(props: Props) {
     );
   const reserved = visitRows(data.reservations);
   if (reserved.length === 0 && (!data.canChange || data.available.length === 0))
-    return props.showEmpty ? <Text role="status">{visitProductsWords[locale].empty}</Text> : null;
+    return props.showEmpty ? (
+      <Text style={{ color: colors.plain }} role="status">
+        {visitProductsWords[locale].empty}
+      </Text>
+    ) : null;
   const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
   const money = (n: number) => formatPrice(n, data.currency, locale);
 
@@ -796,7 +805,7 @@ export function CompletedVisitProducts({
             </View>
             {p.description ? <Text style={styles.muted}>{p.description}</Text> : null}
             {p.pickupStatus ? (
-              <Text role="status">
+              <Text style={{ color: colors.plain }} role="status">
                 {p.pickupStatus === 'handed' ? s.statusHanded : s.pickupOrdered}
               </Text>
             ) : (
@@ -812,7 +821,7 @@ export function CompletedVisitProducts({
               />
             )}
             {p.reservedForNext ? (
-              <Text role="status">
+              <Text style={{ color: colors.plain }} role="status">
                 {next
                   ? fill(s.savedForNext, {
                       when: `${clockText(next.time, locale, timeZone)} · ${formatDay(next.date, locale, timeZone)}`,
@@ -951,6 +960,7 @@ const styles = themedStyles(() => ({
     textAlign: 'center',
     width: 32,
     lineHeight: 32,
+    color: colors.plain,
     fontSize: 19,
     backgroundColor: colors.background,
     borderRadius: 16,
@@ -1000,7 +1010,7 @@ const styles = themedStyles(() => ({
   },
   image: {
     height: 112,
-    backgroundColor: colors.card,
+    backgroundColor: colors.photoSurface,
     borderRadius: 12,
     overflow: 'hidden',
     marginBottom: 4,
@@ -1013,12 +1023,18 @@ const styles = themedStyles(() => ({
     borderRadius: 22,
     backgroundColor: colors.background,
   },
-  selected: { backgroundColor: colors.ink },
+  selected: { backgroundColor: colors.accent },
   full: { flex: 1 },
   dim: { opacity: 0.45 },
-  sign: { fontSize: 22, color: colors.card },
+  sign: { fontSize: 22, color: colors.onAccent },
   dark: { color: colors.ink },
-  quantity: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.card },
+  quantity: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.onAccent,
+  },
   tileName: { fontSize: 14, fontWeight: '600', color: colors.ink },
   details: { fontSize: 13, color: colors.muted },
   tilePrice: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 'auto' },

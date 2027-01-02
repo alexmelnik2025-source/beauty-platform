@@ -357,7 +357,7 @@ const PhotoPreview = memo(function PhotoPreview({
   if (failed) {
     return (
       <View style={styles.item}>
-        <Text>{alt}</Text>
+        <Text style={{ color: colors.plain }}>{alt}</Text>
         <Button kind="secondary" label={t.retry} a11yLabel={`${t.retry}: ${alt}`} onPress={retry} />
       </View>
     );

@@ -249,12 +249,12 @@ function Rows(props: {
 }) {
   const { rows, warm, danger } = props;
   const [beforeCode, afterCode] = (props.saveCode ?? '').split('{code}');
-  const line = [styles.line, warm && { color: '#7a3e0a' }];
+  const line = [styles.line, warm && { color: colors.warm }];
   return (
     <View
       style={[
         styles.card,
-        warm && { backgroundColor: '#fff7e5', borderColor: '#f0cf86' },
+        warm && { backgroundColor: colors.warmSurface, borderColor: colors.warmBorder },
         danger && { borderColor: colors.danger },
       ]}
     >

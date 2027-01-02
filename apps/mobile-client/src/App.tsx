@@ -595,7 +595,7 @@ export default function App() {
                       accountScreen('visits')
                     ) : (
                       <View style={styles.guest}>
-                        <TabIcon id="visits" color={colors.accent} />
+                        <TabIcon id="visits" color={colors.ink} />
                         <Text role="heading" style={styles.title}>
                           {t.discovery.emptyVisits}
                         </Text>

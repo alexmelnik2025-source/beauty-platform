@@ -22,7 +22,7 @@ import { bookingProductsWords } from './bookingProductsWords';
 import { ProductPhoto } from './market/ProductCard';
 import { marketWords, productCount } from './marketWords';
 import { visitProductsWords } from './visitProductsWords';
-import { themedStyles } from '../theme';
+import { accentFill, themedStyles, useBranded } from '../theme';
 
 type Props = {
   items: BookingProducts | null;
@@ -36,6 +36,7 @@ type Props = {
 };
 
 function Lens() {
+  const styles = useBranded(sheet);
   return (
     <View style={styles.lens}>
       <View style={styles.stem} />
@@ -44,6 +45,7 @@ function Lens() {
 }
 
 export function BookingProductsCard(props: Props) {
+  const styles = useBranded(sheet);
   const { items, failure, retry, t, locale, disabled } = props;
   const words = bookingProductsWords[locale];
   return (
@@ -93,6 +95,7 @@ function Selection({
   disabled,
   change,
 }: Props & { items: BookingProducts }) {
+  const styles = useBranded(sheet);
   const items = {
     currency: catalog.currency,
     previous: identifiedProducts(catalog.previous),
@@ -266,6 +269,7 @@ function ProductPicker({
   previous: (products: BookingProduct[]) => ReactNode;
   tile: (product: BookingProduct, columns: number) => React.ReactElement;
 }) {
+  const styles = useBranded(sheet);
   const { width, fontScale } = useWindowDimensions();
   const columns = width < 360 || fontScale > 1.3 ? 1 : 2;
   const labels = bookingProductsWords[locale];
@@ -386,7 +390,7 @@ function ProductPicker({
   );
 }
 
-const styles = themedStyles(() => ({
+const sheet = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.38)' },
   sheet: {
     height: '93%',
@@ -409,6 +413,7 @@ const styles = themedStyles(() => ({
     textAlign: 'center',
     width: 32,
     lineHeight: 32,
+    color: colors.plain,
     fontSize: 19,
     backgroundColor: colors.background,
     borderRadius: 16,
@@ -457,7 +462,7 @@ const styles = themedStyles(() => ({
   },
   image: {
     height: 90,
-    backgroundColor: colors.card,
+    backgroundColor: colors.photoSurface,
     borderRadius: 12,
     overflow: 'hidden',
     marginBottom: 4,
@@ -470,12 +475,18 @@ const styles = themedStyles(() => ({
     borderRadius: 22,
     backgroundColor: colors.background,
   },
-  selected: { backgroundColor: colors.ink, width: 136 },
+  selected: { ...accentFill(), width: 136 },
   full: { flex: 1 },
   dim: { opacity: 0.45 },
-  sign: { fontSize: 22, color: colors.card },
+  sign: { fontSize: 22, color: colors.onAccent },
   dark: { color: colors.ink },
-  quantity: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.card },
+  quantity: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.onAccent,
+  },
   tileName: { fontSize: 14, fontWeight: '600', color: colors.ink },
   brand: { fontSize: 13, color: colors.muted },
   tilePrice: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 'auto' },

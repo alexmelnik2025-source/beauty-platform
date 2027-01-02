@@ -427,7 +427,7 @@ const styles = themedStyles(() => ({
   brand: {
     flex: 1,
     minWidth: 0,
-    color: colors.accent,
+    color: colors.ink,
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 2,

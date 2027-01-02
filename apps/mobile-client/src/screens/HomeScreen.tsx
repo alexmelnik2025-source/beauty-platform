@@ -375,11 +375,11 @@ export function HomeScreen(props: {
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : loadedLocale !== locale ? (
-          <Text role="status" aria-live="polite">
+          <Text style={{ color: colors.plain }} role="status" aria-live="polite">
             {t.loading}
           </Text>
         ) : !hasRecommended ? (
-          <Text role="status" aria-live="polite">
+          <Text style={{ color: colors.plain }} role="status" aria-live="polite">
             {t.discovery.noRecommendations}
           </Text>
         ) : (
@@ -456,8 +456,8 @@ const styles = themedStyles(() => ({
   searchButton: {
     flexShrink: 0,
     marginLeft: 'auto',
-    backgroundColor: colors.ink,
-    color: colors.card,
+    backgroundColor: colors.accent,
+    color: colors.onAccent,
     fontWeight: '700',
     borderRadius: 24,
     paddingHorizontal: 14,

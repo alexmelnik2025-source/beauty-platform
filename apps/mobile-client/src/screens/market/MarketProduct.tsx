@@ -326,7 +326,7 @@ export function MarketProduct(
                 onPress={() => props.onOpenSalon(current.salon)}
                 style={{ justifyContent: 'center', gap: 4 }}
               >
-                <Text style={{ fontSize: 16 }}>
+                <Text style={{ color: colors.plain, fontSize: 16 }}>
                   {beforeSalon}
                   <Text style={styles.name}>{current.salon.name}</Text>
                   {afterSalon} ›
@@ -346,7 +346,9 @@ export function MarketProduct(
                 >
                   <Text style={styles.name}>{words.courier}</Text>
                   {selected.shippingPriceGrosze != null && (
-                    <Text>{marketPrice(deliveryFee(selected), selected.currency, locale)} ›</Text>
+                    <Text style={{ color: colors.plain }}>
+                      {marketPrice(deliveryFee(selected), selected.currency, locale)} ›
+                    </Text>
                   )}
                 </Pressable>
               )}
@@ -398,7 +400,7 @@ const styles = themedStyles(() => ({
   back: { backgroundColor: colors.card, borderRadius: 24 },
   body: { padding: 16, gap: 12 },
   type: { fontSize: 12, letterSpacing: 0.5, color: colors.muted },
-  price: { fontSize: 24, fontWeight: '800' },
+  price: { color: colors.plain, fontSize: 24, fontWeight: '800' },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -407,7 +409,7 @@ const styles = themedStyles(() => ({
     gap: 6,
     maxWidth: '100%',
   },
-  subtitle: { fontSize: 18, fontWeight: '700', flexShrink: 1 },
+  subtitle: { color: colors.plain, fontSize: 18, fontWeight: '700', flexShrink: 1 },
   offer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -419,8 +421,8 @@ const styles = themedStyles(() => ({
   },
   selected: { borderWidth: 2, padding: 11, borderColor: colors.ink },
   radio: { width: 18, height: 18, borderWidth: 1, borderRadius: 10, borderColor: colors.muted },
-  checked: { borderWidth: 6, borderColor: colors.ink },
-  name: { maxWidth: '100%', fontWeight: '700', fontSize: 16 },
+  checked: { borderWidth: 6, borderColor: colors.accent },
+  name: { color: colors.plain, maxWidth: '100%', fontWeight: '700', fontSize: 16 },
   small: { fontSize: 13, color: colors.muted },
   deal: {
     alignSelf: 'flex-start',

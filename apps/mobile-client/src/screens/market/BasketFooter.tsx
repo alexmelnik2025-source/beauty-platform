@@ -96,7 +96,7 @@ export function BasketFooter(props: {
         onPress={props.onPress}
         style={({ pressed }) => [
           styles.go,
-          disabled && { backgroundColor: '#d9d9d6' },
+          disabled && { backgroundColor: colors.disabledSurface },
           (pressed || busy) && { opacity: 0.6 },
         ]}
       >
@@ -113,7 +113,7 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     alignContent: 'center',
     gap: 6,
-    backgroundColor: '#f1f1ef',
+    backgroundColor: colors.quiet,
     borderRadius: 12,
     paddingHorizontal: 13,
     paddingVertical: 8,
@@ -133,7 +133,7 @@ const styles = themedStyles(() => ({
   footer: {
     backgroundColor: colors.card,
     borderTopWidth: 1,
-    borderColor: '#dddddd',
+    borderColor: colors.quietLine,
     paddingHorizontal: 18,
     paddingBottom: 24,
     gap: 12,
@@ -144,9 +144,9 @@ const styles = themedStyles(() => ({
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  goText: { fontSize: 17, fontWeight: '700', textAlign: 'center', color: colors.card },
+  goText: { fontSize: 17, fontWeight: '700', textAlign: 'center', color: colors.onAccent },
 }));

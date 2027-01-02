@@ -37,7 +37,7 @@ export function WalletTabs(props: {
             onPress={() => props.onSelect(tab)}
             style={[styles.tab, !large && { flex: 1 }, selected && styles.on]}
           >
-            <Text style={[styles.text, selected && { color: colors.card }]}>{label}</Text>
+            <Text style={[styles.text, selected && { color: colors.onAccent }]}>{label}</Text>
           </Pressable>
         );
       })}
@@ -60,7 +60,7 @@ const styles = themedStyles(() => ({
     paddingVertical: 8,
     borderRadius: 11,
   },
-  on: { backgroundColor: colors.ink },
+  on: { backgroundColor: colors.accent },
   text: {
     ...wrapText,
     maxWidth: '100%',

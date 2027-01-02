@@ -162,7 +162,7 @@ export const LocationPill = memo(function LocationPill(props: Props) {
           }}
         >
           <View style={[styles.pill, open && styles.active]}>
-            <LocationArrow color={open ? colors.card : colors.ink} />
+            <LocationArrow color={open ? colors.onAccent : colors.ink} />
             <Text style={[styles.title, open && styles.white]}>{name}</Text>
             <Text aria-hidden style={[styles.caret, open && styles.white]}>
               ▾
@@ -212,12 +212,18 @@ export const LocationPill = memo(function LocationPill(props: Props) {
                   onPress={gps ? () => choose(null) : requestLocation}
                   style={[styles.near, large && { flexDirection: 'column' }]}
                 >
-                  <Text aria-hidden>➤</Text>
+                  <Text style={{ color: colors.plain }} aria-hidden>
+                    ➤
+                  </Text>
                   <View style={large ? { width: '100%' } : styles.flex}>
                     <Text style={styles.text}>{words.near}</Text>
                     {!!gps && <Text style={styles.hint}>{gps} · GPS</Text>}
                   </View>
-                  {!!gps && !manual && <Text aria-hidden>✓</Text>}
+                  {!!gps && !manual && (
+                    <Text style={{ color: colors.plain }} aria-hidden>
+                      ✓
+                    </Text>
+                  )}
                 </Pressable>
                 {large && <Text style={styles.hint}>{words.search}</Text>}
                 <TextInput
@@ -249,7 +255,11 @@ export const LocationPill = memo(function LocationPill(props: Props) {
                     style={styles.option}
                     onPress={() => choose(place)}
                   >
-                    {!term && <Text aria-hidden>◷</Text>}
+                    {!term && (
+                      <Text style={{ color: colors.plain }} aria-hidden>
+                        ◷
+                      </Text>
+                    )}
                     <Text style={styles.text}>{place}</Text>
                   </Pressable>
                 ))}
@@ -277,13 +287,13 @@ const styles = themedStyles(() => ({
     flexDirection: 'row',
     gap: 5,
   },
-  active: { backgroundColor: colors.ink, borderColor: colors.ink },
-  white: { color: colors.card },
+  active: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
+  white: { color: colors.onAccent },
   caret: { fontSize: 11, color: colors.ink },
   title: { fontSize: 13, fontWeight: '600', flexShrink: 1, color: colors.ink },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: colors.locationSurface,
     paddingHorizontal: 16,
     paddingBottom: 16,
   },

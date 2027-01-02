@@ -247,7 +247,7 @@ const styles = themedStyles(() => ({
     backgroundColor: colors.soft,
     borderRadius: 14,
     padding: 14,
-    color: colors.silverText,
+    color: colors.chipInk,
     fontSize: 15,
   },
   ask: { ...wrapText, color: colors.ink, fontSize: 17, fontWeight: '700' },

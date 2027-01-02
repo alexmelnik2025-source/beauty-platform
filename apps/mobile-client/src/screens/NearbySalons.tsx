@@ -165,7 +165,7 @@ function NearbyLink({
 const styles = themedStyles(() => ({
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   item: { gap: 4, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
-  name: { color: colors.accent, fontSize: 16, fontWeight: '700' },
+  name: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   small: { color: colors.muted, fontSize: 14 },
   strong: { color: colors.ink, fontSize: 14, fontWeight: '600' },
 }));

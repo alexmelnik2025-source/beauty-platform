@@ -52,7 +52,8 @@ export function DiscountedTime({
   );
 }
 
-const price = { maxWidth: '100%', textAlign: 'center', color: colors.muted, fontSize: 12 } as const;
+const price = () =>
+  ({ maxWidth: '100%', textAlign: 'center', color: colors.muted, fontSize: 12 }) as const;
 const styles = themedStyles(() => ({
   wide: { width: '100%' },
   slot: {
@@ -75,6 +76,6 @@ const styles = themedStyles(() => ({
     fontWeight: '600',
     fontSize: 14,
   },
-  price,
-  listPrice: { ...price, textDecorationLine: 'line-through' },
+  price: price(),
+  listPrice: { ...price(), textDecorationLine: 'line-through' },
 }));

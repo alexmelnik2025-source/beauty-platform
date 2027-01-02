@@ -77,7 +77,7 @@ export const MarketAddress = memo(function MarketAddress({ t, locale }: Props) {
             <Button label={t.retry} kind="link" onPress={market.reload} />
           </View>
         ) : (
-          <Text>{t.loading}</Text>
+          <Text style={{ color: colors.plain }}>{t.loading}</Text>
         ))}
     </View>
   );

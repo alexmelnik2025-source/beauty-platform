@@ -333,7 +333,6 @@ export function AcceptedOrder({
   );
 }
 
-const quiet = '#f1f1ef';
 const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
@@ -348,11 +347,11 @@ const styles = themedStyles(() => ({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  letter: { color: colors.card, fontWeight: '700', fontSize: 15 },
+  letter: { color: colors.onAccent, fontWeight: '700', fontSize: 15 },
   name: { fontSize: 15.5, fontWeight: '700', color: colors.ink },
   small: { fontSize: 13, color: colors.muted },
   line: {
@@ -374,7 +373,7 @@ const styles = themedStyles(() => ({
     top: 4,
     bottom: 4,
     borderRadius: 18,
-    backgroundColor: quiet,
+    backgroundColor: colors.quiet,
   },
   step: { justifyContent: 'center', alignItems: 'center' },
   symbol: { fontSize: 19, color: colors.ink },

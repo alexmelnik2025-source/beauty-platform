@@ -1,6 +1,6 @@
 import { KeyboardSafe } from './KeyboardSafe';
 import { wrapText } from './screens/profile/text';
-import { colors, themedStyles } from './theme';
+import { accentFill, colors, themedStyles, useBranded, useColors } from './theme';
 import {
   Children,
   createContext,
@@ -15,7 +15,6 @@ import {
 } from 'react';
 import {
   AccessibilityInfo,
-  useColorScheme,
   ActivityIndicator,
   Platform,
   Pressable as NativePressable,
@@ -31,7 +30,7 @@ import {
 export { colors };
 
 export function useProductSurface() {
-  return useColorScheme() === 'dark' ? styles.darkProductPhoto : styles.productPhoto;
+  return colors.dark ? sheet.darkProductPhoto : sheet.productPhoto;
 }
 
 /** Keep the entire control tappable without extending into neighbouring controls. */
@@ -42,7 +41,7 @@ export function Pressable({
   return (
     <NativePressable
       {...props}
-      style={(state) => [styles.touchTarget, typeof style === 'function' ? style(state) : style]}
+      style={(state) => [sheet.touchTarget, typeof style === 'function' ? style(state) : style]}
     />
   );
 }
@@ -85,6 +84,8 @@ export function Button(props: {
   /** For a button that shows or hides a section: a screen reader says "expanded" / "collapsed". */
   expanded?: boolean;
 }) {
+  const styles = useBranded(sheet);
+  const palette = useColors();
   useMarketRootButton(props.onPress);
   const kind = props.kind ?? 'primary';
   return (
@@ -121,7 +122,7 @@ export function Button(props: {
         <ActivityIndicator
           aria-hidden={true}
           style={StyleSheet.absoluteFill}
-          color={kind === 'primary' ? '#fff' : colors.ink}
+          color={kind === 'primary' ? palette.onAccent : colors.ink}
         />
       )}
     </Pressable>
@@ -141,6 +142,7 @@ export function Chip(props: {
   disabled?: boolean;
   onPress: () => void;
 }) {
+  const styles = useBranded(sheet);
   return (
     <Pressable
       accessibilityRole="button"
@@ -166,7 +168,7 @@ export function Chip(props: {
         style={[
           styles.chipText,
           props.compact && styles.compactChipText,
-          props.pressed && { color: '#fff' },
+          props.pressed && styles.onChip,
         ]}
       >
         {props.label}
@@ -185,7 +187,7 @@ export function FieldInput({ error, style, ...props }: TextInputProps & { error?
         {...props}
         aria-invalid={hasError}
         {...(hasError && { 'aria-describedby': errorId, accessibilityHint: error })}
-        style={[styles.touchTarget, style, hasError && styles.invalid]}
+        style={[sheet.touchTarget, style, hasError && sheet.invalid]}
       />
       {hasError ? <ErrorText nativeID={errorId}>! {error}</ErrorText> : null}
     </KeyboardSafe>
@@ -208,7 +210,7 @@ export function Heading({
       {...(ref && { accessible: true, ...(Platform.OS === 'web' && { tabIndex: -1 }) })}
       role="heading"
       aria-level={1}
-      style={[styles.heading, centered && { maxWidth: '100%', textAlign: 'center' }]}
+      style={[sheet.heading, centered && { maxWidth: '100%', textAlign: 'center' }]}
     >
       {children}
     </Text>
@@ -231,7 +233,7 @@ export function ErrorText({ children, nativeID }: { children: ReactNode; nativeI
       nativeID={nativeID}
       role="alert"
       accessibilityLiveRegion={Platform.OS === 'android' ? 'assertive' : undefined}
-      style={styles.error}
+      style={sheet.error}
     >
       {children}
     </Text>
@@ -239,7 +241,7 @@ export function ErrorText({ children, nativeID }: { children: ReactNode; nativeI
 }
 
 export function Card({ children }: { children: ReactNode }) {
-  return <View style={styles.card}>{children}</View>;
+  return <View style={sheet.card}>{children}</View>;
 }
 
 export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
@@ -286,7 +288,7 @@ export function LoadingCards({ label }: { label: string }) {
   );
 }
 
-const styles = themedStyles(() => ({
+const sheet = themedStyles(() => ({
   touchTarget: { minWidth: 44, minHeight: 44 },
   productPhoto: {
     backgroundColor: colors.productSurface,
@@ -295,7 +297,7 @@ const styles = themedStyles(() => ({
   },
   darkProductPhoto: { backgroundColor: colors.productSurfaceDark },
   button: {
-    backgroundColor: colors.accent,
+    ...accentFill(),
     borderRadius: 12,
     paddingVertical: 14,
     paddingHorizontal: 18,
@@ -307,7 +309,7 @@ const styles = themedStyles(() => ({
   secondary: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   link: { backgroundColor: 'transparent', paddingHorizontal: 8 },
   buttonText: {
-    color: '#fff',
+    color: colors.onAccent,
     fontSize: 16,
     fontWeight: '600',
     maxWidth: '100%',
@@ -327,7 +329,8 @@ const styles = themedStyles(() => ({
   compactChipText: { fontSize: 12 },
   tightChip: { paddingHorizontal: 9 },
   invalid: { borderColor: colors.danger, borderWidth: 1 },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
+  onChip: { color: colors.onAccent },
   chipText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   heading: { fontSize: 26, fontWeight: '700', color: colors.ink },
   error: { ...wrapText, color: colors.danger, fontSize: 15 },

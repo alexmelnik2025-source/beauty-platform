@@ -452,7 +452,7 @@ const styles = themedStyles(() => ({
   },
   top: { backgroundColor: colors.ink, borderColor: colors.ink, color: colors.card },
   silver: {
-    backgroundColor: colors.line,
+    backgroundColor: colors.silver,
     borderColor: colors.silverBorder,
     color: colors.silverText,
     backgroundImage: `linear-gradient(135deg, ${colors.silverEdge}, ${colors.silverHighlight}, ${colors.silverEdge})`,

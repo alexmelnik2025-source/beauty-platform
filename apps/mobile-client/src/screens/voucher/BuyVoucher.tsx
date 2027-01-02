@@ -556,10 +556,10 @@ function Choice(props: {
       style={[
         styles.choice,
         props.quiet && { borderWidth: 0, backgroundColor: 'transparent' },
-        props.selected && { backgroundColor: colors.ink, borderColor: colors.ink },
+        props.selected && { backgroundColor: colors.accent, borderColor: colors.accentEdge },
       ]}
     >
-      <Text style={[styles.choiceText, props.selected && { color: colors.card }]}>
+      <Text style={[styles.choiceText, props.selected && { color: colors.onAccent }]}>
         {props.label}
       </Text>
     </Pressable>
@@ -652,7 +652,7 @@ const styles = themedStyles(() => ({
     height: 22,
     borderRadius: 11,
     borderWidth: 7,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     backgroundColor: colors.card,
   },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 10 },
@@ -683,8 +683,8 @@ const styles = themedStyles(() => ({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
   },
-  letter: { color: colors.card, fontSize: 20, fontWeight: '700' },
+  letter: { color: colors.onAccent, fontSize: 20, fontWeight: '700' },
   chevron: { color: colors.muted, fontSize: 22 },
 }));

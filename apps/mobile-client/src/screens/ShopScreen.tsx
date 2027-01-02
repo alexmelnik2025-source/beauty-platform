@@ -691,7 +691,7 @@ const OfferRow = memo(function OfferRow({
             onPress={() => onDelivery(o)}
           />
           {o.freeShippingFromGrosze != null && (
-            <Text>
+            <Text style={{ color: colors.plain }}>
               {fill(t.shipping.free, {
                 price: marketPrice(o.freeShippingFromGrosze, o.currency, locale),
               })}

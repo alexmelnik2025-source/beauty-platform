@@ -259,12 +259,12 @@ export function PaymentRow(props: {
         ) : null}
         {toggle ? (
           <Switch
-            {...(web ? { activeThumbColor: colors.card } : {})}
+            {...(web ? { activeThumbColor: colors.onAccent } : {})}
             accessibilityLabel={[props.label, props.amount, props.note].filter(Boolean).join(', ')}
             accessibilityRole={web ? undefined : 'switch'}
             accessibilityState={{ checked: toggle.on, disabled: toggle.disabled }}
-            trackColor={{ true: colors.ink, false: colors.placeholder }}
-            thumbColor={colors.card}
+            trackColor={{ true: colors.accent, false: colors.placeholder }}
+            thumbColor={toggle.on ? colors.onAccent : colors.card}
             style={[web ? styles.webSwitch : switchTouchTarget, toggle.disabled && styles.off]}
             value={toggle.on}
             disabled={toggle.disabled}

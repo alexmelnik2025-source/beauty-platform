@@ -8,7 +8,7 @@ import { pickupMessage } from './pickupWords';
 import { trackingLink } from '../shop';
 import { Button, Card, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
-import { useTheme } from '../theme';
+import { colors, useTheme } from '../theme';
 
 export const orderFreshMs = 30_000;
 // Compare the full JSON payload, including details used only when opening a ticket.
@@ -106,18 +106,20 @@ const ShippingRow = memo(function ShippingRow({
   const tracking = trackingLink(order.carrier, order.trackingNumber);
   return (
     <Card>
-      <Text>{order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}</Text>
-      <Text>
+      <Text style={{ color: colors.plain }}>
+        {order.items.map((item) => item.name + ' × ' + item.quantity).join(', ')}
+      </Text>
+      <Text style={{ color: colors.plain }}>
         {t.shipping[order.status]} · {formatPrice(order.totalGrosze, order.currency, locale)}
       </Text>
       {order.pickupAt && (
-        <Text>
+        <Text style={{ color: colors.plain }}>
           {order.salonName} · {pickupMessage(order, locale)}
         </Text>
       )}
       {order.status === 'shipped' && (
         <>
-          <Text>
+          <Text style={{ color: colors.plain }}>
             {carrierName(order.carrier, t)} {order.trackingNumber}
           </Text>
           {tracking && order.trackingNumber && (
@@ -197,8 +199,12 @@ export function ShippingOrders({
       {open && (
         <>
           {failure && <ErrorText>{failure}</ErrorText>}
-          {!failure && !orders && <Text>{t.loading}</Text>}
-          {!failure && orders?.length === 0 && <Text role="status">{t.shipping.empty}</Text>}
+          {!failure && !orders && <Text style={{ color: colors.plain }}>{t.loading}</Text>}
+          {!failure && orders?.length === 0 && (
+            <Text style={{ color: colors.plain }} role="status">
+              {t.shipping.empty}
+            </Text>
+          )}
           {orders?.map((order) => (
             <ShippingRow key={order.id} order={order} t={t} locale={locale} />
           ))}

@@ -19,6 +19,8 @@ const classic = {
   card: '#ffffff',
   /** Text, icons and thin marks. A button or anything chosen is filled with `accent`. */
   ink: '#111111',
+  /** Words and thin frames that never had a colour of their own. */
+  plain: '#000000',
   muted: '#666666',
   line: '#e2e2e2',
   /** The frame of an input: at least 3:1 on white and on the page (owner 02.01.2027). */
@@ -38,6 +40,8 @@ const classic = {
   heroMuted: '#bdbdbd',
   heroQuiet: '#a8a8a8',
   heroLine: '#444444',
+  heroNote: '#bcbcbc',
+  heroTrack: '#666666',
   placeholder: '#9a9a9a',
   soft: '#ececec',
   danger: '#b3261e',
@@ -54,6 +58,8 @@ const classic = {
   warmBorder: '#f0cf86',
   open: '#1f7a45',
   mapPin: '#c72d43',
+  /** The chosen pin; the map is light in every theme. */
+  mapPinOn: '#111111',
   /** "You are here" on the map, which keeps its own light picture in every theme. */
   mapPlace: '#2F55D4',
   tabSurface: 'rgba(255,255,255,1)',
@@ -62,6 +68,8 @@ const classic = {
   shadow: '#000000',
   /** On a photo or another fill that is dark in every theme. */
   white: '#ffffff',
+  /** Silver level badge: a light label in every theme. */
+  silver: '#e2e2e2',
   silverBorder: '#bcbcbc',
   silverText: '#222222',
   /** A word on a grey label. */
@@ -74,6 +82,8 @@ const classic = {
   catalogHeader: '#465866',
   inStock: '#21633e',
   productSurface: '#fff',
+  /** Under product photos, which are mostly cut out on white. */
+  photoSurface: '#ffffff',
   productSurfaceDark: '#f2f2f1',
   dealSurface: '#e4f3cd',
   /** A quiet row inside a white card. */
@@ -99,6 +109,7 @@ function tokens(base: BasePalette, brand = false): Palette {
     background: base.page,
     card: base.card,
     ink: base.ink,
+    plain: base.ink,
     muted: base.muted,
     line: base.line,
     field: base.field,
@@ -137,6 +148,8 @@ function tokens(base: BasePalette, brand = false): Palette {
     heroMuted: base.muted,
     heroQuiet: base.muted,
     heroLine: mix(base.soft, base.ink, 0.2),
+    heroNote: base.muted,
+    heroTrack: mix(base.soft, base.ink, 0.2),
     placeholder: base.muted,
     danger,
     dangerBorder: tint(danger, 0.4),
@@ -152,6 +165,7 @@ function tokens(base: BasePalette, brand = false): Palette {
     open: success,
     inStock: success,
     dealSurface: tint(success, 0.2),
+    photoSurface: classic.productSurfaceDark,
     tabSurface: base.card,
     tabHighlight: 'rgba(255,255,255,0.12)',
     mapOverlay: glass(0.9),
@@ -214,6 +228,12 @@ export const colors = Object.defineProperties(
     ]),
   ),
 ) as Readonly<Palette>;
+
+/** Background of a filled control without a border of its own: a light fill gets one. */
+export const accentFill = () => ({
+  backgroundColor: colors.accent,
+  ...(colors.edge && { borderWidth: 1, borderColor: colors.edge }),
+});
 
 type Sheet = (palette: Palette) => object;
 const sheets = new WeakMap<object, Sheet>();

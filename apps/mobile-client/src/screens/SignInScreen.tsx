@@ -439,7 +439,7 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     maxWidth: 480,
   },
-  brand: { color: colors.accent, fontSize: 14, fontWeight: '700', letterSpacing: 2 },
+  brand: { color: colors.ink, fontSize: 14, fontWeight: '700', letterSpacing: 2 },
   text: { color: colors.muted, fontSize: 16, lineHeight: 22 },
   field: { gap: 4 },
   invalid: { borderColor: colors.danger },

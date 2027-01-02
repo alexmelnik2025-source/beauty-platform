@@ -531,9 +531,9 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     backgroundColor: colors.background,
   },
-  dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  dayChipOn: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: colors.card },
+  onText: { color: colors.onAccent },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 }));

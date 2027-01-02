@@ -20,7 +20,7 @@ import { Button, colors, FieldInput, Pressable, switchTouchTarget } from '../ui'
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { savedWaitlistState, type JoinedState } from '../waitlist';
 import { clockText } from '../us';
-import { themedStyles, useTheme } from '../theme';
+import { themedStyles, useBranded } from '../theme';
 
 /** The waiting list's words for the API's refusals (task 50 rules). */
 function waitlistErrorText(error: unknown, t: Dictionary): string {
@@ -53,7 +53,7 @@ const TimeChoice = memo(function TimeChoice(props: {
   change: (time: string) => void;
   clearFeedback: () => void;
 }) {
-  useTheme();
+  const styles = useBranded(sheet);
   const [open, setOpen] = useState(false);
   const errorId = useId();
   return (
@@ -74,7 +74,7 @@ const TimeChoice = memo(function TimeChoice(props: {
           setOpen(!open);
         }}
       >
-        <Text>
+        <Text style={{ color: colors.plain }}>
           {props.label} · {props.show(props.value)}
         </Text>
       </Pressable>
@@ -99,7 +99,7 @@ const TimeChoice = memo(function TimeChoice(props: {
                 setOpen(false);
               }}
             >
-              <Text>{props.show(time)}</Text>
+              <Text style={{ color: colors.plain }}>{props.show(time)}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -120,6 +120,7 @@ export function WaitlistPanel(props: {
   duration: number;
   signedIn: boolean;
 }) {
+  const styles = useBranded(sheet);
   const { api, t, locale, salon } = props;
   const w = t.waitlist;
   const clock = useCallback(
@@ -499,7 +500,7 @@ export function WaitlistPanel(props: {
   );
 }
 
-const styles = themedStyles(() => ({
+const sheet = themedStyles(() => ({
   windowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   windowLabel: { flexGrow: 1, flexBasis: 140 },
   panel: {
@@ -537,8 +538,8 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
   },
   invalidDay: { borderColor: colors.danger },
-  dayOn: { backgroundColor: colors.ink, borderColor: colors.ink, borderStyle: 'solid' },
+  dayOn: { backgroundColor: colors.accent, borderColor: colors.accentEdge, borderStyle: 'solid' },
   week: { color: colors.muted, fontSize: 12, textTransform: 'capitalize' },
   number: { color: colors.ink, fontSize: 17, fontWeight: '700' },
-  onText: { color: colors.card },
+  onText: { color: colors.onAccent },
 }));

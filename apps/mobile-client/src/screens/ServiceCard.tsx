@@ -9,7 +9,7 @@ import { durationText } from '../salon';
 import { PhotoThumbnail } from '../SalonPhotos';
 import { colors, Pressable } from '../ui';
 import { choiceLabel } from './clientAccessibility';
-import { themedStyles, useTheme } from '../theme';
+import { accentFill, themedStyles, useBranded } from '../theme';
 
 type Props = {
   service: PublicLocation['services'][number];
@@ -38,7 +38,7 @@ const ServiceRow = memo(function ServiceRow({
   selected,
   onPress,
 }: Props) {
-  useTheme();
+  const styles = useBranded(sheet);
   const large = useLargeText();
   const press = useSingleTap(onPress);
   const detailId = useId();
@@ -95,7 +95,7 @@ const ServiceRow = memo(function ServiceRow({
   );
 });
 
-const styles = themedStyles(() => ({
+const sheet = themedStyles(() => ({
   serviceCard: {
     backgroundColor: colors.card,
     padding: 10,
@@ -106,13 +106,13 @@ const styles = themedStyles(() => ({
   },
   serviceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   actionPill: {
-    backgroundColor: colors.ink,
+    ...accentFill(),
     borderRadius: 22,
     paddingVertical: 8,
     paddingHorizontal: 12,
     maxWidth: '45%',
   },
-  actionText: { textAlign: 'center', color: 'white', fontWeight: '700' },
+  actionText: { textAlign: 'center', color: colors.onAccent, fontWeight: '700' },
   small: { color: colors.muted, fontSize: 14 },
   body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
 }));

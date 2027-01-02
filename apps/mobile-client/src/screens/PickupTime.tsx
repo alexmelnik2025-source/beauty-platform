@@ -161,6 +161,7 @@ export function PickupTime({
     borderColor: colors.line,
     padding: 12,
     fontSize: 16,
+    color: colors.plain,
   };
   return (
     <>
@@ -197,7 +198,7 @@ export function PickupTime({
           !signedIn &&
           (sent ? (
             <>
-              <Text>{fill(t.signIn.sent, { email: sent })}</Text>
+              <Text style={{ color: colors.plain }}>{fill(t.signIn.sent, { email: sent })}</Text>
               <FieldInput
                 style={field}
                 accessibilityLabel={t.signIn.code}
@@ -366,7 +367,7 @@ export function PickupPicker({
             gap: 3,
           }}
         >
-          <Text style={{ fontWeight: '600' }}>
+          <Text style={{ color: colors.plain, fontWeight: '600' }}>
             {labels.when} {expanded ? '⌃' : '›'}
           </Text>
           <Text aria-live="polite" style={{ color: colors.muted }}>
@@ -377,7 +378,11 @@ export function PickupPicker({
       {expired && <ErrorText>{words.expired}</ErrorText>}
       {needed && (readError || schedule?.days.length === 0) ? (
         <View>
-          {readError ? <ErrorText>{readError}</ErrorText> : <Text>{words.empty}</Text>}
+          {readError ? (
+            <ErrorText>{readError}</ErrorText>
+          ) : (
+            <Text style={{ color: colors.plain }}>{words.empty}</Text>
+          )}
           <Button
             kind="link"
             label={t.retry}
@@ -391,7 +396,7 @@ export function PickupPicker({
           <ActivityIndicator accessibilityLabel={words.day} />
         ) : (
           <>
-            <Text style={{ fontWeight: '600' }}>{words.day}</Text>
+            <Text style={{ color: colors.plain, fontWeight: '600' }}>{words.day}</Text>
             <ScrollView
               horizontal
               keyboardShouldPersistTaps="handled"
@@ -413,7 +418,7 @@ export function PickupPicker({
             </ScrollView>
             {selected && (
               <>
-                <Text style={{ fontWeight: '600' }}>
+                <Text style={{ color: colors.plain, fontWeight: '600' }}>
                   {words.time} ({words.margin})
                 </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

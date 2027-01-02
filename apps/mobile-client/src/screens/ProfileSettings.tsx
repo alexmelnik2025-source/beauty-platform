@@ -387,9 +387,9 @@ const SummarySetting = memo(function SummarySetting({
         <ProfileIcon name="summary" />
         <Text style={styles.label}>{words.summary}</Text>
         <Switch
-          {...(Platform.OS === 'web' ? { activeThumbColor: colors.card } : {})}
-          trackColor={{ true: colors.ink, false: colors.placeholder }}
-          thumbColor={colors.card}
+          {...(Platform.OS === 'web' ? { activeThumbColor: colors.onAccent } : {})}
+          trackColor={{ true: colors.accent, false: colors.placeholder }}
+          thumbColor={(summary ?? true) ? colors.onAccent : colors.card}
           accessibilityRole={Platform.OS === 'web' ? undefined : 'switch'}
           style={Platform.OS === 'web' ? styles.webSwitch : switchTouchTarget}
           accessibilityHint={summaryMessage}

@@ -113,7 +113,7 @@ export const CurrentOrder = memo(function CurrentOrder({ order, t, locale, onOpe
               <Text
                 style={[
                   s.stageText,
-                  i <= step && { color: colors.card },
+                  i <= step && { color: colors.onHero },
                   !large && { textAlign: (['left', 'center', 'right'] as const)[i] },
                 ]}
               >
@@ -193,7 +193,7 @@ export function orderGroups(orders: ShippingOrder[]) {
 }
 
 const s = themedStyles(() => ({
-  current: { backgroundColor: colors.ink, borderRadius: 24, padding: 16, gap: 14 },
+  current: { backgroundColor: colors.hero, borderRadius: 24, padding: 16, gap: 14 },
   body: { gap: 14 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' },
@@ -201,13 +201,13 @@ const s = themedStyles(() => ({
   grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0, gap: 2 },
   photo: { width: 84, height: 84, borderRadius: 14, overflow: 'hidden' },
   framed: { borderWidth: 1, borderColor: colors.line },
-  title: { ...wrapText, color: colors.card, fontSize: 20, fontWeight: '700' },
-  light: { ...wrapText, color: '#bdbdbd', fontSize: 15 },
+  title: { ...wrapText, color: colors.onHero, fontSize: 20, fontWeight: '700' },
+  light: { ...wrapText, color: colors.heroMuted, fontSize: 15 },
   stages: { flexDirection: 'row', gap: 5 },
   stage: { flexGrow: 1, flexShrink: 1, flexBasis: 0, gap: 6 },
-  bar: { height: 5, borderRadius: 3, backgroundColor: '#444444' },
-  barOn: { backgroundColor: colors.card },
-  stageText: { ...wrapText, fontSize: 13, color: '#a8a8a8' },
+  bar: { height: 5, borderRadius: 3, backgroundColor: colors.heroLine },
+  barOn: { backgroundColor: colors.onHero },
+  stageText: { ...wrapText, fontSize: 13, color: colors.heroQuiet },
   codeBox: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -248,7 +248,7 @@ const s = themedStyles(() => ({
     borderRadius: 16,
     overflow: 'hidden',
   },
-  cancelled: { color: colors.danger, backgroundColor: '#ffebea' },
+  cancelled: { color: colors.danger, backgroundColor: colors.dangerSurface },
   done: { color: colors.success, backgroundColor: colors.successSurface },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   foot: {

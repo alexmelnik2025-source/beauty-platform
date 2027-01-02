@@ -118,8 +118,8 @@ export function WaitlistOfferCard({
       : `${label}: ${entry.salon.name}, ${formatDay(offer.date, locale, entry.salon.timezone)}, ${clockText(offer.time, locale, entry.salon.timezone)}`;
   return (
     <View style={{ gap: 8 }}>
-      <Text style={{ fontWeight: '700' }}>{title}</Text>
-      <Text accessibilityLiveRegion="polite">
+      <Text style={{ color: colors.plain, fontWeight: '700' }}>{title}</Text>
+      <Text style={{ color: colors.plain }} accessibilityLiveRegion="polite">
         {fill(words.offerLeft, { min: String(left) })}
         {offer.staffName ? ` · ${offer.staffName}` : ''}
       </Text>

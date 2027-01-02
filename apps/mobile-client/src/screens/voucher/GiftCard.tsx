@@ -90,13 +90,18 @@ export function WaitingCard(props: { children: ReactNode; centered?: boolean }) 
 }
 
 const styles = themedStyles(() => ({
-  card: { backgroundColor: colors.ink, borderRadius: 18, padding: 18, gap: 10 },
-  quiet: { ...wrapText, color: colors.silverBorder, fontSize: 14 },
-  amount: { ...wrapText, color: colors.card, fontSize: 36, fontWeight: '800' },
-  wish: { ...wrapText, color: colors.card, fontSize: 15 },
-  salon: { ...wrapText, color: colors.card, fontSize: 15, fontWeight: '700' },
-  cut: { borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.muted, marginVertical: 4 },
-  code: { ...wrapText, color: colors.card, fontSize: 24, fontWeight: '700', letterSpacing: 2 },
+  card: { backgroundColor: colors.hero, borderRadius: 18, padding: 18, gap: 10 },
+  quiet: { ...wrapText, color: colors.heroNote, fontSize: 14 },
+  amount: { ...wrapText, color: colors.onHero, fontSize: 36, fontWeight: '800' },
+  wish: { ...wrapText, color: colors.onHero, fontSize: 15 },
+  salon: { ...wrapText, color: colors.onHero, fontSize: 15, fontWeight: '700' },
+  cut: {
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.heroTrack,
+    marginVertical: 4,
+  },
+  code: { ...wrapText, color: colors.onHero, fontSize: 24, fontWeight: '700', letterSpacing: 2 },
   waiting: {
     backgroundColor: colors.card,
     borderWidth: 1.5,

@@ -228,8 +228,12 @@ function Badge({ order: o, locale, t }: Copy & { order: Ticket }) {
       style={[
         s.badge,
         {
-          color: cancelled ? colors.danger : waiting ? '#765000' : colors.success,
-          backgroundColor: cancelled ? '#ffebea' : waiting ? '#fff3d4' : colors.successSurface,
+          color: cancelled ? colors.danger : waiting ? colors.warning : colors.success,
+          backgroundColor: cancelled
+            ? colors.dangerSurface
+            : waiting
+              ? colors.warningSurface
+              : colors.successSurface,
         },
       ]}
     >
@@ -259,7 +263,7 @@ const OrderRow = memo(function OrderRow({
       style={s.row}
     >
       <View style={[s.initial, !isActive(o) && { backgroundColor: colors.muted }]}>
-        <Text style={{ color: colors.card, fontWeight: '700' }}>{Array.from(name)[0]}</Text>
+        <Text style={{ color: colors.onAccent, fontWeight: '700' }}>{Array.from(name)[0]}</Text>
       </View>
       <View style={{ flex: 1, gap: 5 }}>
         <Text style={s.bold}>{name}</Text>
@@ -299,9 +303,13 @@ export function MarketOrders(
       {data.failure ? (
         <ErrorText>{data.failure}</ErrorText>
       ) : data.loading ? (
-        <Text role="status">{t.loading}</Text>
+        <Text style={{ color: colors.plain }} role="status">
+          {t.loading}
+        </Text>
       ) : !data.rows.length ? (
-        <Text role="status">{w.empty}</Text>
+        <Text style={{ color: colors.plain }} role="status">
+          {w.empty}
+        </Text>
       ) : null}
       {groups.map((rows, index) => {
         const active = index === 0;
@@ -517,13 +525,17 @@ function TicketForm({
           </>
         ) : (
           <>
-            {receipt && <Text role="status">{t.shipping.done}</Text>}
+            {receipt && (
+              <Text style={{ color: colors.plain }} role="status">
+                {t.shipping.done}
+              </Text>
+            )}
             <Badge order={o} locale={locale} t={t} />
             <Text style={s.bold}>{cart.address}</Text>
-            <Text style={wrapText}>{address}</Text>
+            <Text style={[wrapText, { color: colors.plain }]}>{address}</Text>
             {o.status === 'shipped' && (
               <>
-                <Text style={wrapText}>
+                <Text style={[wrapText, { color: colors.plain }]}>
                   {carrierName(o.carrier, t)} {o.trackingNumber}
                 </Text>
                 {tracking && o.trackingNumber && (
@@ -531,7 +543,7 @@ function TicketForm({
                 )}
               </>
             )}
-            {!signedIn && <Text>{t.shipping.emailStatus}</Text>}
+            {!signedIn && <Text style={{ color: colors.plain }}>{t.shipping.emailStatus}</Text>}
           </>
         )}
       </Card>
@@ -545,7 +557,7 @@ function TicketForm({
           style={s.summary}
         >
           <Text style={[s.bold, { flex: 1 }]}>{summary(o, locale)}</Text>
-          <Text>{expanded ? '⌃' : '⌄'}</Text>
+          <Text style={{ color: colors.plain }}>{expanded ? '⌃' : '⌄'}</Text>
         </Pressable>
         {expanded ? (
           <>
@@ -556,8 +568,8 @@ function TicketForm({
                 </View>
                 <View style={{ flex: 1 }}>
                   {!!row.brand && <Text style={s.caption}>{row.brand}</Text>}
-                  <Text style={wrapText}>{row.name || '—'}</Text>
-                  <Text>
+                  <Text style={[wrapText, { color: colors.plain }]}>{row.name || '—'}</Text>
+                  <Text style={{ color: colors.plain }}>
                     {validQuantity(row.quantity) ? row.quantity : '—'} ×{' '}
                     {price(row.unitPriceGrosze)}
                   </Text>
@@ -565,7 +577,7 @@ function TicketForm({
               </View>
             ))}
             {!o.pickupAt && (
-              <Text>
+              <Text style={{ color: colors.plain }}>
                 {cart.delivery} · {price(o.shippingGrosze)}
               </Text>
             )}
@@ -581,7 +593,9 @@ function TicketForm({
           ))
         )}
       </Card>
-      {o.pickupAt && !!address && <Text style={s.center}>{address}</Text>}
+      {o.pickupAt && !!address && (
+        <Text style={[s.center, { color: colors.plain }]}>{address}</Text>
+      )}
       {action && editable ? (
         <Card>
           {action === 'time' && o.salonSlug ? (
@@ -600,7 +614,9 @@ function TicketForm({
               }}
             />
           ) : (
-            <Text role="alert">{w.question}</Text>
+            <Text style={{ color: colors.plain }} role="alert">
+              {w.question}
+            </Text>
           )}
           {!!failure && <ErrorText>{failure}</ErrorText>}
           <Button
@@ -659,7 +675,7 @@ const s = themedStyles(() => ({
   ordersArrow: { fontSize: 20, fontWeight: '600', color: colors.ink },
   tabs: { flexDirection: 'row', backgroundColor: colors.soft, padding: 4, borderRadius: 14 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11, padding: 4 },
-  selected: { backgroundColor: colors.card },
+  selected: { backgroundColor: colors.segment },
   center: { ...wrapText, textAlign: 'center' },
   bold: { ...wrapText, fontWeight: '700', color: colors.ink },
   muted: { ...wrapText, color: colors.muted },
@@ -686,7 +702,7 @@ const s = themedStyles(() => ({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
   },
   badge: {
     ...wrapText,
@@ -703,6 +719,7 @@ const s = themedStyles(() => ({
   code: {
     ...wrapText,
     letterSpacing: 3,
+    color: colors.plain,
     fontSize: 23,
     fontWeight: '800',
     textAlign: 'center',

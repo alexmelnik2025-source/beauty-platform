@@ -866,7 +866,11 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
                     </Text>
                   )}
                   {outcome && outcome !== 'confirm' && (
-                    <Text role="status" accessibilityLiveRegion="polite">
+                    <Text
+                      style={{ color: colors.plain }}
+                      role="status"
+                      accessibilityLiveRegion="polite"
+                    >
                       {
                         waitlistOfferWords[locale][
                           outcome === 'decline' ? 'declinedStay' : 'offerGone'
@@ -1330,9 +1334,9 @@ const styles = themedStyles(() => ({
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
   },
-  initials: { color: colors.card, fontSize: 19, fontWeight: '800' },
+  initials: { color: colors.onAccent, fontSize: 19, fontWeight: '800' },
   profileName: { fontSize: 18, fontWeight: '700', color: colors.ink },
   tiles: { flexDirection: 'row', gap: 10 },
   tile: {
@@ -1371,7 +1375,7 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     paddingVertical: 4,
   },
-  tabActive: { backgroundColor: colors.card },
+  tabActive: { backgroundColor: colors.segment },
   tabText: {
     maxWidth: '100%',
     color: colors.muted,
@@ -1379,7 +1383,7 @@ const styles = themedStyles(() => ({
     fontWeight: '600',
     textAlign: 'center',
   },
-  tabTextActive: { color: colors.ink, fontWeight: '700' },
+  tabTextActive: { color: colors.onSegment, fontWeight: '700' },
   salonChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   salonChip: {
     maxWidth: '100%',
@@ -1430,11 +1434,11 @@ const styles = themedStyles(() => ({
   repeat: {
     minHeight: 44,
     borderRadius: 12,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     justifyContent: 'center',
     paddingHorizontal: 10,
   },
-  repeatLabel: { textAlign: 'center', fontSize: 13, fontWeight: '700', color: colors.card },
+  repeatLabel: { textAlign: 'center', fontSize: 13, fontWeight: '700', color: colors.onAccent },
   time: { fontSize: 22, fontWeight: '700', color: colors.ink },
   service: { fontSize: 17, fontWeight: '600', color: colors.ink },
   salon: { fontSize: 15, fontWeight: '600', color: colors.ink, marginTop: 6 },
