@@ -15,6 +15,7 @@ import {
 /** J076: the client leaves (or is removed) in the very moment a freed time is held for them. */
 
 const TZ = 'Europe/Warsaw';
+const noon = () => zonedToInstant(localToday(Date.now(), TZ), 12 * 60, TZ);
 const ANNA = 'anna.client@example.com';
 
 let ctx: TestContext;
@@ -121,7 +122,7 @@ it('"Wypisz się" also works when the time was offered while the request was on 
   const leave = service.leave.bind(waitlist);
   // The entry was read as waiting; the round of offers finishes before it is changed.
   vi.spyOn(service, 'leave').mockImplementationOnce(async (entry) => {
-    expect(await waitlist.sweep()).toBe(1);
+    expect(await waitlist.sweep(noon())).toBe(1);
     await leave(entry);
   });
   const left = await ctx.http().post(`/v1/public/waitlist/${token}/cancel`).expect(200);
@@ -136,7 +137,7 @@ it('"Usuń z listy" gives back a time held while the salon was removing the clie
   vi.spyOn(ctx.prisma, '$transaction').mockImplementation((async (...args: unknown[]) => {
     if (!raced) {
       raced = true;
-      expect(await waitlist.sweep()).toBe(1);
+      expect(await waitlist.sweep(noon())).toBe(1);
     }
     return original(...args);
   }) as never);

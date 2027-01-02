@@ -1,5 +1,5 @@
 import { clientResponse } from './client-contract';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OutboxService } from '../src/booking/outbox.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import { inWindow } from '../src/waitlist/waitlist-rules';
@@ -42,7 +42,13 @@ afterAll(async () => {
   await ctx.app.close();
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(async () => {
+  // Always start in the salon's delivery window, ahead of the database clock for real holds.
+  vi.useFakeTimers({ toFake: ['Date'], now: zonedToInstant(dayAhead(1), 12 * 60, TZ) });
   await resetState(ctx);
   owner = await signUp(ctx, 'owner@example.com');
   const org = await createOrgWithLocation(ctx, owner, 'Barber');
@@ -158,6 +164,72 @@ function leaveToken(email: string): string {
   if (!match?.[1]) throw new Error(`no waiting-list link sent to ${email}`);
   return match[1];
 }
+
+describe('N30: waiting list delivery', () => {
+  it.each([0, 30])(
+    'rechecks a queued message at closing and at opening (hold %i)',
+    async (minutes) => {
+      await holdMinutes(minutes);
+      const today = dayAhead(0);
+      const day = dayAhead(1);
+      const visit = await fillDay(day);
+      await join(day).expect(201);
+      await cancelVisit(visit);
+      vi.setSystemTime(zonedToInstant(today, 20 * 60 + 59, TZ));
+      expect(await waitlist.sweep()).toBe(1);
+
+      vi.setSystemTime(zonedToInstant(today, 21 * 60, TZ));
+      await outbox.drain();
+      expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
+      expect(leaveToken(ANNA)).toBeTruthy();
+      expect(await ctx.prisma.waitlistEntry.findFirstOrThrow()).toMatchObject({
+        status: 'waiting',
+        notifiedAt: null,
+        passedStarts: [],
+      });
+      expect(await waitlist.sweep()).toBe(0);
+      vi.setSystemTime(zonedToInstant(day, 7 * 60 + 59, TZ));
+      expect(await waitlist.sweep()).toBe(0);
+      expect(await ctx.prisma.appointment.count({ where: { status: 'held' } })).toBe(0);
+
+      vi.setSystemTime(zonedToInstant(day, 8 * 60, TZ));
+      expect(await waitlist.sweep()).toBe(1);
+      vi.setSystemTime(Date.now() + 7 * 60_000);
+      await outbox.drain();
+      expect(ctx.mail.allTo(ANNA)).toHaveLength(2);
+      expect(ctx.mail.lastTo(ANNA)!.text).toContain('09:00');
+      if (minutes) {
+        const expiresAt = new Date(Date.now() + minutes * 60_000);
+        const entry = await ctx.prisma.waitlistEntry.findFirstOrThrow();
+        expect(entry).toMatchObject({
+          status: 'offered',
+          notifiedAt: new Date(),
+          offerExpiresAt: expiresAt,
+        });
+        expect(
+          await ctx.prisma.appointment.findUniqueOrThrow({
+            where: { id: entry.offerAppointmentId! },
+          }),
+        ).toMatchObject({ status: 'held', holdExpiresAt: expiresAt });
+      }
+      expect(await waitlist.sweep()).toBe(0);
+    },
+  );
+
+  it('does not send a time taken during the night or a start that has passed', async () => {
+    const day = dayAhead(1);
+    const visit = await fillDay(day);
+    await join(day).expect(201);
+    await cancelVisit(visit);
+    expect(await waitlist.sweep(zonedToInstant(day, 60, TZ))).toBe(0);
+    const replacement = await fillDay(day);
+    expect(await waitlist.sweep(zonedToInstant(day, 480, TZ))).toBe(0);
+    await cancelVisit(replacement);
+    expect(await waitlist.sweep(zonedToInstant(day, 540, TZ))).toBe(0);
+    await outbox.drain();
+    expect(ctx.mail.allTo(ANNA)).toHaveLength(1);
+  });
+});
 
 describe('waiting list', () => {
   it('leaving the list preserves a visit booked independently on the same day', async () => {
@@ -1386,6 +1458,8 @@ describe('waiting list: "od – do" and confirming a held time (owner 08.12.2026
     expect(
       (await ctx.prisma.waitlistEntry.findUniqueOrThrow({ where: { id: annaId } })).status,
     ).toBe('offered');
+    await outbox.drain();
+    expect(ctx.mail.lastTo(ANNA)!.text).toContain('przez 30 minut');
     // 29 minutes: still Anna's.
     expect(await waitlist.sweep(Date.now() + 29 * 60_000)).toBe(0);
     // 31 minutes: let go — Bob gets 09:00 held; Anna stays on the list.

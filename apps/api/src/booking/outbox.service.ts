@@ -35,7 +35,13 @@ import {
   searchAlertMail,
   type SearchAlertNotification,
 } from '../client/search-alert-outbox';
-import { holdMinutesFor, timeOfDay } from '../waitlist/waitlist-rules';
+import {
+  canSendWaitlist,
+  holdMinutesFor,
+  minutesOfDay,
+  timeOfDay,
+  waitlistDeadline,
+} from '../waitlist/waitlist-rules';
 import {
   optedOut,
   VISIT_SUMMARY,
@@ -50,6 +56,7 @@ import {
   renderWaitlistOfferEmail,
 } from '../waitlist/waitlist-templates';
 import {
+  releaseUnsentOffer,
   WAITLIST_FREE,
   WAITLIST_JOINED,
   WAITLIST_OFFER,
@@ -128,11 +135,13 @@ interface ClaimedRow {
   attempts: number;
   next_attempt_at: Date;
   pushed_at: Date | null;
+  dedupe_key: string;
 }
 
 /** Filled by `render` when the client's phone also gets a push for the email. */
 interface PushSlot {
   push?: ClientPushNotice;
+  waitlistZone?: string;
 }
 
 /**
@@ -327,7 +336,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           LIMIT 1
           FOR UPDATE SKIP LOCKED
         )
-        RETURNING id, type, payload, attempts, next_attempt_at, pushed_at`;
+        RETURNING id, type, payload, attempts, next_attempt_at, pushed_at, dedupe_key`;
       if (rows.length === 0) return processed;
 
       for (const row of rows) {
@@ -354,6 +363,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
               where: { id: row.id },
               data: { pushedAt: new Date() },
             });
+          }
+          // A slow push can finish after the salon's delivery window has closed.
+          if (slot.waitlistZone && !canSendWaitlist(Date.now(), slot.waitlistZone)) {
+            await this.finish(row.id, 'skipped');
+            continue;
           }
           await this.sendMessages(row, messages);
           options.afterSend?.();
@@ -635,24 +649,72 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         holdMinutesFor(entry),
       );
     } else if (row.type === WAITLIST_OFFER) {
-      // Task 164: only while the time is still held for this client. The token is made here.
-      if (entry.status !== 'offered' || !entry.offerExpiresAt) return null;
-      const token = generateToken();
-      const { count } = await this.prisma.waitlistEntry.updateMany({
-        where: { id: entry.id, anonymizedAt: null },
-        data: { offerTokenHash: hashToken(token) },
+      const appointmentId = entry.offerAppointmentId;
+      // An old retry must never send (or release) the next offer to the same entry.
+      if (
+        entry.status !== 'offered' ||
+        !appointmentId ||
+        !entry.offerExpiresAt ||
+        row.dedupe_key !== `${WAITLIST_OFFER}:${entry.id}:${appointmentId}`
+      )
+        return null;
+      const held = await this.prisma.appointment.findUnique({
+        where: { id: appointmentId, status: 'held' },
+        select: { startAt: true, holdExpiresAt: true, staff: { select: { displayName: true } } },
       });
-      if (!count) return null;
-      const minutes = Math.max(
-        1,
-        Math.round((entry.offerExpiresAt.getTime() - Date.now()) / 60_000),
-      );
-      const held = entry.offerAppointmentId
-        ? await this.prisma.appointment.findUnique({
-            where: { id: entry.offerAppointmentId },
-            include: { staff: { select: { displayName: true } } },
-          })
-        : null;
+      const now = Date.now();
+      const first = !entry.offerTokenHash;
+      const deadline =
+        held?.holdExpiresAt && canSendWaitlist(now, entry.location.timezone)
+          ? waitlistDeadline(
+              now,
+              held.startAt.getTime(),
+              Math.min(held.holdExpiresAt.getTime(), entry.offerExpiresAt.getTime()),
+              first ? (payload.holdMinutes ?? holdMinutesFor(entry)) : null,
+            )
+          : null;
+      if (!deadline) {
+        if (first)
+          await this.prisma.$transaction((tx) => releaseUnsentOffer(tx, entry.id, appointmentId));
+        return null;
+      }
+      const token = generateToken();
+      const offerTokenHash = hashToken(token);
+      const expiresAt = new Date(deadline);
+      const ready = await this.prisma.$transaction(async (tx) => {
+        if (first) {
+          const updated = await tx.appointment.updateMany({
+            where: { id: appointmentId, status: 'held', holdExpiresAt: held!.holdExpiresAt },
+            data: { holdExpiresAt: expiresAt },
+          });
+          if (!updated.count) return false;
+        }
+        const marked = await tx.waitlistEntry.updateMany({
+          where: {
+            id: entry.id,
+            anonymizedAt: null,
+            status: 'offered',
+            offerAppointmentId: appointmentId,
+            offerTokenHash: entry.offerTokenHash,
+          },
+          data: {
+            offerTokenHash,
+            ...(first && { notifiedAt: new Date(now), offerExpiresAt: expiresAt }),
+          },
+        });
+        return marked.count === 1;
+      });
+      if (!ready) return null;
+      // The transaction may have waited for a concurrent update right at closing.
+      if (!canSendWaitlist(Date.now(), entry.location.timezone)) {
+        if (first)
+          await this.prisma.$transaction((tx) =>
+            releaseUnsentOffer(tx, entry.id, appointmentId, offerTokenHash),
+          );
+        return null;
+      }
+      slot.waitlistZone = entry.location.timezone;
+      const minutes = Math.max(1, Math.round((deadline - now) / 60_000));
       mail = renderWaitlistOfferEmail(
         locale,
         { ...details, staffName: held?.staff.displayName ?? details.staffName },
@@ -678,12 +740,36 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           }),
       };
     } else {
+      if (entry.status !== 'notified') return null;
+      const now = Date.now();
+      const zone = entry.location.timezone;
+      const times = (payload.times ?? []).filter(
+        (time) => zonedToInstant(details.date, minutesOfDay(time), zone) > now,
+      );
+      if (
+        !canSendWaitlist(now, zone) ||
+        !times.length ||
+        (entry.notifiedAt && localToday(entry.notifiedAt.getTime(), zone) !== localToday(now, zone))
+      ) {
+        // Don't replay yesterday's list. Free the dedupe key for a fresh availability check.
+        await this.prisma.$transaction([
+          this.prisma.notificationOutbox.update({
+            where: { id: row.id },
+            data: { dedupeKey: row.id, status: 'skipped' },
+          }),
+          this.prisma.waitlistEntry.updateMany({
+            where: { id: entry.id, status: 'notified', notifiedAt: entry.notifiedAt },
+            data: { status: 'waiting', notifiedAt: null },
+          }),
+        ]);
+        return null;
+      }
       const query = new URLSearchParams({ service: entry.serviceId });
       if (entry.staffId) query.set('staff', entry.staffId);
       mail = renderWaitlistFreeEmail(
         locale,
         details,
-        payload.times ?? [],
+        times,
         `${web}/${locale}/b/${entry.location.slug}?${query}`,
       );
     }
