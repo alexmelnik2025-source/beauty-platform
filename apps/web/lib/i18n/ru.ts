@@ -2759,6 +2759,8 @@ export const ru: Dict = {
     inCatalogue: 'есть в каталоге',
     alsoOnline: 'также онлайн в Sklep',
     narrowDown: 'Показаны первые 500 — уточните поиск.',
+    importProgress: 'Обработано {done} / {total}',
+    resumeImport: 'Продолжить импорт',
     importTicked: 'Импортировать отмеченные ({n})',
     noneTicked: 'Ничего не отмечено — отметьте товары с ценой.',
     imported: 'Готово: новых {created}, обновлено {updated}, пропущено {skipped}.',

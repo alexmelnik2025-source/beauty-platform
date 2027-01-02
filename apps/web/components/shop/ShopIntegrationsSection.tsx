@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '@/lib/api';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
+import { useProductImport } from './useProductImport';
 import { useSession } from '../Session';
 import { ErrorBox, FieldError, Spinner } from '../ui';
 
@@ -63,26 +64,6 @@ interface SyncRun {
   errorCode: string | null;
 }
 
-interface ImportResult {
-  created: number;
-  updated: number;
-  skipped: unknown[];
-  photosAdded: number;
-}
-
-/** "Gotowe: …", and how many cards got their photo from the seller's links, if any. */
-const importedText = (s: { imported: string; importedPhotos: string }, res: ImportResult) =>
-  [
-    fill(s.imported, {
-      created: String(res.created),
-      updated: String(res.updated),
-      skipped: String(res.skipped.length),
-    }),
-    res.photosAdded > 0 ? fill(s.importedPhotos, { n: String(res.photosAdded) }) : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
 const SYNC_EVERY = [15, 30, 60, 180, 360, 720, 1440];
 
 type Choice = { inventoryId: string; priceGroupId: string; warehouseId: string };
@@ -134,7 +115,7 @@ function choiceFor(options: BaseOptions, inventoryId: string, want: Partial<Choi
  * to clients until ticked. Owners and managers only (the server checks it too).
  */
 /** Task 837: the Base card's actions, each refusal said under its own button. */
-type BaseAction = 'connect' | 'save' | 'products' | 'sync' | 'options' | 'disconnect' | 'import';
+type BaseAction = 'connect' | 'save' | 'products' | 'sync' | 'options' | 'disconnect';
 /** The actions of the row under "Połączono" — their refusal is said under that row. */
 const ROW_ACTIONS: BaseAction[] = ['products', 'sync', 'options', 'disconnect'];
 
@@ -188,7 +169,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
   const [every, setEvery] = useState(60);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [runs, setRuns] = useState<SyncRun[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
   const [done, setDone] = useState('');
   /**
    * Task 837 (owner's rule: errors where the action is): a refused action is said under the
@@ -220,8 +201,20 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
     load().catch((e: unknown) => onError(errorText(t, e)));
   }, [load, onError, t]);
 
+  const batches = useProductImport(
+    base,
+    status?.connected && status.inventoryId
+      ? JSON.stringify([status.inventoryId, status.priceGroupId, status.warehouseId])
+      : null,
+    (summary) => {
+      setDone(summary);
+      void load().catch((e: unknown) => onError(errorText(t, e)));
+    },
+  );
+  const busy = working || batches.busy;
+
   const run = async (action: () => Promise<unknown>, at: BaseAction) => {
-    setBusy(true);
+    setWorking(true);
     onError('');
     setActionError(null);
     setDone('');
@@ -231,7 +224,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
     } catch (e) {
       setActionError({ at, text: errorText(t, e) });
     } finally {
-      setBusy(false);
+      setWorking(false);
     }
   };
 
@@ -327,16 +320,6 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
       }>(`${base}/products`);
       setRows(res.products.map((p) => ({ ...p, key: p.externalId })));
     }, 'products');
-
-  const importRows = (items: { key: string; online: boolean }[]) =>
-    run(async () => {
-      const res = await api<ImportResult>(`${base}/import`, {
-        method: 'POST',
-        body: { items: items.map((i) => ({ externalId: i.key, online: i.online })) },
-      });
-      setRows(null);
-      setDone(importedText(s, res));
-    }, 'import');
 
   if (!status) return <Spinner />;
   const configured = Boolean(status.inventoryId);
@@ -539,7 +522,7 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
       {configured && !editing ? (
         <OrdersToBase base={base} orders={status.orders} onSaved={load} />
       ) : null}
-      {!rows && <FieldError id="base-import-error" text={errorAt('import')} />}
+      {batches.panel}
       {done ? (
         <p className="small" role="status">
           {done}
@@ -549,9 +532,12 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
         <Picker
           rows={rows}
           busy={busy}
-          error={errorAt('import')}
-          errorId="base-import-error"
-          onImport={importRows}
+          onImport={(items) => {
+            setRows(null);
+            setActionError(null);
+            setDone('');
+            batches.start(items);
+          }}
           onClose={() => {
             setActionError(null);
             setRows(null);
@@ -562,25 +548,31 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
         <details>
           <summary className="small">{s.log}</summary>
           <ul className="list small" aria-label={s.log}>
-            {runs.map((r) => (
-              <li key={r.id}>
-                {date(r.startedAt)} · {s.triggers[r.trigger]} ·{' '}
-                {r.errorCode && r.errorCode !== 'OTHER_MARKET'
-                  ? ((t.errors as Record<string, string>)[r.errorCode] ?? t.errors.generic)
-                  : r.trigger === 'orders'
-                    ? fill(s.ordersRunLine, {
-                        checked: String(r.checked),
-                        changed: String(r.changed),
-                      })
-                    : fill(s.runLine, {
-                        checked: String(r.checked),
-                        changed: String(r.changed),
-                        missing: String(r.missing),
-                      })}
-                {/* Some products were skipped, the rest renewed: the counts and the reason. */}
-                {r.errorCode === 'OTHER_MARKET' ? ` · ${t.errors.OTHER_MARKET}` : null}
-              </li>
-            ))}
+            {runs.map((r) => {
+              const problem = r.errorCode
+                ? ((t.errors as Record<string, string>)[r.errorCode] ?? t.errors.generic)
+                : '';
+              const partial = (r.trigger === 'manual' || r.trigger === 'schedule') && r.checked > 0;
+              const counts =
+                r.trigger === 'orders'
+                  ? fill(s.ordersRunLine, {
+                      checked: String(r.checked),
+                      changed: String(r.changed),
+                    })
+                  : fill(s.runLine, {
+                      checked: String(r.checked),
+                      changed: String(r.changed),
+                      missing: String(r.missing),
+                    });
+              return (
+                <li key={r.id}>
+                  {date(r.startedAt)} · {s.triggers[r.trigger]} ·{' '}
+                  {problem && !partial && r.errorCode !== 'OTHER_MARKET'
+                    ? problem
+                    : [counts, problem].filter(Boolean).join(' · ')}
+                </li>
+              );
+            })}
           </ul>
         </details>
       ) : null}
@@ -732,19 +724,19 @@ function FeedCard({ base }: { base: string }) {
   const [feed, setFeed] = useState<{ feedId: string; unreadable: number; rows: Row[] } | null>(
     null,
   );
-  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [done, setDone] = useState('');
   /**
    * Task 837: a file that could not be sent is said under "Plik CSV lub XML", a refused import
    * under "Importuj zaznaczone" — not at the top of the page.
    */
   const [fileError, setFileError] = useState('');
-  const [importError, setImportError] = useState('');
+  const batches = useProductImport(base, 'feed', setDone);
+  const busy = uploading || batches.busy;
 
   const upload = async (file: File) => {
-    setBusy(true);
+    setUploading(true);
     setFileError('');
-    setImportError('');
     setDone('');
     try {
       const type =
@@ -758,25 +750,7 @@ function FeedCard({ base }: { base: string }) {
     } catch (e) {
       setFileError(errorText(t, e));
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const importRows = async (items: { key: string; online: boolean }[]) => {
-    if (!feed) return;
-    setBusy(true);
-    setImportError('');
-    try {
-      const res = await api<ImportResult>(`${base}/${feed.feedId}/import`, {
-        method: 'POST',
-        body: { items },
-      });
-      setFeed(null);
-      setDone(importedText(s, res));
-    } catch (e) {
-      setImportError(errorText(t, e));
-    } finally {
-      setBusy(false);
+      setUploading(false);
     }
   };
 
@@ -800,7 +774,8 @@ function FeedCard({ base }: { base: string }) {
         />
         <FieldError id="feed-file-error" text={fileError || undefined} />
       </label>
-      {busy && !feed ? <Spinner /> : null}
+      {uploading && !feed ? <Spinner /> : null}
+      {batches.panel}
       {done ? (
         <p className="small" role="status">
           {done}
@@ -814,13 +789,12 @@ function FeedCard({ base }: { base: string }) {
           <Picker
             rows={feed.rows}
             busy={busy}
-            error={importError}
-            errorId="feed-import-error"
-            onImport={(items) => void importRows(items)}
-            onClose={() => {
-              setImportError('');
+            onImport={(items) => {
               setFeed(null);
+              setFileError('');
+              batches.start(items, feed.feedId);
             }}
+            onClose={() => setFeed(null)}
           />
         </>
       ) : null}
@@ -832,16 +806,11 @@ function FeedCard({ base }: { base: string }) {
 function Picker({
   rows,
   busy,
-  error,
-  errorId,
   onImport,
   onClose,
 }: {
   rows: Row[];
   busy: boolean;
-  /** Task 837: a refused import, said under "Importuj zaznaczone". */
-  error?: string;
-  errorId: string;
   onImport: (items: { key: string; online: boolean }[]) => void;
   onClose: () => void;
 }) {
@@ -934,12 +903,11 @@ function Picker({
       </ul>
       {shown.length > 500 ? <p className="small muted">{s.narrowDown}</p> : null}
       <FieldError id="integration-picker-error" text={showNone ? s.noneTicked : undefined} />
-      <div className="row">
+      <div className="row" style={{ flexWrap: 'wrap' }}>
         <button
           type="button"
           className="btn"
           disabled={busy}
-          aria-describedby={error ? errorId : undefined}
           onClick={(e) => {
             if (chosen.length === 0) {
               setNoneTicked(true);
@@ -949,16 +917,15 @@ function Picker({
                 ?.focus();
               return;
             }
-            onImport(chosen.slice(0, 200).map((key) => ({ key, online: Boolean(online[key]) })));
+            onImport(chosen.map((key) => ({ key, online: Boolean(online[key]) })));
           }}
         >
-          {fill(s.importTicked, { n: String(Math.min(chosen.length, 200)) })}
+          {fill(s.importTicked, { n: String(chosen.length) })}
         </button>
         <button type="button" className="btn btn--quiet" onClick={onClose}>
           {t.common.cancel}
         </button>
       </div>
-      <FieldError id={errorId} text={error || undefined} />
     </div>
   );
 }

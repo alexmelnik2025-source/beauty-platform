@@ -1,5 +1,6 @@
 import dns from 'node:dns';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppException } from '../src/common/app-exception';
 import { BaseOrdersService } from '../src/shop/integrations/base-orders.service';
 import { BaseApi } from '../src/shop/integrations/base-api';
 import { registeredResponseSchema } from '../src/common/openapi';
@@ -244,7 +245,7 @@ describe('Connecting Base (…/shop/integrations/base)', () => {
     await createOrgWithLocation(ctx, stranger, 'Other');
     const before = await ctx.prisma.shopIntegration.findFirstOrThrow();
     calls = [];
-    for (const role of ['specialist', 'reception', 'stranger'] as const) {
+    for (const role of ['specialist', 'specialist_pro', 'reception', 'stranger'] as const) {
       const foreign = role === 'stranger';
       if (!foreign)
         await ctx.prisma.membership.updateMany({
@@ -1171,6 +1172,104 @@ describe('Renewing prices and stock from Base (part 2)', () => {
     expect(run.body.errorCode).toBe(kind === 'error' ? 'BASE_ERROR' : null);
     expect(await stock()).toEqual([{ stockQuantity: 12 }, { stockQuantity: 3 }]);
     expect(await ctx.prisma.stockMovement.count()).toBe(2);
+  });
+
+  it('N93 checks membership and branch again before replaying a manager batch', async () => {
+    await connect();
+    await configure();
+    const manager = await addManager();
+    const batch = () =>
+      ctx
+        .http()
+        .post(`${base}/import`)
+        .set(manager.auth)
+        .set('Idempotency-Key', 'n93-branch-batch')
+        .send({ items: [{ externalId: '9001' }] });
+    await batch().expect(200);
+    const where = { userId_organizationId: { userId: manager.userId, organizationId: orgId } };
+    await ctx.prisma.membership.update({
+      where,
+      data: { locations: { deleteMany: { locationId } } },
+    });
+    await batch().expect(404);
+    await ctx.prisma.membership.delete({ where });
+    await batch().expect(404);
+    expect(await ctx.prisma.shopSyncRun.count()).toBe(1);
+  });
+
+  it('N93 replays a lost Base import response without a second run', async () => {
+    await connect();
+    await configure();
+    const batch = () =>
+      ctx
+        .http()
+        .post(`${base}/import`)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'n93-base-batch')
+        .send({ items: [{ externalId: '9001' }] });
+    duringBaseReply('getInventoryProductsData', async () => {
+      await fails(batch(), 409, 'REQUEST_IN_PROGRESS');
+    });
+    const first = await batch().expect(200);
+    expect(first.body.created).toBe(1);
+    expect((await batch().expect(200)).body).toEqual(first.body);
+    expect(await ctx.prisma.shopSyncRun.count()).toBe(1);
+  });
+
+  it.each([false, true])('N93 renews beyond 30,000 rows with a failed page: %s', async (fail) => {
+    await connect();
+    await configure();
+    await importBoth();
+    const api = ctx.app.get(BaseApi);
+    const [sample] = await api.listProducts(TOKEN, '307', 1);
+    const pages = vi.spyOn(api, 'listProducts').mockImplementation(async (_, __, page) => {
+      if (fail && page === 15) throw new AppException(502, 'BASE_ERROR', 'Page unavailable');
+      if (page === 31) return [{ ...sample!, id: '9002', ean: null, stock: { bl_201: 8 } }];
+      return Array.from({ length: 1000 }, (_, i) => ({
+        ...sample!,
+        id: page === 1 && i === 0 ? '9001' : String(100000 + page * 1000 + i),
+        stock: { bl_201: 6 },
+      }));
+    });
+    vi.spyOn(api, 'productsData').mockResolvedValue([]);
+    const run = await sync().expect(200);
+    expect(pages).toHaveBeenCalledTimes(31);
+    expect(run.body).toMatchObject({
+      checked: 2,
+      changed: 2,
+      missing: 0,
+      errorCode: fail ? 'BASE_ERROR' : null,
+    });
+    expect(await stock()).toEqual([{ stockQuantity: 6 }, { stockQuantity: 8 }]);
+  });
+
+  it('N93 keeps unknown stock and applies confirmed rows when a page and lookup fail', async () => {
+    await connect();
+    await configure();
+    await importBoth();
+    const api = ctx.app.get(BaseApi);
+    const [sample] = await api.listProducts(TOKEN, '307', 1);
+    const error = new AppException(502, 'BASE_UNREACHABLE', 'Page unavailable');
+    vi.spyOn(api, 'listProducts')
+      .mockResolvedValueOnce(
+        Array.from({ length: 1000 }, (_, i) => ({
+          ...sample!,
+          id: i === 0 ? '9001' : String(i),
+          stock: { bl_201: 4 },
+        })),
+      )
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue([]);
+    const lookup = vi.spyOn(api, 'productsData').mockRejectedValue(error);
+    const run = await sync().expect(200);
+    expect(lookup).toHaveBeenCalledWith(TOKEN, '307', ['9002']);
+    expect(run.body).toMatchObject({
+      checked: 1,
+      changed: 1,
+      missing: 0,
+      errorCode: 'BASE_UNREACHABLE',
+    });
+    expect(await stock()).toEqual([{ stockQuantity: 4 }, { stockQuantity: 3 }]);
   });
 
   it('admits only one of two simultaneous scheduled renewals', async () => {

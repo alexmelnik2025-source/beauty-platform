@@ -22236,7 +22236,10 @@ export interface operations {
     ShopIntegrationsController_import: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse the same key to retry one import batch within 24 hours. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
             };
@@ -22394,7 +22397,10 @@ export interface operations {
     ShopFeedController_import: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Reuse the same key to retry one import batch within 24 hours. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 locationId: string;
                 feedId: string;

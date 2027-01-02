@@ -24,6 +24,7 @@ import {
   MembershipGuard,
   RequireRoles,
 } from '../../organizations/membership.guard';
+import { ImportBatch } from './import-batch';
 import {
   baseImportResultSchema,
   baseIntegrationSchema,
@@ -161,6 +162,7 @@ export class ShopIntegrationsController {
     description:
       'Each becomes the salon’s product. `inSalonShop` (default true) controls the salon page, `online` (default false) the marketplace; on a product already there `false` hides nothing. Joined to the platform card with the same EAN, or a new card is made. Importing again renews the price, stock and code. Nothing else is published.',
   })
+  @ImportBatch()
   @ApiZodBody(importBaseSchema)
   @ApiZodResponse(baseImportResultSchema)
   import(

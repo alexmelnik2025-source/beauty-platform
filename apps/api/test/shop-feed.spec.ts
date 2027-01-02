@@ -364,6 +364,21 @@ describe('Importing from a file (…/shop/integrations/feed)', () => {
     vi.restoreAllMocks();
   });
 
+  it('N93 replays the original totals when the file batch response was lost', async () => {
+    const { body } = await send(CSV).expect(201);
+    const batch = () =>
+      ctx
+        .http()
+        .post(`${feedBase}/${body.feedId}/import`)
+        .set(owner.auth)
+        .set('Idempotency-Key', 'n93-file-batch')
+        .send({ items: [{ key: 'GR-1' }] });
+    const first = await batch().expect(200);
+    expect(first.body.created).toBe(1);
+    expect((await batch().expect(200)).body).toEqual(first.body);
+    expect(await ctx.prisma.product.count()).toBe(1);
+  });
+
   it.each([
     { scenario: 'without edits', priceGrosze: 8000 },
     { scenario: 'after a write-off', priceGrosze: 8000 },

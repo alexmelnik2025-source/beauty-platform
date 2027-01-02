@@ -2764,6 +2764,8 @@ export const en: Dict = {
     inCatalogue: 'in the catalogue',
     alsoOnline: 'also online in Shop',
     narrowDown: 'The first 500 are shown — narrow the search.',
+    importProgress: 'Processed {done} / {total}',
+    resumeImport: 'Resume import',
     importTicked: 'Import ticked ({n})',
     noneTicked: 'Nothing is ticked — tick products with a price.',
     imported: 'Done: {created} new, {updated} updated, {skipped} skipped.',

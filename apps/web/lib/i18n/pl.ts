@@ -2756,6 +2756,8 @@ export const pl = {
     inCatalogue: 'jest w katalogu',
     alsoOnline: 'też online w Sklepie',
     narrowDown: 'Pokazano 500 pierwszych — zawęź wyszukiwanie.',
+    importProgress: 'Przetworzono {done} / {total}',
+    resumeImport: 'Wznów import',
     importTicked: 'Importuj zaznaczone ({n})',
     noneTicked: 'Nic nie zaznaczono — zaznacz produkty z ceną.',
     imported: 'Gotowe: nowych {created}, zaktualizowanych {updated}, pominiętych {skipped}.',
