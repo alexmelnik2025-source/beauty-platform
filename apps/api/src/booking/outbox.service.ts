@@ -1,3 +1,4 @@
+import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -142,6 +143,9 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private lastCleanupAt = 0;
   private lastAlertCheckAt = 0;
   private lastAlertAt = 0;
+
+  @Inject(CancellationGuardService)
+  private readonly guard!: CancellationGuardService;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -596,6 +600,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       include: { location: true, service: true, staff: true },
     });
     if (!entry || entry.status === 'cancelled') return null;
+    if (row.type !== WAITLIST_JOINED && !(await this.guard.canOfferWaitlist(entry))) return null;
     const locale = entry.locale;
     const details = {
       salonName: entry.location.name,
@@ -624,25 +629,34 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       );
     } else if (row.type === WAITLIST_OFFER) {
       // Task 164: only while the time is still held for this client. The token is made here.
-      if (entry.status !== 'offered' || !entry.offerExpiresAt) return null;
+      if (
+        entry.status !== 'offered' ||
+        !entry.offerExpiresAt ||
+        !entry.offerAppointmentId ||
+        (payload.holdId && payload.holdId !== entry.offerAppointmentId)
+      )
+        return null;
+      const held = await this.prisma.appointment.findUnique({
+        where: { id: entry.offerAppointmentId, status: 'held' },
+        include: { staff: { select: { displayName: true } } },
+      });
+      if (!held?.holdExpiresAt) return null;
+      const deadline = Math.min(
+        entry.offerExpiresAt.getTime(),
+        held.holdExpiresAt.getTime(),
+        held.startAt.getTime(),
+      );
+      if (deadline <= Date.now()) return null;
       const token = generateToken();
-      await this.prisma.waitlistEntry.update({
-        where: { id: entry.id },
+      const marked = await this.prisma.waitlistEntry.updateMany({
+        where: { id: entry.id, status: 'offered', offerAppointmentId: held.id },
         data: { offerTokenHash: hashToken(token) },
       });
-      const minutes = Math.max(
-        1,
-        Math.round((entry.offerExpiresAt.getTime() - Date.now()) / 60_000),
-      );
-      const held = entry.offerAppointmentId
-        ? await this.prisma.appointment.findUnique({
-            where: { id: entry.offerAppointmentId },
-            include: { staff: { select: { displayName: true } } },
-          })
-        : null;
+      if (!marked.count) return null;
+      const minutes = Math.max(1, Math.round((deadline - Date.now()) / 60_000));
       mail = renderWaitlistOfferEmail(
         locale,
-        { ...details, staffName: held?.staff.displayName ?? details.staffName },
+        { ...details, staffName: held.staff.displayName },
         payload.time ?? '',
         minutes,
         `${web}/${locale}/wo/${token}`,
@@ -664,6 +678,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           }),
       };
     } else {
+      if (
+        entry.status !== 'notified' ||
+        (payload.notifiedAt !== undefined && payload.notifiedAt !== entry.notifiedAt?.getTime())
+      )
+        return null;
       const query = new URLSearchParams({ service: entry.serviceId });
       if (entry.staffId) query.set('staff', entry.staffId);
       mail = renderWaitlistFreeEmail(
