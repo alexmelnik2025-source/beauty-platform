@@ -156,7 +156,12 @@ export function VisitBonus({
         {label.paid} {formatPrice(paid, 'PLN', locale)}
       </Text>
     );
-  const full = selected || (quoted ?? available);
+  const offer = selected || (quoted ?? available);
+  // Booking keeps the pre-promo amount and applies the promo again at confirmation.
+  const full =
+    validAmount(offer) && validAmount(hold?.priceGrosze)
+      ? Math.min(offer, hold.priceGrosze)
+      : offer;
   const amount = validAmount(full) && full ? fit(full) : 0;
   if (!amount && loadError)
     return (
