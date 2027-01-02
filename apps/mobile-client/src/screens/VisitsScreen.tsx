@@ -226,7 +226,7 @@ async function loadTab(
 /** Without internet "Upcoming" shows the phone's copy; null when there is none to show. */
 function savedUpcoming(api: ClientApi, current: TabData | null): TabData | null {
   const memory = visitMemory(api)?.snapshot();
-  if (!memory?.offline || !memory.visits) return null;
+  if (!memory?.offline || !memory.visits?.length) return null;
   const items = memory.visits.map(listedVisit);
   return current?.tab === 'upcoming'
     ? { ...current, items }
@@ -700,7 +700,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
     </>
   ) : (
     <>
-      {tab === 'upcoming' && offline && kept ? (
+      {tab === 'upcoming' && offline && kept?.length ? (
         <OfflineBanner readAt={readAt} locale={locale} />
       ) : null}
       <View style={profile ? styles.profileHeader : styles.header}>
