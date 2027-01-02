@@ -40,6 +40,7 @@ vi.mock('react-native', async () => {
   };
 });
 vi.mock('expo-image-picker', () => ({}));
+vi.mock('../src/screens/InvibState', () => ({ ReviewSwitch: () => null, WorkState: () => null }));
 
 const t = DICTIONARIES.pl;
 const work = (id: string) => ({

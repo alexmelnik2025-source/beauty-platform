@@ -161,6 +161,7 @@ export type InvibWork = components['schemas']['InvibWork'];
 export type InvibFeed = components['schemas']['InvibFeed'];
 export type InvibPicture = InvibFeed['items'][number];
 export type InvibStyle = components['schemas']['InvibStyles']['styles'][number];
+export type ClientInvibWorks = components['schemas']['ClientInvibWorks'];
 export type InvibFeedQuery = {
   style?: string;
   city?: string;
@@ -1254,6 +1255,18 @@ export class ClientApi {
       params.set('longitude', String(near.longitude));
     }
     return this.publicRead(`/v1/public/invib/${encodeURIComponent(id)}?${params.toString()}`);
+  }
+
+  /** N25: photos of my visits that specialists asked to show, the newest request first. */
+  invibRequests(): Promise<ClientInvibWorks> {
+    return this.authed<ClientInvibWorks>('GET', '/v1/client/invib');
+  }
+
+  /** The last answer counts from this moment, also after another one. */
+  answerInvib(id: string, agree: boolean): Promise<void> {
+    return this.authed<void>('PUT', `/v1/client/invib/${encodeURIComponent(id)}/consent`, {
+      agree,
+    });
   }
 
   private publicRead<T>(path: string, signal?: AbortSignal): Promise<T> {

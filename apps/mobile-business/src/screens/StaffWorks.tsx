@@ -9,6 +9,8 @@ import { ActionError } from './BookingLinkScreen';
 import { PortfolioGallery } from './ProfilePhotos';
 import { useBackButton } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
+import { ReviewSwitch } from './InvibState';
+import { invibWords } from './invibWords';
 import { worksWords } from './worksWords';
 
 type Person = TeamPortfolio[number];
@@ -62,6 +64,7 @@ export function StaffWorks({
     );
   return (
     <>
+      {salon.role === 'owner' ? <ReviewSwitch {...props} /> : null}
       {people.map((person) => {
         const count = person.works.length
           ? fill(words.count, { n: String(person.works.length) })
@@ -78,6 +81,10 @@ export function StaffWorks({
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{person.name}</Text>
                 <Text style={styles.muted}>{count}</Text>
+                {salon.role !== 'staff' &&
+                person.works.some((work) => work.invib?.state === 'review') ? (
+                  <Text style={styles.waits}>InVib: {invibWords[locale].review}</Text>
+                ) : null}
               </View>
               <Text aria-hidden style={styles.muted}>
                 ›
@@ -172,6 +179,7 @@ const styles = themedStyles(() => ({
   },
   name: { fontSize: 16, fontWeight: '700', color: colors.ink },
   muted: { fontSize: 14, color: colors.muted },
+  waits: { fontSize: 14, fontWeight: '600', color: colors.text },
   work: { width: 72, height: 84, borderRadius: 10 },
   plus: {
     borderWidth: 1,

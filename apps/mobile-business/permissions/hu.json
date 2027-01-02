@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "Az alkalmazás a cím alapján megkeresi a szalont a térképen.",
-    "NSCameraUsageDescription": "Olvassa be a termékek vonalkódját és a QR-kódokat a rendelések átadásakor.",
+    "NSCameraUsageDescription": "Olvassa be a termékek vonalkódját és a QR-kódokat a rendelések átadásakor. Fotózza le a munkáit is.",
     "NSPhotoLibraryUsageDescription": "Válasszon fotókat a foglalási oldalhoz, a csapat profiljaihoz, a portfóliókhoz, szolgáltatásokhoz, termékekhez és az itallaphoz."
   }
 }

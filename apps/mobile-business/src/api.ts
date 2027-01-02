@@ -169,7 +169,12 @@ export type VisitPhotoList = components['schemas']['VisitPhotoList'];
 export type SalonPhoto = components['schemas']['Photo'];
 export type SalonProfileSteps = components['schemas']['SalonProfileSteps'];
 export type TeamPortfolio = components['schemas']['TeamPortfolio'];
-export type PortfolioPhotos = components['schemas']['PortfolioPhotos'];
+/** `invib`: what has become of the work in InVib; missing from an older server. */
+export type PortfolioPhotos = (components['schemas']['PortfolioPhotos'][number] &
+  Partial<Pick<components['schemas']['OwnPortfolio'][number], 'invib'>>)[];
+export type VisitInvibWork = components['schemas']['VisitInvibWork'];
+export type InvibStyles = components['schemas']['InvibStyles'];
+export type InvibState = NonNullable<VisitInvibWork['work']>['state'];
 export type ServiceList = components['schemas']['ServiceList'];
 export type PromoCodeList = components['schemas']['PromoCodeList'];
 export type PromoTerms = Omit<PromoCodeList[number], 'status' | 'uses' | 'id' | 'version'>;
@@ -629,6 +634,47 @@ export class BusinessApi {
   /** N22: every specialist with their works, for "Zdjęcia" → "Specjaliści". */
   teamPortfolio(org: string, loc: string) {
     return this.authed<TeamPortfolio>('GET', photosPath(org, loc) + '/portfolio');
+  }
+
+  // ── N25: the work of a finished visit in InVib ──────
+
+  invibStyles(locale: Locale) {
+    return this.authed<InvibStyles>('GET', `/v1/public/invib/styles?locale=${locale}`);
+  }
+
+  visitInvib(org: string, loc: string, visit: string) {
+    return this.authed<VisitInvibWork>('GET', visitInvibPath(org, loc, visit));
+  }
+
+  /** A draft until the client is asked; again = another photo. */
+  saveInvibPhoto(org: string, loc: string, visit: string, file: Upload) {
+    return this.authed<VisitInvibWork>('PUT', `${visitInvibPath(org, loc, visit)}/photo`, file);
+  }
+
+  /** "Przed"; null takes it out. */
+  saveInvibBefore(org: string, loc: string, visit: string, file: Upload | null) {
+    const path = `${visitInvibPath(org, loc, visit)}/before`;
+    return this.authed<VisitInvibWork>(file ? 'PUT' : 'DELETE', path, file ?? undefined);
+  }
+
+  /** Asks the client once; the same request again sends nothing. */
+  askInvib(org: string, loc: string, visit: string, body: { style: string; traits: string[] }) {
+    return this.authed<VisitInvibWork>('POST', `${visitInvibPath(org, loc, visit)}/ask`, body);
+  }
+
+  invibSettings(org: string, loc: string) {
+    return this.authed<{ review: boolean }>('GET', salonInvibPath(org, loc) + '/settings');
+  }
+
+  setInvibSettings(org: string, loc: string, review: boolean) {
+    return this.authed<{ review: boolean }>('PUT', salonInvibPath(org, loc) + '/settings', {
+      review,
+    });
+  }
+
+  async approveInvib(org: string, loc: string, work: string): Promise<void> {
+    const path = `${salonInvibPath(org, loc)}/works/${enc(work)}/approve`;
+    await this.withSession(() => this.request('POST', path, undefined, true));
   }
 
   addWork(org: string, loc: string, id: string, caption: string, serviceId: string, file: Upload) {
@@ -3489,6 +3535,11 @@ const guardPath = (orgId: string, locationId: string) =>
 const guardClientPath = (orgId: string, locationId: string, customerId: string) =>
   `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/cancellation-guard/clients/${enc(customerId)}`;
 /** Task 337: a file sent as it is (the body of `authedUpload`), not as JSON. */
+const salonInvibPath = (org: string, loc: string) =>
+  `/v1/organizations/${enc(org)}/locations/${enc(loc)}/invib`;
+const visitInvibPath = (org: string, loc: string, visit: string) =>
+  `${appointmentPath(org, loc, visit)}/invib`;
+
 export class Upload {
   constructor(
     readonly file: Blob,

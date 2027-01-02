@@ -39,6 +39,7 @@ jest.mock('react-native', () => ({
   Image: MockControl,
 }));
 jest.mock('../src/FormScrollView', () => ({ FormScrollView: MockGroup }));
+jest.mock('../src/screens/InvibWork', () => ({ VisitInvib: () => null }));
 jest.mock('../src/ui', () => ({
   colors: {},
   Button: MockControl,

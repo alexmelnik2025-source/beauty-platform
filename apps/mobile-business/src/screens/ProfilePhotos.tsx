@@ -2,7 +2,15 @@ import { ActionError } from './BookingLinkScreen';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Modal, Platform, ScrollView, Text, View } from 'react-native';
-import { ApiError, type BusinessApi, type PortfolioPhotos, type ServiceList, Upload } from '../api';
+import { WorkState } from './InvibState';
+import {
+  ApiError,
+  type Locale,
+  type BusinessApi,
+  type PortfolioPhotos,
+  type ServiceList,
+  Upload,
+} from '../api';
 import { errorText } from '../errors';
 import { FormField } from '../formFields';
 import type { Dictionary } from '../i18n';
@@ -297,6 +305,8 @@ type PortfolioProps = Props & {
   serviceIds?: string[];
   /** N22: a screen of its own ("Zdjęcia" → "Specjaliści"): the form behind a button, two in a row. */
   page?: { adding: boolean; canAdd: boolean };
+  /** N25: with it, what has become of a work in InVib. */
+  locale?: Locale;
 };
 
 export function Portfolio(props: PortfolioProps) {
@@ -345,6 +355,7 @@ export function PortfolioGallery({
   editable,
   serviceIds,
   page,
+  locale,
 }: PortfolioProps) {
   const [adding, setAdding] = useState(!!page?.adding);
   const [rows, setRows] = useState<PortfolioPhotos | null>(null);
@@ -565,6 +576,16 @@ export function PortfolioGallery({
                   {!page && ' · ' + work.serviceName}
                 </Text>
               </Pressable>
+              {locale && work.invib ? (
+                <WorkState
+                  api={api}
+                  salon={salon}
+                  t={t}
+                  locale={locale}
+                  work={{ ...work.invib, caption: work.caption }}
+                  onApproved={() => retry((n) => n + 1)}
+                />
+              ) : null}
               {editable &&
                 (removing === work.id ? (
                   <>

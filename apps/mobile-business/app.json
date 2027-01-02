@@ -32,7 +32,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Scan product barcodes for the salon catalogue and QR codes when customers pick up orders.",
+          "cameraPermission": "Scan product barcodes for the salon catalogue and QR codes when customers pick up orders. Take photos of your work too.",
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
@@ -41,7 +41,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose photos for the salon’s booking page, staff profiles, portfolios, services, products and drink menu.",
-          "cameraPermission": "Scan product barcodes for the salon catalogue and QR codes when customers pick up orders.",
+          "cameraPermission": "Scan product barcodes for the salon catalogue and QR codes when customers pick up orders. Take photos of your work too.",
           "microphonePermission": false
         }
       ]

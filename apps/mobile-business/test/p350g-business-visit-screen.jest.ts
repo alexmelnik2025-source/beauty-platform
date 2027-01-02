@@ -38,6 +38,7 @@ jest.mock('react-native', () => ({
   Text: MockControl,
   TextInput: MockControl,
 }));
+jest.mock('../src/screens/InvibWork', () => ({ VisitInvib: () => null }));
 jest.mock('../src/ui', () => ({
   colors: {},
   Button: MockControl,

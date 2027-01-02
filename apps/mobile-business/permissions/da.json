@@ -1,7 +1,7 @@
 {
   "ios": {
     "NSLocationWhenInUseUsageDescription": "Appen finder salonen på kortet ud fra adressen.",
-    "NSCameraUsageDescription": "Scan stregkoder på varer og QR-koder, når kunder henter ordrer.",
+    "NSCameraUsageDescription": "Scan stregkoder på varer og QR-koder, når kunder henter ordrer. Tag også billeder af dine arbejder.",
     "NSPhotoLibraryUsageDescription": "Vælg billeder til bookingsiden, teamets profiler, porteføljer, behandlinger, varer og drikkekortet."
   }
 }

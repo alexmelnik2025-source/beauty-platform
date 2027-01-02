@@ -1,4 +1,5 @@
 import { clockText } from '../american';
+import { VisitInvib } from './InvibWork';
 import { serverNow } from '../serverClock';
 import { PaymentNote } from './PaymentNote';
 import { VisitCheckout } from './VisitCheckout';
@@ -1097,6 +1098,18 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
               ))}
             </View>
           </>
+        ) : null}
+
+        {completed && !lookOnly && sellsHere ? (
+          <VisitInvib
+            api={api}
+            t={t}
+            locale={props.locale}
+            salon={salon}
+            visitId={id}
+            service={visit.service.name}
+            client={visit.customer?.name ?? ''}
+          />
         ) : null}
 
         {settles ? billSales : null}
