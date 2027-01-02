@@ -46,17 +46,24 @@ test('the same unknown salon link can be opened again after a network failure an
   const url =
     app.url + '/pl/b/unknown-studio///?utm_source=qr&staff=00000000-0000-4000-8000-000000000001';
   let loads = 0;
-  await page.route('**/v1/public/locations/unknown-studio', (route) => {
+  const missing = { status: 404, json: { error: { code: 'NOT_FOUND' } } };
+  await page.route('**/v1/public/locations/unknown-studio', (route) => route.fulfill(missing));
+  // A link with only a specialist opens the specialist's own page.
+  await page.route('**/v1/public/locations/unknown-studio/specialists/*', (route) => {
     loads++;
-    return loads === 1
-      ? route.abort('connectionreset')
-      : route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND' } } });
+    return loads === 1 ? route.abort('connectionreset') : route.fulfill(missing);
   });
   await page.goto(url);
   await expect(page.getByRole('alert')).toHaveText(t.error.network);
   await page.getByRole('button', { name: t.retry }).click();
   await expect(page.getByRole('alert')).toHaveText(t.error.notFound);
-  await page.getByRole('button', { name: t.book.back }).click();
+  // Back goes through the salon's page and the catalogue to the home screen.
+  const back = page.getByRole('button', { name: t.book.back });
+  await back.click();
+  await expect(page.getByRole('alert')).toHaveText(t.error.notFound);
+  await back.click();
+  await expect(page.getByLabel(t.catalog.search, { exact: true })).toBeVisible();
+  await back.click();
   await expect(page.getByRole('button', { name: homeWords('pl').search })).toBeVisible();
   await page.goto(url);
   await expect(page.getByRole('alert')).toHaveText(t.error.notFound);

@@ -100,8 +100,9 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: MockView,
   SafeAreaView: MockView,
 }));
+const mockSaved: string[] = [];
 jest.mock('../src/storage', () => ({
-  tokenStore: { get: async () => null, set: async () => {} },
+  tokenStore: { get: async () => null, set: async (token: string) => void mockSaved.push(token) },
   recentSalonsStore: { get: async () => [] },
   searchHistoryStore: {
     get: async () => [],
@@ -173,7 +174,7 @@ afterEach(async () => {
   Reflect.deleteProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT');
 });
 
-it('keeps the salon and service through sign-in after denied location, then confirms the chosen time and phone', async () => {
+it('keeps the salon and service after denied location, and the code books the chosen time and signs in', async () => {
   jest.useFakeTimers({ now: new Date('2030-01-14T08:00:00Z') });
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, window: {} });
   const ownerDocument = Object.assign(new EventTarget(), {
@@ -261,13 +262,10 @@ it('keeps the salon and service through sign-in after denied location, then conf
           understoodSkills: [],
           alternatives: [],
         });
-      case '/v1/client/auth/code':
+      case '/v1/public/locations/iris/booking-events':
+        return new Response(null, { status: 204 });
+      case '/v1/public/holds/held/code':
         return Response.json({ codeExpiresAt: '2030-01-14T08:10:00Z' });
-      case '/v1/client/auth/verify':
-        return Response.json({
-          token: 'test-session',
-          person: { id: 'guest', email, locale: 'uk' },
-        });
       case '/v1/client/me/contact':
         return Response.json({ name: null, phone: null });
       case '/v1/public/locations/iris/availability':
@@ -287,8 +285,15 @@ it('keeps the salon and service through sign-in after denied location, then conf
           currency: 'PLN',
           expiresAt: '2030-01-14T08:10:00Z',
         });
-      case '/v1/client/holds/held/confirm':
-        return Response.json({ appointment: { id: 'visit' } });
+      case '/v1/public/holds/held/confirm':
+        return Response.json({
+          appointment: { id: 'visit' },
+          session: {
+            token: 'test-session',
+            expiresAt: '2030-04-14T08:00:00Z',
+            person: { id: 'guest', email, locale: 'uk' },
+          },
+        });
       default:
         throw new Error(url.pathname);
     }
@@ -323,41 +328,55 @@ it('keeps the salon and service through sign-in after denied location, then conf
   await act(async () =>
     page.onBook(salon as unknown as PublicLocation, { serviceId: 'cut', chooseStaff: true }),
   );
-  // The current client authenticates by email. The phone belongs to the booking contact.
-  await enter(t.signIn.email, '+48600100200');
-  await press(t.signIn.sendCode);
-  expect(control(t.signIn.email).accessibilityHint).toBe(t.signIn.badEmail);
-  expect(requests.some((r) => r.url.pathname.includes('/auth/'))).toBe(false);
-  await enter(t.signIn.email, email);
-  await press(t.signIn.sendCode);
-  expect(requests.at(-1)?.body).toMatchObject({ email, locale: 'uk' });
-  await enter(t.signIn.code, '123456');
-  await press(t.signIn.confirm);
-  expect(requests.find((r) => r.url.pathname.endsWith('/verify'))?.body).toMatchObject({
-    email,
-    code: '123456',
-    locale: 'uk',
-  });
+  // Nobody is asked to sign in before the time is chosen and held.
   await press(/^Anna/);
   await press(slot.time);
+  expect(requests.some((r) => /\/(auth|code)\b/.test(r.url.pathname))).toBe(false);
   expect(requests.find((r) => r.url.pathname.endsWith('/holds'))?.body).toMatchObject({
     serviceId: 'cut',
     staffId: 'anna',
     start: slot.start,
+    attemptId: expect.stringMatching(/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/),
   });
   await enter(t.book.name, 'Ada Test');
   await enter(t.book.phone, '600 100 200');
-  await press(t.book.next);
-  await press(t.book.reserve);
-  const confirmations = requests.filter((r) => r.url.pathname === '/v1/client/holds/held/confirm');
+  await enter(t.book.email, 'guest@');
+  await press(t.book.sendCode);
+  expect(requests.some((r) => r.url.pathname.endsWith('/code'))).toBe(false);
+  await enter(t.book.email, email);
+  await press(t.book.sendCode);
+  expect(requests.at(-1)).toMatchObject({
+    url: { pathname: '/v1/public/holds/held/code' },
+    body: {
+      name: 'Ada Test',
+      phone: '+48600100200',
+      email,
+      acceptTerms: true,
+      locale: 'uk',
+      holdToken: 'test-hold',
+    },
+  });
+  // The last digit books the visit and signs the client in: nothing else is pressed.
+  await enter(t.book.codeTitle, '12345');
+  expect(requests.some((r) => r.url.pathname.endsWith('/confirm'))).toBe(false);
+  await enter(t.book.codeTitle, '123456');
+  const confirmations = requests.filter((r) => r.url.pathname.endsWith('/holds/held/confirm'));
   expect(confirmations).toHaveLength(1);
   expect(confirmations[0]!.body).toMatchObject({
-    phone: '+48600100200',
-    locale: 'uk',
+    code: '123456',
+    signIn: true,
+    clientType: 'mobile',
     holdToken: 'test-hold',
   });
+  expect(mockSaved).toEqual(['test-session']);
+  const steps = requests
+    .filter((r) => r.url.pathname.endsWith('/booking-events'))
+    .map((r) => r.body as { step: string; attemptId: string; source: string });
+  expect(steps.map((s) => s.step)).toEqual(['started', 'times_shown', 'details_opened']);
+  expect(new Set(steps.map((s) => s.attemptId)).size).toBe(1);
   expect(jest.mocked(BookingDone).mock.calls.at(-1)?.[0]).toMatchObject({
     locale: 'uk',
+    signedIn: true,
     salon: { slug: 'iris' },
     booked: { appointment: { id: 'visit' } },
   });

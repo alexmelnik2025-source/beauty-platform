@@ -146,23 +146,30 @@ async function prepare(page: Page, locale: Locale) {
     currency: 'PLN',
   });
   await reply(client + '/me/contact', { name: null, phone: null, email });
-  await page.route('**/v1/client/holds/jf-hold/confirm', (r) => {
+  await page.route(base + '/booking-events', (r) => r.fulfill({ status: 204 }));
+  await reply(base + '/nearest-time', { today: '2026-12-03', currency: 'PLN', nearest: null });
+  // A guest: the details go with the request for a code, and the code books and signs in.
+  await page.route('**/v1/public/holds/jf-hold/code', (r) => {
     expect(r.request().postDataJSON()).toMatchObject({
       name: 'Alex',
       phone: '+48600100200',
+      email,
       acceptTerms: true,
     });
-    booked = initial;
-    return r.fulfill({ json: { manageToken: 'test', appointment: booked } });
+    return r.fulfill({ json: { codeExpiresAt: '2026-12-03T08:10:00Z' } });
   });
-  await reply(client + '/auth/code', { codeExpiresAt: '2026-12-03T08:10:00Z' });
-  await page.route(client + '/auth/verify', (r) => {
-    expect(r.request().postDataJSON()).toMatchObject({ email, code: '654321' });
+  await page.route('**/v1/public/holds/jf-hold/confirm', (r) => {
+    expect(r.request().postDataJSON()).toMatchObject({ code: '654321', signIn: true });
+    booked = initial;
     return r.fulfill({
       json: {
-        person: { id: 'alex', email, locale },
-        token: 'test-session',
-        expiresAt: '2026-12-10T08:00:00Z',
+        manageToken: 'test',
+        appointment: booked,
+        session: {
+          person: { id: 'alex', email, locale },
+          token: 'test-session',
+          expiresAt: '2026-12-10T08:00:00Z',
+        },
       },
     });
   });
@@ -386,12 +393,6 @@ for (const locale of auditLocales) {
       await open.click();
       await screen('salon', button(t.salon.book));
       await button(t.salon.book).click();
-      await field(t.signIn.email).fill(email);
-      await screen('sign in', field(t.signIn.email));
-      await button(t.signIn.sendCode).click();
-      await screen('sign-in code', field(t.signIn.code));
-      await field(t.signIn.code).fill('654321');
-      await button(t.signIn.confirm).click();
       const choice = button(/^Classic,/);
       await screen('service', choice);
       await choice.click();
@@ -401,8 +402,10 @@ for (const locale of auditLocales) {
       await screen('contact', field(b.name));
       await field(b.name).fill('Alex');
       await field(b.phone).fill('600100200');
-      await button(b.next).click();
-      await button(b.reserve).click();
+      await field(b.email).fill(email);
+      await button(b.sendCode).click();
+      await screen('booking code', field(b.codeTitle));
+      await field(b.codeTitle).fill('654321');
       await screen('booked', heading(b.doneTitle));
       await button(b.toVisits).click();
       const upcoming = button('10:00 Classic, Studio JF');

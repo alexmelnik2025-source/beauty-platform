@@ -7428,6 +7428,8 @@ export interface components {
                 staffIds: string[];
                 /** @description Task 16: the salon's happy-hour discount at this time — for the chosen staff member, or the smallest one among those free (a visit gets at least it); null = none */
                 discountPercent: number | null;
+                /** @description true = a visit at this time leaves no gap shorter than the shortest service of whoever takes it: show up to three of these first, the rest below. Sent only when the salon chose it */
+                handy?: boolean;
             }[];
         };
         BaseImportResult: {
@@ -11150,6 +11152,8 @@ export interface components {
             slotStepMinutes: number;
             minLeadMinutes: number;
             bookingHorizonDays: number;
+            /** @description Free times that leave no gap too short for a visit are shown first */
+            handyTimesFirst?: boolean;
             clientCancelDeadlineMinutes: number;
             /** @description Days before the visit for the first reminder; 0 = off */
             reminderDaysBefore?: number;
@@ -11259,6 +11263,8 @@ export interface components {
             slotStepMinutes: number;
             minLeadMinutes: number;
             bookingHorizonDays: number;
+            /** @description Free times that leave no gap too short for a visit are shown first */
+            handyTimesFirst?: boolean;
             clientCancelDeadlineMinutes: number;
             /** @description Days before the visit for the first reminder; 0 = off */
             reminderDaysBefore?: number;
@@ -15091,6 +15097,8 @@ export interface components {
             staffIds: string[];
             /** @description Task 16: the salon's happy-hour discount at this time — for the chosen staff member, or the smallest one among those free (a visit gets at least it); null = none */
             discountPercent: number | null;
+            /** @description true = a visit at this time leaves no gap shorter than the shortest service of whoever takes it: show up to three of these first, the rest below. Sent only when the salon chose it */
+            handy?: boolean;
         };
         SpecialistPage: {
             staffId: string;
@@ -16888,6 +16896,8 @@ export interface operations {
                     privacyPolicy?: string | null;
                     /** @description Owner only. The colour clients see on the salon page and in the booking */
                     brandColor?: ("#111111" | "#A72B61" | "#761F35" | "#52674A" | "#086965" | "#7352A3" | "#BBDFF9" | "#F8E492" | "#DFD2BA") | null;
+                    /** @description Show first the free times that leave no gap too short for a visit */
+                    handyTimesFirst?: boolean;
                     shopLowStockAt?: number | null;
                     shopPaused?: boolean;
                     /** @description For older apps. A changed value sets settlementMode and countCash: true = required and counting, false = managers and no counting. Ignored next to the new fields. */

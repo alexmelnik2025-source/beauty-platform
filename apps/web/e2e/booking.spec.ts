@@ -1,7 +1,7 @@
 import { enableTestMarket, clearTestMarkets, placeSalon } from './location-countries';
 import { openClientTab, openVisitsSignIn } from './client-tabs';
 import { stepCalendarDay } from './calendar-day-navigation';
-import { signInForBooking } from './booking-account';
+import { confirmWithBookingCode } from './booking-account';
 import {
   expect,
   test,
@@ -2503,9 +2503,8 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await expect(aboutTab).toHaveAttribute('aria-selected', 'true');
     await expect(phone.getByText('Barber · Fryzjer')).toBeVisible();
     await shot(phone, '61-client-app-salon');
-    // Signing in from a salon returns to its booking.
+    // A client who is not signed in books from the salon at once; who they are is asked last.
     await phone.getByRole('button', { name: 'Umów wizytę' }).click();
-    await signInForBooking(phone, CLIENT4, true);
     await expect(phone.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     await shot(phone, '64-client-app-book-service');
     await phone.getByRole('button', { name: /^Strzyżenie męskie,/ }).click();
@@ -2544,13 +2543,13 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     const bookedTime = (await bookTime.textContent())!.trim();
     await bookTime.click();
     // The time is held for 10 minutes while the client fills in the details.
-    await expect(phone.getByText(/^Rezerwujemy na:/)).toBeVisible();
+    await expect(phone.getByTestId('booking-selection')).toBeVisible();
     await expect(phone.getByText(/Termin czeka na Ciebie jeszcze \d+:\d{2}/)).toBeVisible();
     await phone.getByRole('textbox', { name: 'Imię i nazwisko' }).fill('Marek Nowak');
     await phone.getByRole('textbox', { name: 'Telefon' }).fill('600 700 800');
     await expect(phone.getByRole('checkbox', { name: /Akceptuję regulamin/ })).toHaveCount(0);
     await shot(phone, '64b-client-app-book-details');
-    await phone.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await phone.getByTestId('summary-wishes').click();
     await expect(phone.getByRole('heading', { name: 'Jak chcesz spędzić wizytę?' })).toBeVisible();
     const chat = phone.getByRole('button', { name: 'Porozmawiać', exact: true });
     await chat.click();
@@ -2560,7 +2559,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await phone.getByRole('button', { name: 'Kawa', exact: true }).click();
     await expect(phone.getByRole('link', { name: 'regulamin salonu' })).toBeVisible();
     await expect(phone.getByRole('link', { name: 'politykę prywatności' })).toBeVisible();
-    await phone.getByRole('button', { name: 'Zarezerwuj' }).click();
+    await confirmWithBookingCode(phone, CLIENT4, true);
     await expect(phone.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     const calendarButton = phone.getByRole('button', { name: 'Dodaj do kalendarza', exact: true });
     await expect(calendarButton).toBeVisible();

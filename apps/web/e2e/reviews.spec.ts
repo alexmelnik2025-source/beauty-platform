@@ -291,7 +291,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
           json: { error: { code: 'RATE_LIMITED', message: 'slow down' } },
         });
       } else {
-        await route.fulfill({ json: { items: [], nextBefore: null } });
+        await route.fulfill({ json: { enabled: true, items: [], nextBefore: null } });
       }
       return;
     }

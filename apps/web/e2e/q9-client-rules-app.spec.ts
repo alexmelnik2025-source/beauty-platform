@@ -1,4 +1,4 @@
-import { signInForBooking } from './booking-account';
+import { confirmWithBookingCode } from './booking-account';
 import {
   expect,
   test,
@@ -188,22 +188,31 @@ test('Q9: the owner sets a personal rule in the business app and the client conf
         const page = await phone.newPage();
         await page.goto(`${clientApp.url}/pl/b/${location.slug}`);
         await page.getByRole('button', { name: 'Umów wizytę', exact: true }).click();
-        if (!signedIn) await signInForBooking(page, OLA);
         await page.getByRole('button', { name: /^Strzyżenie męskie,/ }).click();
         await page
           .getByRole('button', { name: /^\d{2}:\d{2}$/ })
           .first()
           .click();
-        await page.getByRole('button', { name: 'Pomiń', exact: true }).click();
-        await expect(page.getByText(OLA, { exact: true })).toBeVisible();
-        await page.getByRole('button', { name: 'Zarezerwuj' }).click();
+        if (signedIn) {
+          await expect(page.getByTestId('summary-contact')).toHaveAccessibleName(
+            new RegExp(`^Zmień, .*, ${OLA}$`),
+          );
+          await page.getByRole('button', { name: 'Umów wizytę', exact: true }).click();
+        } else {
+          await page.getByLabel('Imię i nazwisko').fill('Ola Nowak');
+          await page.getByLabel('Telefon', { exact: true }).fill('600 300 400');
+          await confirmWithBookingCode(page, OLA);
+        }
         await expect(page.getByText('Zapłacisz w salonie za poprzednią i tę wizytę')).toBeVisible();
         await expect(page.getByText(/Nieodbyte wizyty: 90\s*zł/)).toBeVisible();
         await shot(
           page,
           signedIn ? 'q9-client-app-pay-notice-signed-in' : 'q9-client-app-pay-notice-code',
         );
-        await page.getByRole('checkbox', { name: /Akceptuję regulamin/ }).check();
+        // A guest has accepted the rules with the details, before the code was sent.
+        const terms = page.getByRole('checkbox', { name: /Akceptuję regulamin/ });
+        if (signedIn) await terms.check();
+        else await expect(terms).toHaveCount(0);
         await page.getByRole('button', { name: 'Rozumiem — potwierdź wizytę' }).click();
         await expect(page.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
       } finally {

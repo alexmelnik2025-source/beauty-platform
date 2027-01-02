@@ -1,6 +1,7 @@
 import { clockText } from '../american';
 import { createElement, memo, useMemo } from 'react';
 import { baseErrorText } from '../baseStatus';
+import { dailyReportWords } from './dailyReportWords';
 import { NoticeCard } from './NoticeCard';
 import type { Locale } from '../api';
 import { dayLabel, formatPrice, isScheduleDate, monthTitle } from '../day';
@@ -78,7 +79,7 @@ function describeNotice(
       };
     }
     case 'summary.daily':
-      return { title: t.day.summary, when: day, body: '' };
+      return { title: dailyReportWords[locale].title, when: day, body: '' };
     case 'summary.morning': {
       const s = data.summary;
       return {

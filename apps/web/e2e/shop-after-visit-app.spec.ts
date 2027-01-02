@@ -301,12 +301,11 @@ test('"Czym Cię stylizowaliśmy" in the client app (task Q3, screen C)', async 
       .getByRole('button', { name: /^\d{2}:\d{2}$/ })
       .first()
       .click();
-    await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
-    const editContact = app.getByRole('button', { name: 'Zmień', exact: true });
+    const editContact = app.getByTestId('summary-contact');
     await expect(editContact).toBeVisible();
-    await expect(editContact.locator('..').getByText(CLIENT, { exact: true })).toBeVisible();
+    await expect(editContact).toHaveAccessibleName(new RegExp(`^Zmień, .*, ${CLIENT}$`));
     await expect(app.getByRole('button', { name: 'Wyślij kod' })).toHaveCount(0);
-    await app.getByRole('button', { name: 'Zarezerwuj' }).click();
+    await app.getByRole('button', { name: 'Umów wizytę', exact: true }).click();
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     await shot(app, 'Q3-C-app-booked');
 

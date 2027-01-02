@@ -67,6 +67,7 @@ for (const width of [320, 390])
           await page.getByLabel(c.book.name, { exact: true }).fill('Mira Test');
           await page.getByLabel(c.book.phone, { exact: true }).fill('600100200');
           await button(page, c.book.next).click();
+          await page.getByTestId('summary-wishes').click();
           await button(page, c.wishStep.bookingMood.quiet).click();
           await button(page, c.book.reserve).click();
           await expect(page.getByRole('alert')).toContainText(c.error.network);

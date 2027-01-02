@@ -204,8 +204,12 @@ test('the booking summary reserves only the amount offered for the current hold'
     await page.getByLabel('Imię i nazwisko', { exact: true }).fill('Anna Nowak');
     await page.getByLabel('Telefon', { exact: true }).fill('600100200');
     await button('Dalej').click();
+    // The row already says how much can be spent; the choice opens with a tap.
+    const row = page.getByTestId('summary-code');
+    await expect(row).toContainText(/24\s*zł/);
+    await row.click();
     await button(/Zapłać bonusami 24\s*zł/).click();
-    await button('Zarezerwuj').click();
+    await button('Umów wizytę').click();
     await expect
       .poll(() => confirmations)
       .toEqual([expect.objectContaining({ holdToken: 'token', bonusGrosze: 2400 })]);

@@ -5,6 +5,7 @@ import { pl as client } from '../../mobile-client/src/locales/pl';
 import { freshAddress } from './addresses';
 import { serveApp } from './mobile-app';
 import { openNewClient } from './new-visit';
+import { confirmWithBookingCode } from './booking-account';
 import { holdFirstTime, leaveFor, phoneSalon, signInSalon } from './phone-salon';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, locale: 'pl-PL' });
@@ -29,7 +30,7 @@ test('a client returns to a booking after an hour: contacts stay, the time is ch
     await page.clock.install();
     await page.setExtraHTTPHeaders(freshAddress());
     await page.goto(`${app.url}/pl/b/${salon.slug}`);
-    await holdFirstTime(page, `j094-${randomUUID()}@example.com`);
+    await holdFirstTime(page);
     const name = page.getByLabel(client.book.name);
     const phone = page.getByLabel('Telefon', { exact: true });
     await name.fill('Anna Wraca');
@@ -50,9 +51,7 @@ test('a client returns to a booking after an hour: contacts stay, the time is ch
       .click();
     await expect(name).toHaveValue('Anna Wraca');
     await expect(phone).toHaveValue('600 700 821');
-    await page.getByRole('button', { name: client.book.next, exact: true }).click();
-    await page.getByRole('button', { name: 'Pomiń', exact: true }).click();
-    await page.getByRole('button', { name: client.book.reserve, exact: true }).click();
+    await confirmWithBookingCode(page, `j094-${randomUUID()}@example.com`);
     await expect(page.getByRole('heading', { name: client.book.doneTitle })).toBeVisible();
     expect(await salon.visits()).toEqual([
       expect.objectContaining({ customer: expect.objectContaining({ name: 'Anna Wraca' }) }),

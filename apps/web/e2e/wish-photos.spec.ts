@@ -1,5 +1,5 @@
 import { stepCalendarDay } from './calendar-day-navigation';
-import { signInForBooking } from './booking-account';
+import { confirmWithBookingCode } from './booking-account';
 import {
   expect,
   test,
@@ -376,16 +376,15 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
       .getByRole('button', { name: 'Zobacz salon' })
       .click();
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
-    await signInForBooking(app, CLIENT3);
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     await app.getByRole('button', { name: /^Strzyżenie fade,/ }).click();
     const time = app.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first();
     await expect(time).toBeVisible();
     await time.click();
-    await expect(app.getByText(/^Rezerwujemy na:/)).toBeVisible();
+    await expect(app.getByTestId('booking-selection')).toBeVisible();
     await app.getByRole('textbox', { name: 'Imię i nazwisko' }).fill('Ewa Kowalska');
     await app.getByRole('textbox', { name: 'Telefon' }).fill('600 300 200');
-    await app.getByRole('button', { name: 'Dalej', exact: true }).click();
+    await app.getByTestId('summary-wishes').click();
     await app.getByRole('button', { name: 'Pokaż, co chcesz' }).click();
     await expect(app.getByRole('heading', { name: '📷 Pokaż, co chcesz' })).toBeVisible();
     // The gallery on a phone; in the web preview the picker opens the browser's file chooser
@@ -398,7 +397,7 @@ test('the owner asks for photos; the client adds one; the specialist sees it', a
     await expect(inApp).toBeVisible();
     await shot(app, '05q-client-app-wish-photos');
     await app.getByRole('button', { name: 'Pomiń', exact: true }).click();
-    await app.getByRole('button', { name: 'Zarezerwuj' }).click();
+    await confirmWithBookingCode(app, CLIENT3);
     await expect(app.getByRole('heading', { name: 'Do zobaczenia!' })).toBeVisible();
     const ewaMail = await waitForEmail(CLIENT3, /Wizyta potwierdzona/);
     const ewaToken = /\/pl\/m\/(\S+)/.exec(ewaMail.text)![1]!;

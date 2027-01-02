@@ -14,6 +14,9 @@ import { invalidateReviewPages, ReviewsScreen } from './ReviewsScreen';
 import { VouchersScreen } from './VouchersScreen';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import { StaffAlertSettingsSection } from './StaffAlertSettingsSection';
+import { DailyReportScreen } from './DailyReportScreen';
+import { DailyReportSettingsScreen } from './DailyReportSettingsScreen';
+import { dailyReportWords } from './dailyReportWords';
 import { NoticeRow } from './NoticeRow';
 import { OpenVisitsCard, OpenVisitsFailure, OpenVisitsScreen } from './OpenVisitsScreen';
 import { OpenVisitsDay, OpenVisitsStep } from './OpenVisitsDay';
@@ -48,6 +51,8 @@ type LoadError = { action: Load; cause: unknown };
 
 const AlertSettings = memo(StaffAlertSettingsSection);
 const noticeCache = new SalonReadCache<InboxPage>();
+/** They handle the system back themselves. */
+const ownBack: readonly (string | undefined)[] = ['stock', 'dailyReport', 'dailyReportSettings'];
 const rowKey = (row: NewsRow) => ('group' in row ? row.group : row.notice.id);
 
 /**
@@ -253,7 +258,7 @@ function Inbox(props: InboxProps) {
     void loadVisits();
   }, [loadVisits]);
   useEffect(() => {
-    if (openId || queue || destination?.screen === 'stock') return;
+    if (openId || queue || ownBack.includes(destination?.screen)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (destination) closeDestination();
       else if (closingDay) setClosingDay(null);
@@ -501,6 +506,30 @@ function Inbox(props: InboxProps) {
       />
     );
   }
+  if (destination?.screen === 'dailyReport')
+    return (
+      <DailyReportScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        date={destination.date}
+        timeZone={timeZone}
+        onBack={closeDestination}
+        onVisit={openVisit}
+      />
+    );
+  if (destination?.screen === 'dailyReportSettings')
+    return (
+      <DailyReportSettingsScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        backLabel={n.title}
+        onBack={closeDestination}
+      />
+    );
   if (destination?.screen === 'stock')
     return (
       <MyShopScreen
@@ -665,6 +694,16 @@ function Inbox(props: InboxProps) {
               label={t.day.refresh}
               disabled={!!loading || markingAll}
               onPress={() => load('refresh')}
+            />
+          ) : null}
+          {access.dailyReport ? (
+            <Button
+              kind="secondary"
+              label={dailyReportWords[locale].title}
+              onPress={() => {
+                opening.current = true;
+                setDestination({ screen: 'dailyReportSettings' });
+              }}
             />
           ) : null}
           {(salon.role === 'owner' || salon.role === 'manager') && (

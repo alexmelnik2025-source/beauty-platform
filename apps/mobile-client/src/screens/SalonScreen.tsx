@@ -11,7 +11,6 @@ import { SalonAction } from './SalonAction';
 import { SalonTabs } from './SalonTabs';
 import { visibleTab, type Tab } from './salonSections';
 import { SalonTierRow } from './SalonTierRow';
-import { pluralForm } from '../plural';
 import {
   useCallback,
   useEffect,
@@ -53,6 +52,7 @@ import { API_URL, WEB_URL } from '../config';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { speakersFirst } from '../booking';
+import { reportStep } from '../bookingFunnel';
 import { ratingText } from '../format';
 import {
   addressText,
@@ -69,6 +69,9 @@ import { QrView } from '../QrView';
 import type { BookingPreset } from '../booking';
 import { shareMessage, shareSalon } from '../share';
 import { shareTools } from './shareTools';
+import { specialistWords } from './specialistWords';
+import { NearestTime } from './NearestTime';
+import { useSalonDistance } from './SalonDistance';
 import { NearbySalons } from './NearbySalons';
 import { hasPhotoUrl, PhotoThumbnail, StaffPortfolio } from '../SalonPhotos';
 import { ReportButton } from '../ReportButton';
@@ -109,6 +112,8 @@ export function SalonScreen(props: {
   onFavoriteChanged: () => void;
   /** Task 401: a salon from "Inne salony w pobliżu" was tapped. */
   onOpenSalon: (salon: DirectorySalon) => void;
+  /** "Zobacz profil": the specialist's own page. */
+  onOpenSpecialist?: (who: string, name: string) => void;
   /** Task 402: the salon's page opened — for "Ostatnio oglądane". */
   onViewed?: (salon: { slug: string; name: string }) => void;
 }) {
@@ -161,6 +166,8 @@ export function SalonScreen(props: {
       .catch(() => undefined);
     return () => controller.abort();
   }, [api, salon, locale]);
+
+  const distance = useSalonDistance(directorySalon, locale);
 
   // null = not known yet (or not signed in): no button.
   const [saved, setSaved] = useState<boolean | null>(null);
@@ -217,6 +224,7 @@ export function SalonScreen(props: {
           throw new ApiError(502, 'Incomplete salon response');
         setSalon({ ...loaded, staff: speakersFirst(loaded.staff, chosen) });
         viewedRef.current?.({ slug: loaded.slug, name: loaded.name });
+        reportStep(api, loaded.slug, 'salon_opened');
       })
       .catch((e: unknown) => {
         if (signal.aborted) return;
@@ -382,10 +390,14 @@ export function SalonScreen(props: {
     reviews: t.salonReviews.title,
     about: t.salon.about,
   };
-  const count = salon.services.length;
-  const plural = pluralForm(locale, count);
-  const countLabel =
-    plural === 'one' ? t.salon.countOne : plural === 'few' ? t.salon.countFew : t.salon.countMany;
+  const rating =
+    directorySalon?.rating != null ? ratingText(directorySalon, t.catalog.rating, locale) : null;
+  const kinds = (
+    directorySalon?.specialties ??
+    Array.from(new Set(salon.staff.flatMap((member) => member.specialties ?? [])))
+  )
+    .map((kind) => t.specialty[kind])
+    .join(', ');
   const matching = groups.filter((g) => category === undefined || category === g.id);
   const shown = new Set(
     matching
@@ -501,22 +513,15 @@ export function SalonScreen(props: {
           </View>
           <View style={styles.header}>
             <Heading>{salon.name}</Heading>
-            <Text style={styles.small}>
-              {[
-                (
-                  directorySalon?.specialties ??
-                  Array.from(new Set(salon.staff.flatMap((member) => member.specialties)))
-                )
-                  .map((kind) => t.specialty[kind])
-                  .join(', '),
-                salon.city,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
-            {directorySalon?.rating != null && (
-              <Text style={body}>{ratingText(directorySalon, t.catalog.rating, locale)}</Text>
-            )}
+            {rating || distance ? (
+              <Text style={body}>{[rating, distance].filter(Boolean).join(' · ')}</Text>
+            ) : null}
+            <View style={styles.place}>
+              {salon.todayHours && <SalonStatus salon={salon} t={t} locale={locale} />}
+              {address ? (
+                <Text style={large ? styles.largeText : styles.text}>{address}</Text>
+              ) : null}
+            </View>
             {signedIn && salon.loyaltyEnabled && (
               <SalonTierRow
                 large={large}
@@ -527,7 +532,13 @@ export function SalonScreen(props: {
                 onPress={props.onBonuses}
               />
             )}
-            {salon.todayHours && <SalonStatus salon={salon} t={t} locale={locale} />}
+            <NearestTime
+              api={api}
+              t={t}
+              locale={locale}
+              salon={salon}
+              onBook={(preset) => props.onBook(salon, preset)}
+            />
             {!!favoriteError && <ErrorText>{favoriteError}</ErrorText>}
             {!!favoriteError && saved === null && (
               <Button label={t.retry} onPress={() => setFavoriteAttempt((n) => n + 1)} />
@@ -741,6 +752,14 @@ export function SalonScreen(props: {
                         />
                       ) : null}
                     </View>
+                    {props.onOpenSpecialist ? (
+                      <Button
+                        kind="link"
+                        label={`${specialistWords[locale].open} ›`}
+                        a11yLabel={`${specialistWords[locale].open}: ${m.displayName}`}
+                        onPress={() => props.onOpenSpecialist?.(m.id, m.displayName)}
+                      />
+                    ) : null}
                     <StaffPortfolio staff={m} t={t.salon} report={reportPhoto} />
                   </View>
                 );
@@ -767,11 +786,12 @@ export function SalonScreen(props: {
           <Text role="heading" aria-level={2} style={styles.section}>
             {t.salon.about}
           </Text>
-          {address || salon.languages.length || salon.description?.trim() ? (
+          {address || kinds || salon.languages.length || salon.description?.trim() ? (
             <View style={styles.details}>
               {address ? (
                 <Text style={large ? styles.largeText : styles.text}>{address}</Text>
               ) : null}
+              {kinds ? <Text style={styles.small}>{kinds}</Text> : null}
               {salon.languages.length > 0 ? (
                 <Text style={styles.small}>
                   {t.salon.speaks}: {salon.languages.map((l) => t.spoken[l]).join(', ')}
@@ -852,15 +872,8 @@ export function SalonScreen(props: {
           />
         </View>
       </ScrollView>
-      <View style={[styles.footer, large && styles.stack]}>
-        <Text style={body}>
-          {count} {countLabel}
-        </Text>
-        <Button
-          label={t.salon.reserve}
-          a11yLabel={t.salon.book}
-          onPress={() => props.onBook(salon)}
-        />
+      <View style={styles.footer}>
+        <Button label={t.salon.book} onPress={() => props.onBook(salon)} />
       </View>
     </View>
   );
@@ -1086,12 +1099,8 @@ const sheet = themedStyles(() => ({
     borderTopWidth: 1,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
   },
+  place: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },
   qrCard: { alignItems: 'center', gap: 6, paddingVertical: 8 },
   qrName: { fontSize: 17, fontWeight: '700', color: colors.ink },
   screen: { padding: 20, gap: 12 },

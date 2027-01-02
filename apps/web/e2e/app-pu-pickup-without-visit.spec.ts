@@ -141,7 +141,9 @@ for (const width of [320, 390]) {
           .locator('../../..');
         await seller.getByRole('button', { name: basketParts.pl.when }).click();
         await expect(
-          page.getByText(/Zapisz się i odbierz|wymaga rezerwacji wizyty|potrzebna jest wizyta/),
+          page.getByText(
+            /Zapisz się i odbierz|Umów wizytę i odbierz|wymaga rezerwacji wizyty|potrzebna jest wizyta/,
+          ),
         ).toHaveCount(0);
         await page.getByRole('button', { name: /12 sty/ }).click();
         await expect(button('10:00')).toBeVisible();

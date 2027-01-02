@@ -168,6 +168,9 @@ for (const locale of ['pl', 'ru'] as const) {
         await page.getByLabel(t.book.name, { exact: true }).fill('Anna Nowak');
         await page.getByLabel(t.book.phone, { exact: true }).fill('600100200');
         await button(t.book.next).click();
+        const productsRow = page.getByTestId('summary-products');
+        await expectAuditTextFits(productsRow);
+        await productsRow.click();
         await expectAuditTextFits(page.getByRole('heading', { name: words.heading, exact: true }));
         await expectAuditTextFits(page.getByRole('heading', { name: words.previous, exact: true }));
         const row = page.getByRole('group', { name });

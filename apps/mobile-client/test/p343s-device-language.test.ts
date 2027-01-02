@@ -75,6 +75,7 @@ vi.mock('../src/screens/VisitsScreen', () => ({
 }));
 vi.mock('../src/screens/SalonScreen', () => ({ SalonScreen: vi.fn(() => null) }));
 vi.mock('../src/screens/invib/WorkScreen', () => ({ WorkScreen: () => null }));
+vi.mock('../src/screens/SpecialistScreen', () => ({ SpecialistScreen: () => null }));
 vi.mock('../src/screens/CatalogScreen', () => ({ CatalogScreen: () => null }));
 vi.mock('../src/screens/ShopScreen', () => ({ ShopScreen: () => null }));
 vi.mock('../src/screens/OpenBooking', () => ({ OpenBooking: () => null }));

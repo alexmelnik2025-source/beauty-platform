@@ -106,6 +106,9 @@ export type MarketChoice = NonNullable<MarketProfile['selection']>;
 export type MarketCountry = MarketProfile['countries'][number];
 /** What a promo code makes of the price of a held time (services only). */
 export type PromoQuote = components['schemas']['PromoQuote'];
+export type SpecialistPage = components['schemas']['SpecialistPage'];
+export type NearestTime = components['schemas']['PublicNearestTime'];
+export type TimeAlternatives = components['schemas']['TimeAlternatives'];
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
 export type ShopOffer = ShopProduct['offers'][number];
@@ -175,6 +178,19 @@ export type InvibFeedQuery = {
 export function bookingUrl(webUrl: string, locale: Locale, slug: string): string {
   return `${webUrl.replace(/\/+$/, '')}/${locale}/b/${encodeURIComponent(slug)}`;
 }
+/** The link a specialist gives out: their page on the website, which the app opens as its own. */
+export function specialistUrl(
+  webUrl: string,
+  locale: Locale,
+  slug: string,
+  who: { handle: string; staffId: string },
+): string {
+  // These two addresses belong to the salon's own pages.
+  const end = who.handle && !SALON_PAGES.includes(who.handle) ? who.handle : who.staffId;
+  return `${bookingUrl(webUrl, locale, slug)}/${encodeURIComponent(end)}`;
+}
+export const SALON_PAGES = ['privacy', 'regulamin'];
+
 /** The local date YYYY-MM-DD `days` days after `date` (calendar days, no time zone). */
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
@@ -299,16 +315,20 @@ export class ClientApi {
       clientType: 'mobile',
     });
     if (!res.token) throw new ApiError(500, 'No session token in the answer');
-    this.token = res.token;
+    await this.keep(res.token, res.person);
+    return res.person;
+  }
+
+  private async keep(token: string, person: ClientPerson): Promise<void> {
+    this.token = token;
     this.sessionVersion++;
     try {
-      await this.store.set(res.token);
+      await this.store.set(token);
     } catch {
       // The server has accepted the code. With full or broken storage the client signs in again
       // after closing the app.
     }
-    setRequestLocale(appLocale(res.person.locale));
-    return res.person;
+    setRequestLocale(appLocale(person.locale));
   }
 
   /**
@@ -828,6 +848,8 @@ export class ClientApi {
       staffIds?: string[];
       start: string;
       releaseHoldToken?: string;
+      /** The booking funnel: this one attempt to book (see bookingFunnel.ts). */
+      attemptId?: string;
     },
     key: string = newRequestKey(),
   ): Promise<Hold> {
@@ -852,28 +874,68 @@ export class ClientApi {
   }
 
   /**
-   * Booking, step 3: the code from the email books the visit. The same code twice (a lost
-   * answer, a second tap) books once: the key is the hold and the code, as on the web.
+   * The chosen time is taken: the nearest ones of the same specialist and the same hour with the
+   * others. Only reads; POST keeps the hold's token out of the address.
    */
-  confirmBooking(
+  alternatives(
+    slug: string,
+    lost: { serviceId: string; staffId?: string; start: string; holdToken?: string },
+  ): Promise<TimeAlternatives> {
+    return this.call('POST', `/v1/public/locations/${encodeURIComponent(slug)}/alternatives`, lost);
+  }
+
+  /** The booking funnel: a step the client reached. No name, device or account goes with it. */
+  bookingEvent(
+    slug: string,
+    event: {
+      attemptId: string;
+      step: 'salon_opened' | 'started' | 'times_shown' | 'no_times' | 'details_opened';
+    },
+  ): Promise<void> {
+    return this.call<void>(
+      'POST',
+      `/v1/public/locations/${encodeURIComponent(slug)}/booking-events`,
+      { ...event, source: 'app' },
+    );
+  }
+
+  /**
+   * Booking, step 3: the code from the email books the visit and signs the client in. The same
+   * code twice (a lost answer, a second tap) books once: the key is the hold and the code, as on
+   * the web. The session comes only with the first answer.
+   */
+  async confirmBooking(
     hold: Hold,
     code: string,
     /** Task 80: only when the salon asks (see wishesToSend). */
     wishes?: ClientAppointment['wishes'],
     payNoticeAccepted = false,
+    products?: { productId: string; quantity: number }[],
+    invibWorkId?: string,
   ): Promise<BookingConfirmed> {
-    return this.call<BookingConfirmed>(
+    const confirmed = await this.call<BookingConfirmed>(
       'POST',
       `/v1/public/holds/${encodeURIComponent(hold.holdId)}/confirm`,
       {
         holdToken: hold.holdToken,
         code,
+        signIn: true,
+        clientType: 'mobile',
+        ...(products ? { products } : {}),
+        ...(invibWorkId ? { invibWorkId } : {}),
         ...(wishes ? { wishes } : {}),
         ...(payNoticeAccepted ? { payNoticeAccepted } : {}),
       },
       undefined,
-      { 'idempotency-key': `confirm-${hold.holdId}-${code}${payNoticeAccepted ? '-notice' : ''}` },
+      {
+        'idempotency-key': `confirm-${hold.holdId}-${code}${payNoticeAccepted ? '-notice' : ''}${
+          invibWorkId ? '-work' : ''
+        }`,
+      },
     );
+    const session = confirmed?.session;
+    if (session?.token && session.person) await this.keep(session.token, session.person);
+    return confirmed;
   }
 
   /**
@@ -1178,6 +1240,25 @@ export class ClientApi {
   freeToday(slug: string, options?: PublicReadOptions): Promise<PublicFreeToday> {
     return this.cachedPublic<PublicFreeToday>(
       `/v1/public/locations/${encodeURIComponent(slug)}/free-today`,
+      options,
+    );
+  }
+
+  /**
+   * A specialist's own page. `who` is the end of their link, an earlier one or their id: whoever
+   * left still has a page that names the others.
+   */
+  specialist(slug: string, who: string, options?: PublicReadOptions): Promise<SpecialistPage> {
+    return this.cachedPublic<SpecialistPage>(
+      `/v1/public/locations/${encodeURIComponent(slug)}/specialists/${encodeURIComponent(who)}`,
+      options,
+    );
+  }
+
+  /** The salon's nearest free time, for the service booked there most; `nearest: null` = none. */
+  nearestTime(slug: string, options?: PublicReadOptions): Promise<NearestTime> {
+    return this.cachedPublic<NearestTime>(
+      `/v1/public/locations/${encodeURIComponent(slug)}/nearest-time`,
       options,
     );
   }

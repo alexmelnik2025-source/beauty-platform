@@ -43,6 +43,8 @@ export interface SalonForm {
   bookingHorizonDays: string;
   clientCancelDeadlineMinutes: string;
   slotStepMinutes: number;
+  /** "Podpowiadanie godzin": times that leave no gap first; off = every time alike. */
+  handyTimesFirst: boolean;
   /** Task 320, "Pytania przy rezerwacji" — the questions on the last booking step. */
   askMood: boolean;
   askDrink: boolean;
@@ -120,6 +122,7 @@ export function salonForm(location: Location): SalonForm {
     bookingHorizonDays: ruleValue(location.bookingHorizonDays),
     clientCancelDeadlineMinutes: ruleValue(location.clientCancelDeadlineMinutes),
     slotStepMinutes: location.slotStepMinutes,
+    handyTimesFirst: location.handyTimesFirst === true,
     askMood: location.askMood === true,
     askDrink: location.askDrink === true,
     drinkMenu: menuDraft(location.drinkMenu),
@@ -167,6 +170,7 @@ export interface SalonChanges {
   bookingHorizonDays?: number;
   clientCancelDeadlineMinutes?: number;
   slotStepMinutes?: number;
+  handyTimesFirst?: boolean;
   askMood?: boolean;
   askDrink?: boolean;
   drinks?: OfferedDrink[];
@@ -290,6 +294,9 @@ export function salonChanges(
   }
   if (form.slotStepMinutes !== location.slotStepMinutes) {
     changes.slotStepMinutes = form.slotStepMinutes;
+  }
+  if (form.handyTimesFirst !== saved.handyTimesFirst) {
+    changes.handyTimesFirst = form.handyTimesFirst;
   }
   if (form.askMood !== saved.askMood) changes.askMood = form.askMood;
   if (form.askDrink !== saved.askDrink) changes.askDrink = form.askDrink;

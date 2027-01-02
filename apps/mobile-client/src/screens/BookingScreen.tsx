@@ -16,7 +16,17 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react';
-import { BackHandler, Linking, Platform, ScrollView, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  BackHandler,
+  Linking,
+  Platform,
+  ScrollView,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import {
   addDays,
   ApiError,
@@ -24,12 +34,14 @@ import {
   todayIn,
   type BookingConfirmed,
   ClientApi,
+  MAX_WISH_PHOTOS,
   type ClientPerson,
   type Hold,
   type Locale,
   type PublicLocation,
   type Slot,
   type SpokenLanguage,
+  type TimeAlternatives,
 } from '../api';
 import {
   afterBookingError,
@@ -37,9 +49,10 @@ import {
   bookingStart,
   bookingSteps,
   checkContact,
-  countdown,
+  DAYS_AT_ONCE,
   legalUrl,
   filterLanguages,
+  openDays,
   priceRows,
   quickTime,
   speakingStaff,
@@ -76,6 +89,7 @@ import {
 import {
   errorText,
   formFailure,
+  isCodeError,
   isNetworkError,
   validationField,
   wishFields,
@@ -90,6 +104,7 @@ import { withTax } from '../clientTax';
 import {
   ANY_STAFF,
   dayChip,
+  formatInstant,
   formatDay,
   formatPrice,
   servicePriceText,
@@ -103,13 +118,23 @@ import { fill, type Dictionary } from '../i18n';
 import { dialForTimeZone, formatPhone } from '../phone';
 import { durationText, serviceGroups, specialtyText } from '../salon';
 import { Button, Card, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
+import { bookingAttempt, endBookingAttempt, reportStep } from '../bookingFunnel';
 import { BookingDone } from './booking/BookingDone';
+import { LostTime, type OtherTime } from './booking/LostTime';
+import { lostWords } from './booking/lostWords';
+import { GuestCode, RESEND_MS } from './booking/GuestCode';
+import { guestWords } from './booking/guestWords';
+import { HeldVisit, HoldCountdown } from './booking/HeldVisit';
 import { heldTooLong, HoldExtend } from './booking/HoldExtend';
 import { useAnnounceSelection } from './booking/useAnnounceSelection';
 import { StepFooter, StepHeader } from './booking/BookingStepLayout';
 import { SlotList } from './booking/SlotList';
+import { SummaryRows, type SummaryRow } from './booking/SummaryRows';
+import { summaryWords } from './booking/summaryWords';
+import { walletWords } from './walletWords';
+import { productCount } from './marketWords';
 import { PromoCard } from './booking/PromoCode';
-import { isPromoError } from './booking/promoWords';
+import { isPromoError, promoDiscount, promoWords } from './booking/promoWords';
 import { useHoldPromo } from './booking/useHoldPromo';
 import { QuickPayment, QuickVisit } from './booking/QuickSummary';
 import { rebookWords } from './rebookWords';
@@ -117,7 +142,7 @@ import { visitCardWords } from './visitCardWords';
 import { WishesRow } from './VisitWishes';
 import { WaitlistPanel } from './WaitlistPanel';
 import { clockText } from '../us';
-import { accentFill, themedStyles, useBranded, useTheme } from '../theme';
+import { themedStyles, useBranded, useTheme } from '../theme';
 
 /** A booking error in the client's words (the same texts as the web booking page). */
 function bookingErrorText(error: unknown, t: Dictionary): string {
@@ -142,7 +167,7 @@ const PROBLEM_TEXT: Record<ContactProblem, (t: Dictionary) => string> = {
 
 const AVAILABILITY_TTL = 30_000;
 type CachedDay = { slots: Slot[]; durationMinutes: number; loadedAt: number };
-type AvailabilityQuery = Parameters<ClientApi['availability']>[1];
+type AvailabilityQuery = Omit<Parameters<ClientApi['availability']>[1], 'to'>;
 type ProductReservationResult = { confirmed: number; unconfirmed: number };
 type ProductQuantity = { productId: string; quantity: number };
 
@@ -162,6 +187,22 @@ export async function reserveBookingProducts(
     }
   }
   return { confirmed, unconfirmed: productIds.length - confirmed };
+}
+
+/** The time itself is gone, not the client's tries at the code. */
+function isTimeLost(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    (error.code === 'SLOT_TAKEN' || error.code === 'HOLD_EXPIRED' || error.code === 'NOT_FOUND')
+  );
+}
+
+/** From the lost time to the end of the visit, within the day; at least the 30 minutes asked for. */
+export function lostWindow(time: string, duration: number): { from: string; to: string } {
+  const [hours, minutes] = time.split(':').map(Number) as [number, number];
+  const end = Math.min(23 * 60 + 59, hours * 60 + minutes + Math.max(30, duration));
+  const two = (value: number) => String(value).padStart(2, '0');
+  return { from: time, to: `${two(Math.floor(end / 60))}:${two(end % 60)}` };
 }
 
 /**
@@ -210,12 +251,17 @@ function useBookingDay(timeZone: string, active: boolean) {
   return active ? day : '';
 }
 
-function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferredDay: string) {
+function useBookingTimes(
+  slug: string,
+  query: AvailabilityQuery | null,
+  count: number,
+  preferredDay: string,
+) {
   const [cache, setCache] = useState(() => new Map<string, Map<string, CachedDay>>());
   const reload = useCallback(() => setCache(new Map()), []);
   const dates = useMemo(
-    () => (query ? Array.from({ length: BOOKING_DAYS }, (_, i) => addDays(query.from, i)) : []),
-    [query],
+    () => (query ? Array.from({ length: count }, (_, i) => addDays(query.from, i)) : []),
+    [query, count],
   );
   const [view, setView] = useState<{
     query: AvailabilityQuery;
@@ -267,7 +313,7 @@ function useBookingTimes(slug: string, query: AvailabilityQuery | null, preferre
           continue;
         }
         const first = i;
-        while (i < dates.length && !days.has(dates[i]!)) i++;
+        while (i < dates.length && i - first < DAYS_AT_ONCE && !days.has(dates[i]!)) i++;
         await load(dates.slice(first, i));
       }
     }
@@ -342,7 +388,7 @@ export function BookingScreen(props: {
   );
   const [chosenTime] = useState(() => (props.person ? firstTime : undefined));
   const [quick, setQuick] = useState(Boolean(chosenTime));
-  const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes'>(
+  const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes' | 'lost'>(
     chosenTime ? 'summary' : start.step,
   );
   /** The specialist is a step of this booking, not settled by the service or the link. */
@@ -365,6 +411,10 @@ export function BookingScreen(props: {
   const [photosOpen, setPhotosOpen] = useState(false);
   // N24: the work the client came from goes only to the specialist who made it.
   const [exampleLeftOut, setExampleLeftOut] = useState(false);
+  const [photoCount, setPhotoCount] = useState(0);
+  /** The row of the summary whose content is open under the list. */
+  const [openRow, setOpenRow] = useState<'products' | 'code' | null>(null);
+  const [freeBonus, setFreeBonus] = useState(0);
   /** Task 81: "Speaks EN" — only the specialists who speak the chosen language. */
   // Task 192: several languages at once (anyone speaking one of them).
   const [speaksOpen, setSpeaksOpen] = useState(false);
@@ -396,6 +446,15 @@ export function BookingScreen(props: {
   const { person, onSessionEnded } = props;
   // A guest signs in during booking. Keep this booking free of personal suggestions.
   const [initialPersonId] = useState(person?.id);
+  /** Not signed in from the start: the details come after the time, and the code books the visit. */
+  const guest = !person && !initialPersonId;
+  const guestText = guestWords[locale];
+  const [guestCode, setGuestCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  /** The code on its way: for this held time and these details. */
+  const [sentCode, setSentCode] = useState<{ about: string; email: string; at: number } | null>(
+    null,
+  );
   const [savedContact, setSavedContact] =
     useState<Awaited<ReturnType<ClientApi['clientContact']>>>();
   const [choice, setChoice] = useState<BookingSelection>({
@@ -407,12 +466,15 @@ export function BookingScreen(props: {
   const [ready, setReady] = useState(false);
   /** The account has no usable name or phone: the details are a step of this booking. */
   const [asksDetails, setAsksDetails] = useState(false);
+  // Read when the time is held: the profile may have come while the hold was on its way.
+  const asksNow = useRef(false);
   /** The details are open to be corrected, and lead back to the summary. */
   const [correcting, setCorrecting] = useState(false);
-  const afterDetails = hasQuestions && !quick ? 'wishes' : 'summary';
+  // The wishes are a row of the summary; a guest opens them from the details, and goes back there.
+  const afterWishes = guest ? 'details' : 'summary';
   // Known details have nothing to fill in. While they load, the step waits with the held time.
   const step =
-    chosenStep === 'details' && ready && !asksDetails && !correcting ? afterDetails : chosenStep;
+    chosenStep === 'details' && ready && !asksDetails && !correcting ? 'summary' : chosenStep;
   const [acceptedBefore, setAcceptedBefore] = useState(false);
   const [termsRejected, setTermsRejected] = useState(false);
   const needsTerms = termsRejected || (!!currentNotice && !acceptedBefore);
@@ -454,7 +516,8 @@ export function BookingScreen(props: {
         setForm(known);
         formOwner.current = person.id;
         const incomplete = !checkContact({ ...known, acceptTerms: true }, dial).ok;
-        setAsksDetails((asked) => incomplete || (!!typed && asked));
+        asksNow.current = incomplete || (!!typed && asksNow.current);
+        setAsksDetails(asksNow.current);
         setCorrecting(false);
         // Another account signed in on a later step.
         if (incomplete)
@@ -481,7 +544,9 @@ export function BookingScreen(props: {
     null,
   );
   const [invalidWish, setInvalidWish] = useState<WishField>();
+  const lostSearch = useRef<symbol | null>(null);
   const selectDay = useCallback((date: string) => {
+    lostSearch.current = null;
     setFailure(null);
     setDay(date);
   }, []);
@@ -511,10 +576,14 @@ export function BookingScreen(props: {
   const [productAttempt, setProductAttempt] = useState(0);
   const offerProducts = !presetIds?.length && !props.preset?.productsSavedForNext;
   const loadProducts =
-    offerProducts && ready && !!person && (step === 'wishes' || step === 'summary');
+    offerProducts &&
+    (guest
+      ? step === 'details' || step === 'code'
+      : ready && !!person && (step === 'wishes' || step === 'summary'));
   const { country, ready: marketReady } = useSalonMarket(loadProducts);
   const includeHistory =
     loadProducts &&
+    !!person &&
     person.id === initialPersonId &&
     !!savedContact &&
     sameBookingContact(savedContact, form, dialForTimeZone(salon.timezone));
@@ -576,7 +645,14 @@ export function BookingScreen(props: {
     ownPrice(id)?.durationMinutes ?? service?.durationMinutes ?? 0;
 
   // The staff hints and "any specialist" use exactly the same availability query.
-  const from = useBookingDay(salon.timezone, !!person && (step === 'staff' || step === 'time'));
+  const from = useBookingDay(
+    salon.timezone,
+    (!!person || guest) && (step === 'staff' || step === 'time'),
+  );
+  // Every day the salon is open for booking: the first weeks at once, the rest as the client goes on.
+  const allDays = openDays(salon);
+  const firstDays = Math.min(BOOKING_DAYS, allDays);
+  const [reach, setReach] = useState(firstDays);
   const hasStaff = staffList.length > 0;
   const selectedStaff = step === 'time' ? staffId : undefined;
   const query = useMemo(
@@ -586,7 +662,6 @@ export function BookingScreen(props: {
             serviceId,
             staffId: selectedStaff,
             from,
-            to: addDays(from, BOOKING_DAYS - 1),
           }
         : null,
     [serviceId, selectedStaff, from, hasStaff],
@@ -595,7 +670,12 @@ export function BookingScreen(props: {
     dates,
     result,
     reload: reloadSlots,
-  } = useBookingTimes(salon.slug, query, step === 'time' ? selectedDay : '');
+  } = useBookingTimes(
+    salon.slug,
+    query,
+    step === 'time' ? Math.min(allDays, Math.max(firstDays, reach)) : firstDays,
+    step === 'time' ? selectedDay : '',
+  );
   const nearest = useMemo(
     () =>
       step === 'staff' && result && result.days.size > 0
@@ -627,6 +707,55 @@ export function BookingScreen(props: {
     [setError, reloadSlots],
   );
 
+  /** The chosen time is taken: what else there is. */
+  const [lost, setLost] = useState<{ found: TimeAlternatives; staffId?: string } | null>(null);
+  /** true = the screen with other times is open; otherwise the ordinary times are as good. */
+  const offerOthers = useCallback(
+    async (start: string, who: string | undefined, holdToken?: string, ended = false) => {
+      const search = Symbol();
+      lostSearch.current = search;
+      try {
+        const found = await withNetworkTimeout(
+          api.alternatives(salon.slug, {
+            serviceId,
+            ...(who ? { staffId: who } : {}),
+            start,
+            ...(holdToken ? { holdToken } : {}),
+          }),
+        );
+        if (lostSearch.current !== search) return false;
+        if (!found?.lost || !Array.isArray(found.nearest) || !Array.isArray(found.sameHour))
+          return false;
+        // A time that only ran out can be taken again from the ordinary list.
+        if (ended && found.stillFree) return false;
+        setLost({ found, staffId: who });
+        setFailure(null);
+        // The client may have gone on meanwhile.
+        setStep((now) => (ended && now !== 'time' ? now : 'lost'));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [api, salon.slug, serviceId],
+  );
+  useEffect(
+    () => () => {
+      lostSearch.current = null;
+    },
+    [],
+  );
+  /** The held time ended or was taken. Back to the times, and to the others when it is gone. */
+  const loseTime = useCallback(
+    (error: unknown, message: string) => {
+      const was = holdRef.current;
+      backToTimes(message);
+      if (was && afterBookingError(error, 'held') === 'pickTimeAgain' && isTimeLost(error))
+        void offerOthers(was.start, staffId, was.holdToken, true);
+    },
+    [backToTimes, offerOthers, staffId],
+  );
+
   const promo = useHoldPromo({
     api,
     hold,
@@ -635,7 +764,7 @@ export function BookingScreen(props: {
     t,
     locale,
     onSessionEnded,
-    onHoldLost: (error) => backToTimes(bookingErrorText(error, t)),
+    onHoldLost: (error) => loseTime(error, bookingErrorText(error, t)),
   });
   const { quote } = promo;
   // The server quotes bonuses only for the price without the code. The same share of the new
@@ -648,18 +777,22 @@ export function BookingScreen(props: {
   // While "Extend" is on its way, its answer decides whether the time is gone.
   const [extending, setExtending] = useState(false);
   const canExpire =
-    (step === 'details' || step === 'wishes' || step === 'summary' || step === 'time') &&
+    (step === 'details' ||
+      step === 'code' ||
+      step === 'wishes' ||
+      step === 'summary' ||
+      step === 'time') &&
     !busy &&
     !extending &&
     !failure?.confirmationPending;
   useEffect(() => {
     if (!hold || !canExpire) return;
     const timer = setTimeout(
-      () => backToTimes(b.HOLD_EXPIRED),
+      () => loseTime(new ApiError(410, 'Hold expired', 'HOLD_EXPIRED'), b.HOLD_EXPIRED),
       Math.max(0, Date.parse(hold.expiresAt) - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [hold, canExpire, backToTimes, b.HOLD_EXPIRED]);
+  }, [hold, canExpire, loseTime, b.HOLD_EXPIRED]);
 
   // Leaving the booking gives the held time back to the salon.
   const mounted = useRef(false);
@@ -679,13 +812,15 @@ export function BookingScreen(props: {
       setPayNotice(null);
       return;
     }
-    if (quick && person && step === 'wishes') setStep('summary');
+    if (step === 'lost') setStep('time');
+    else if (guest && (step === 'code' || step === 'wishes')) setStep('details');
+    else if (person && step === 'wishes') setStep('summary');
     else if (quick && person && step === 'time' && hold) setStep('summary');
     else if (quick && step === 'details' && correcting) {
       setCorrecting(false);
       setStep('summary');
     } else if (quick && step === 'summary' && asksDetails) setStep('details');
-    else if (quick || !person || step === presetStep) props.onBack();
+    else if (quick || (!person && !guest) || step === presetStep) props.onBack();
     else if (step === 'staff') setStep('service');
     else if (step === 'time') {
       const toStaff = staffList.length > 1 || presetStep === 'staff';
@@ -694,19 +829,18 @@ export function BookingScreen(props: {
     } else if (step === 'details') {
       setCorrecting(false);
       setStep(correcting ? 'summary' : 'time');
-    } else if (step === 'summary' && hasQuestions) setStep('wishes');
-    else if (step === 'summary' || step === 'wishes') setStep(asksDetails ? 'details' : 'time');
+    } else if (step === 'summary') setStep(asksDetails ? 'details' : 'time');
     else props.onBack();
   }, [
     step,
     quick,
     hold,
-    hasQuestions,
     asksDetails,
     correcting,
     staffList.length,
     props,
     person,
+    guest,
     presetStep,
     currentNotice,
     setError,
@@ -760,8 +894,10 @@ export function BookingScreen(props: {
     held: (Hold & { selection: string }) | null;
   } | null>(null);
   const pickTime = useCallback(
-    async function pickTime(slot: Slot) {
+    async function pickTime(slot: Slot, who = staffId) {
       if (submitting.current) return;
+      lostSearch.current = null;
+      const selection = JSON.stringify([salon.slug, serviceId, who]);
       setSubmitting(true);
       setHoldingSlot(slot);
       setError('');
@@ -783,9 +919,10 @@ export function BookingScreen(props: {
           salon.slug,
           {
             serviceId,
-            ...(staffId ? { staffId } : {}),
+            ...(who ? { staffId: who } : {}),
             start: slot.start,
             releaseHoldToken: attempt.held?.holdToken,
+            attemptId: bookingAttempt(salon.slug),
           },
           attempt.key,
         );
@@ -803,9 +940,11 @@ export function BookingScreen(props: {
         holdRef.current = created;
         setPayNotice(null);
         reloadSlots();
+        setStaffId(who);
         setHold({ ...created, selection });
+        setPhotoCount(0);
         setDay(created.date);
-        setStep(quick && !asksDetails ? 'summary' : 'details');
+        setStep(quick && !asksNow.current ? 'summary' : 'details');
       } catch (e) {
         if (!isNetworkError(e) && !(e instanceof ApiError && e.code === 'REQUEST_IN_PROGRESS')) {
           lastHoldAttempt.current = null;
@@ -827,11 +966,14 @@ export function BookingScreen(props: {
             return;
           }
         }
-        fail(e, () => void pickTime(slot));
-        if (afterBookingError(e) === 'reloadTimes') {
+        const taken = afterBookingError(e) === 'reloadTimes';
+        if (taken) {
           reloadSlots();
           forgetNearestTimes(api);
+          if (!heldTooLong(e) && (await offerOthers(slot.start, who, held?.holdToken))) return;
+          if (!mounted.current) return;
         }
+        fail(e, () => void pickTime(slot, who));
       } finally {
         setHoldingSlot(null);
         setSubmitting(false);
@@ -840,13 +982,12 @@ export function BookingScreen(props: {
     [
       api,
       salon.slug,
-      selection,
+      offerOthers,
       serviceId,
       staffId,
       hold,
       quick,
       firstTime,
-      asksDetails,
       reloadSlots,
       setError,
       setSubmitting,
@@ -877,7 +1018,7 @@ export function BookingScreen(props: {
         setForm((current) => ({ ...current, acceptTerms: false }));
       } else setCorrecting(true);
       setInvalidContact(field === 'acceptTerms' ? 'terms' : field);
-      setStep(field === 'acceptTerms' ? 'summary' : 'details');
+      setStep(field === 'acceptTerms' && !guest ? 'summary' : 'details');
     } else {
       fail(e, retry, confirming);
     }
@@ -911,12 +1052,59 @@ export function BookingScreen(props: {
     };
   }, [hold?.holdId, step, person?.id]);
 
-  /** Task 180e: signed in - no code; the visit is booked with the session's email. */
-  async function confirmSignedIn(payNoticeAccepted = false) {
-    if (!person || !ready || !hold || submitting.current || promo.checking) return;
+  /** A guest's details are right: the code goes to the e-mail, and the next step waits for it. */
+  async function sendGuestCode(again = false) {
+    if (!guest || !hold || submitting.current) return;
+    setError('');
+    setInvalidContact(null);
+    const checked = checkContact({ ...form, acceptTerms: true }, dialForTimeZone(salon.timezone));
+    if (!checked.ok) {
+      setInvalidContact(checked.problem);
+      setStep('details');
+      return;
+    }
+    const about = JSON.stringify([hold.holdId, checked.contact]);
+    // Back from the code and on again with the same details: that code still works.
+    if (!again && sentCode?.about === about) {
+      setStep('code');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await withNetworkTimeout(api.sendBookingCode(hold, checked.contact, locale));
+      if (!mounted.current) return;
+      setGuestCode('');
+      setCodeError('');
+      setPayNotice(null);
+      setSentCode({ about, email: checked.contact.email, at: Date.now() });
+      setStep('code');
+    } catch (e) {
+      if (!mounted.current) return;
+      if (afterBookingError(e, 'held') === 'pickTimeAgain') loseTime(e, bookingErrorText(e, t));
+      else contactError(e, () => void sendGuestCode(again));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function typeCode(code: string) {
+    setGuestCode(code);
+    setCodeError('');
+    setFailure(null);
+    if (code.length === 6) void confirmBooking(false, code);
+  }
+
+  /**
+   * Task 180e: signed in - no code; the visit is booked with the session's email. A guest books
+   * with the code from the e-mail, which also signs them in.
+   */
+  async function confirmBooking(payNoticeAccepted = false, code = '') {
+    if (!hold || submitting.current || promo.checking) return;
+    if (guest ? !code : !person || !ready) return;
     // Show the checked price or rejection before the client confirms it.
     if (promo.code.trim() && !promo.problem) {
       promo.apply();
+      setOpenRow('code');
       scroll.current?.scrollTo({ y: promoTop.current, animated: false });
       return;
     }
@@ -924,7 +1112,7 @@ export function BookingScreen(props: {
     setError('');
     setInvalidContact(null);
     const checked = checkContact(
-      { ...form, acceptTerms: !needsTerms || form.acceptTerms },
+      { ...form, acceptTerms: guest || !needsTerms || form.acceptTerms },
       dialForTimeZone(salon.timezone),
     );
     if (!checked.ok) {
@@ -943,21 +1131,34 @@ export function BookingScreen(props: {
       if (sentProducts.current?.holdId !== hold.holdId)
         sentProducts.current = { holdId: hold.holdId, items: productsToSend(productIds ?? []) };
       let settled = false;
-      const request = api
-        .confirmBookingSignedIn(
-          hold,
-          contact,
-          locale,
-          asksWishes(questions) ? wishesToSend(wishes, questions) : undefined,
-          payNoticeAccepted,
-          bonus?.id === hold.holdId ? fitBonus(bonus.amount) : undefined,
-          quote ? { code: quote.code, expectedTotalGrosze: quote.totalGrosze } : undefined,
-          sentProducts.current.items,
-          example?.id,
-        )
-        .finally(() => {
-          settled = true;
-        });
+      const wished = asksWishes(questions) ? wishesToSend(wishes, questions) : undefined;
+      const items = sentProducts.current.items;
+      const request = (
+        guest
+          ? api.confirmBooking(hold, code, wished, payNoticeAccepted, items, example?.id)
+          : api.confirmBookingSignedIn(
+              hold,
+              contact,
+              locale,
+              wished,
+              payNoticeAccepted,
+              bonus?.id === hold.holdId ? fitBonus(bonus.amount) : undefined,
+              quote ? { code: quote.code, expectedTotalGrosze: quote.totalGrosze } : undefined,
+              items,
+              example?.id,
+            )
+      ).finally(() => {
+        settled = true;
+      });
+      // The screen was left before a late answer came: the client is signed in all the same.
+      if (guest)
+        void request.then(
+          (late) => {
+            if (attempt !== confirmationAttempt.current && late?.session)
+              props.onSignedIn(late.session.person);
+          },
+          () => undefined,
+        );
       let confirmed: BookingConfirmed;
       try {
         confirmed = await withNetworkTimeout(request);
@@ -967,17 +1168,20 @@ export function BookingScreen(props: {
         // A timeout unlocks Retry, but the original POST may still confirm the visit.
         setSubmitting(false);
         setAwaitingReply(true);
-        fail(error, () => void confirmSignedIn(payNoticeAccepted), true);
+        fail(error, () => void confirmBooking(payNoticeAccepted, code), true);
         confirmed = await request;
       }
       if (attempt !== confirmationAttempt.current) return;
       if (!confirmed?.appointment) throw new TypeError('Incomplete confirmation response');
-      await bookingRulesStore.remember(person.id, salon.slug);
+      const owner = person ?? confirmed.session?.person;
+      if (owner) await bookingRulesStore.remember(owner.id, salon.slug);
       if (attempt !== confirmationAttempt.current) return;
       setError('');
       forgetNearestTimes(api);
+      endBookingAttempt();
       setDone(confirmed);
       setStep('done');
+      if (guest && confirmed.session) props.onSignedIn(confirmed.session.person);
     } catch (e) {
       if (attempt !== confirmationAttempt.current) return;
       if (e instanceof ApiError && e.status < 500 && e.code !== 'REQUEST_IN_PROGRESS')
@@ -988,13 +1192,19 @@ export function BookingScreen(props: {
       }
       if (quote && isPromoError(e)) {
         promo.refused(e, quote.code);
+        setOpenRow('code');
         scroll.current?.scrollTo({ y: promoTop.current, animated: false });
         return;
       }
       if (!validationField(e, ['acceptTerms']) && showPayNotice(e, hold.holdId)) return;
-      if (afterBookingError(e, 'held') === 'pickTimeAgain') backToTimes(bookingErrorText(e, t));
-      else if (!showWishError(e))
-        contactError(e, () => void confirmSignedIn(payNoticeAccepted), true);
+      if (afterBookingError(e, 'held') === 'pickTimeAgain') loseTime(e, bookingErrorText(e, t));
+      else if (guest && (isCodeError(e) || validationField(e, ['code']))) {
+        setCodeError(validationField(e, ['code']) ? t.signIn.badCode : bookingErrorText(e, t));
+        // This code is of no use any more: a new one can be asked for at once.
+        if (e instanceof ApiError && (e.code === 'CODE_EXPIRED' || e.code === 'CODE_NOT_SENT'))
+          setSentCode((sent) => sent && { ...sent, about: '', at: 0 });
+      } else if (!showWishError(e))
+        contactError(e, () => void confirmBooking(payNoticeAccepted, code), true);
     } finally {
       if (attempt === confirmationAttempt.current) {
         setAwaitingReply(false);
@@ -1013,37 +1223,45 @@ export function BookingScreen(props: {
     [salon, serviceId],
   );
   const titles = {
+    lost: lostWords[locale].title,
     staff: b.chooseMaster,
     time: b.pickTime,
-    details: b.yourVisit,
-    wishes: t.wishStep.moodQ,
+    details: guest ? guestText.lastStep : b.yourVisit,
+    code: guestText.enterCode,
+    wishes: hasQuestions ? t.wishStep.moodQ : t.wishStep.photosQ,
     summary: b.summary,
   };
   const currentStep = step in titles ? (step as keyof typeof titles) : undefined;
+  const bookingStep = currentStep === 'code' || currentStep === 'lost' ? undefined : currentStep;
   // Whether the details are a step is known only with the profile; correcting them is not one.
   const steps = bookingSteps({
     staff: asksStaff,
     time: !quick,
     details: asksDetails || !ready,
-    wishes: hasQuestions && !quick,
+    wishes: false,
+    summary: !guest,
   });
   // Another time and the wishes of a repeat booking are side trips, not steps of it.
-  const counted = !!currentStep && steps.includes(currentStep);
+  const counted = !!bookingStep && steps.includes(bookingStep);
   const progress =
-    counted && (ready || profileError) && !(correcting && step === 'details')
+    counted &&
+    (guest ? step !== 'details' : ready || profileError) &&
+    !(correcting && step === 'details')
       ? fill(b.progress, {
-          n: String(steps.indexOf(currentStep) + 1),
+          n: String(steps.indexOf(bookingStep) + 1),
           total: String(steps.length),
         })
       : undefined;
-  const complete = !!result && result.days.size === dates.length;
+  const complete = !!result && dates.every((date) => result.days.has(date));
+  /** The first weeks are known: from here on only days with free times are added. */
+  const settled = !!result && dates.slice(0, firstDays).every((date) => result.days.has(date));
   const freeDates = useMemo(
     () => dates.filter((date) => result?.days.get(date)?.slots.length),
     [dates, result],
   );
   const selectedHold = hold?.selection === selection ? hold : null;
   // A day picked during loading stays selected even when the completed range has no times on it.
-  const visibleDates = complete
+  const visibleDates = settled
     ? dates.filter(
         (date) =>
           date === selectedDay ||
@@ -1055,6 +1273,39 @@ export function BookingScreen(props: {
   const daySlots = day ? result?.days.get(day)?.slots : undefined;
 
   const heldOnDay = selectedHold?.date === day ? selectedHold : null;
+
+  const moreDays = reach < allDays;
+  function showMoreDays() {
+    if (complete && moreDays) setReach(Math.min(allDays, reach + DAYS_AT_ONCE));
+  }
+  function daysScrolled({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    if (contentOffset.x + layoutMeasurement.width * 2 >= contentSize.width) showMoreDays();
+  }
+  // Nothing free yet, or a day chosen further ahead: look on without waiting for the client.
+  const lookFurther =
+    step === 'time' &&
+    moreDays &&
+    complete &&
+    (!freeDates.length || (!!selectedDay && selectedDay > dates[dates.length - 1]!));
+  useEffect(() => {
+    if (lookFurther) setReach((days) => Math.min(allDays, days + DAYS_AT_ONCE));
+  }, [lookFurther, allDays, reach]);
+
+  useEffect(() => reportStep(api, salon.slug, 'started'), [api, salon.slug]);
+  const funnelStep =
+    step === 'time' && result
+      ? daySlots?.length
+        ? 'times_shown'
+        : complete && !moreDays && !freeDates.length && !hold
+          ? 'no_times'
+          : undefined
+      : hold && (guest ? step === 'details' : step === 'summary')
+        ? 'details_opened'
+        : undefined;
+  useEffect(() => {
+    if (funnelStep) reportStep(api, salon.slug, funnelStep);
+  }, [api, salon.slug, funnelStep]);
 
   const heldStart = heldOnDay?.start;
   const availableSlots = useMemo(
@@ -1069,13 +1320,6 @@ export function BookingScreen(props: {
       ? formatPrice(hold.listPriceGrosze, hold.currency, locale)
       : undefined;
   const heldPercent = withCode ? null : hold?.happyHourPercent;
-  const heldPrice =
-    hold &&
-    withTax(
-      formatPrice(withCode?.priceGrosze ?? hold.priceGrosze, hold.currency, locale),
-      salon.plusTax?.services,
-      locale,
-    );
 
   const contactTop = useRef(0);
   const promoTop = useRef(0);
@@ -1132,6 +1376,7 @@ export function BookingScreen(props: {
   function releaseTime() {
     if (hold) void api.releaseHold(hold);
     setPhotosOpen(false);
+    setPhotoCount(0);
     backToTimes('');
   }
   // After a session that ended on its own another client keeps the time and the products, but
@@ -1167,6 +1412,20 @@ export function BookingScreen(props: {
     onSessionEnded();
   }
 
+  const lostStaff = lost?.staffId ? salon.staff.find((s) => s.id === lost.staffId) : undefined;
+  const lostDate = lost?.found.lost.date;
+  // The waiting list offers only the day of the lost time.
+  const lostDay = useMemo(
+    () => new Map(lostDate ? [[lostDate, { durationMinutes: 0, slots: [] }]] : []),
+    [lostDate],
+  );
+  function takeOther(time: OtherTime) {
+    void pickTime(
+      { ...time, staffIds: time.staffId ? [time.staffId] : [], discountPercent: null },
+      time.staffId,
+    );
+  }
+
   function editContact() {
     setCorrecting(true);
     setStep('details');
@@ -1181,6 +1440,95 @@ export function BookingScreen(props: {
     ? wishesSummary({ wishes, wishQuestions: questions }, t)
     : '';
   const sameWishes = !!wishesText && !wishesChanged(wishes, lastWishes);
+  const cancelUntil = hold
+    ? formatInstant(hold.changeableUntil, locale, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: salon.timezone,
+      })
+    : '';
+  const rowText = summaryWords[locale];
+  const rowWords = visitCardWords[locale];
+  const showProducts = offerProducts && (!!suggestions || !!productError);
+  const spent = hold && bonus?.id === hold.holdId ? fitBonus(bonus.amount) : 0;
+  const money = (grosze: number) => formatPrice(grosze, hold?.currency ?? salon.currency, locale);
+  const toggleRow = (row: 'products' | 'code') => () =>
+    setOpenRow((open) => (open === row ? null : row));
+  const rows: SummaryRow[] = [];
+  // A repeat booking keeps its own row, which says "same as last time".
+  if ((hasQuestions && !quick) || service?.wishPhotos)
+    rows.push({
+      key: 'wishes',
+      label: !service?.wishPhotos
+        ? rowWords.wishes
+        : hasQuestions && !quick
+          ? rowText.wishes
+          : t.wishStep.photosQ,
+      value:
+        [!quick && wishesText, photoCount > 0 && `${photoCount}/${MAX_WISH_PHOTOS}`]
+          .filter(Boolean)
+          .join(' · ') || rowWords.add,
+      onPress: () => {
+        if (service?.wishPhotos && (!hasQuestions || quick)) setPhotosOpen(true);
+        setStep('wishes');
+      },
+    });
+  if (showProducts)
+    rows.push({
+      key: 'products',
+      label: rowText.products,
+      value: selectedIds.length ? productCount(locale, selectedIds.length) : rowWords.add,
+      expanded: openRow === 'products',
+      onPress: toggleRow('products'),
+    });
+  if (!guest) {
+    rows.push({
+      key: 'code',
+      label: salon.loyaltyEnabled ? rowText.code : promoWords[locale].title,
+      value:
+        [
+          promo.applied &&
+            [promo.applied, quote && promoDiscount(quote, quote.priceGrosze, locale)]
+              .filter(Boolean)
+              .join(' '),
+          spent ? `−${money(spent)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ') ||
+        (freeBonus > 0
+          ? `${walletWords[locale].bonuses} ${money(fitBonus(freeBonus))}`
+          : rowWords.add),
+      expanded: openRow === 'code',
+      onPress: toggleRow('code'),
+    });
+    rows.push({
+      key: 'contact',
+      label: form.name,
+      value: formatPhone(form.phone) || form.phone,
+      a11yLabel: [b.editContact, form.name, form.phone, form.email].filter(Boolean).join(', '),
+      onPress: editContact,
+    });
+  }
+  /** The price before happy hours, crossed out next to the button. */
+  const showsDeal = step === 'details' || (step === 'summary' && !quick);
+  const productsCard = showProducts ? (
+    <BookingProductsCard
+      taxed={salon.plusTax?.products}
+      items={suggestions}
+      failure={productError}
+      retry={() => setProductAttempt((n) => n + 1)}
+      t={t}
+      locale={locale}
+      selected={selectedIds}
+      disabled={busy || !!failure?.confirmationPending}
+      change={(product, direction) =>
+        setChoice((current) => changeSelection(current, product, direction))
+      }
+    />
+  ) : null;
   // The summary of a repeat booking has one sum: what is left after the code and the bonuses.
   const quickDue =
     (withCode?.totalGrosze ?? hold?.priceGrosze ?? 0) -
@@ -1195,9 +1543,12 @@ export function BookingScreen(props: {
     if (step === 'staff') {
       pickMaster(footerStaff?.id);
     } else if (step === 'time') {
-      if (heldOnDay && Date.parse(heldOnDay.expiresAt) <= Date.now()) backToTimes(b.HOLD_EXPIRED);
+      if (heldOnDay && Date.parse(heldOnDay.expiresAt) <= Date.now())
+        loseTime(new ApiError(410, 'Hold expired', 'HOLD_EXPIRED'), b.HOLD_EXPIRED);
       else if (heldOnDay) setStep(quick && !asksDetails ? 'summary' : 'details');
-    } else if (step === 'details') {
+    } else if (step === 'details' && guest) void sendGuestCode();
+    else if (step === 'code') void confirmBooking(!!currentNotice, guestCode);
+    else if (step === 'details') {
       const checked = checkContact({ ...form, acceptTerms: true }, dialForTimeZone(salon.timezone));
       if (!checked.ok) {
         setInvalidContact(checked.problem);
@@ -1205,28 +1556,48 @@ export function BookingScreen(props: {
       }
       setFailure(null);
       setCorrecting(false);
-      setStep(correcting ? 'summary' : afterDetails);
-    } else if (step === 'wishes') setStep('summary');
-    else if (step === 'summary') void confirmSignedIn(!!currentNotice);
+      setStep('summary');
+    } else if (step === 'wishes') setStep(afterWishes);
+    else if (step === 'summary') void confirmBooking(!!currentNotice);
   }
   useAnnounceSelection(
     step === 'time' && day
       ? [formatDay(day, locale, salon.timezone), heldOnDay && clock(heldOnDay.time)]
           .filter(Boolean)
           .join(' · ')
-      : (step === 'details' || step === 'wishes' || step === 'summary') && selectedHold
+      : (step === 'details' || step === 'code' || step === 'wishes' || step === 'summary') &&
+          selectedHold
         ? formatDay(selectedHold.date, locale, salon.timezone) + ' · ' + clock(selectedHold.time)
         : '',
   );
-  /** With the other wishes, or on the summary when the salon asks for none. */
+  const heldVisit = hold ? (
+    <HeldVisit
+      when={`${clock(hold.time)} · ${formatDay(hold.date, locale, salon.timezone)}`}
+      details={[
+        hold.serviceName,
+        hold.staffName,
+        durationText(staffDuration(hold.staffId), t.units),
+        heldPercent ? `−${heldPercent}%` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+      place={[salon.name, salonAddress(salon)].filter(Boolean).join(' · ')}
+      move={t.visit.move}
+      heldFor={b.heldFor}
+      expiresAt={hold.expiresAt}
+      busy={busy}
+      onMove={changeTime}
+    />
+  ) : null;
+  /** With the other wishes, or alone when the salon asks for nothing else. */
   const wishPhotos =
     !service?.wishPhotos || !hold ? null : photosOpen ? (
-      <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} />
+      <WishPhotosPicker key={hold.holdId} t={t} api={api} hold={hold} onCount={setPhotoCount} />
     ) : (
       <Button kind="link" label={t.wishStep.photosQ} onPress={() => setPhotosOpen(true)} />
     );
   // A session that ends after the booking does not take the booked visit off the screen.
-  if (!person && !done)
+  if (!person && !guest && !done)
     return (
       <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
         <Button kind="link" label={b.back} onPress={props.onBack} />
@@ -1396,6 +1767,36 @@ export function BookingScreen(props: {
           </View>
         ) : null}
 
+        {step === 'lost' && lost && service ? (
+          <LostTime
+            key={lost.found.lost.start}
+            t={t}
+            locale={locale}
+            found={lost.found}
+            service={service.name}
+            staff={lostStaff && { id: lostStaff.id, name: lostStaff.displayName }}
+            busy={busy}
+            onPick={takeOther}
+            onAll={() => {
+              setDay(lost.found.lost.date);
+              setStep('time');
+            }}
+          >
+            <WaitlistPanel
+              api={api}
+              t={t}
+              locale={locale}
+              salon={salon}
+              serviceId={service.id}
+              staffId={lost.staffId}
+              days={lostDay}
+              duration={staffDuration(lost.staffId)}
+              signedIn={!!person}
+              window={lostWindow(lost.found.lost.time, staffDuration(lost.staffId))}
+            />
+          </LostTime>
+        ) : null}
+
         {step === 'time' ? (
           <View style={{ gap: 12 }}>
             <Button
@@ -1426,15 +1827,19 @@ export function BookingScreen(props: {
               </View>
             ) : null}
             {visibleDates.length === 0 ? (
-              <Text aria-live="polite" style={styles.muted}>
-                {b.noSlotsAtAll}
-              </Text>
+              complete || !result?.error ? (
+                <Text aria-live="polite" style={styles.muted}>
+                  {complete && !moreDays ? b.noSlotsAtAll : t.visit.loadingSlots}
+                </Text>
+              ) : null
             ) : (
               <>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.days}
+                  onScroll={daysScrolled}
+                  scrollEventThrottle={100}
                 >
                   {visibleDates.map((date) => (
                     <BookingDay
@@ -1447,6 +1852,22 @@ export function BookingScreen(props: {
                       onSelect={selectDay}
                     />
                   ))}
+                  {settled && !complete && !result?.error ? (
+                    <ActivityIndicator
+                      accessibilityLabel={t.visit.loadingSlots}
+                      color={colors.ink}
+                    />
+                  ) : complete && moreDays ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t.catalog.more}
+                      disabled={busy}
+                      onPress={showMoreDays}
+                      style={[styles.dayChip, { justifyContent: 'center' }]}
+                    >
+                      <Text style={styles.chevron}>›</Text>
+                    </Pressable>
+                  ) : null}
                 </ScrollView>
                 {day ? (
                   <Text testID="booking-selection" aria-live="polite" style={styles.strong}>
@@ -1487,7 +1908,7 @@ export function BookingScreen(props: {
                     onPress={() => {
                       setError('');
                       if (Date.parse(heldOnDay.expiresAt) <= Date.now())
-                        backToTimes(b.HOLD_EXPIRED);
+                        loseTime(new ApiError(410, 'Hold expired', 'HOLD_EXPIRED'), b.HOLD_EXPIRED);
                       else setStep(quick && !asksDetails ? 'summary' : 'details');
                     }}
                   />
@@ -1505,7 +1926,7 @@ export function BookingScreen(props: {
                 />
               </>
             )}
-            {complete && service ? (
+            {settled && service ? (
               <WaitlistPanel
                 key={`${serviceId}-${staffId ?? ''}`}
                 api={api}
@@ -1526,6 +1947,22 @@ export function BookingScreen(props: {
           <Text role="status" aria-live="polite" style={styles.text}>
             {fill(b.holdingTime, { time: clock((holdingSlot ?? chosenTime).time) })}
           </Text>
+        ) : null}
+        {guest && step === 'details' && hold ? heldVisit : null}
+        {guest && step === 'code' && hold && sentCode ? (
+          <GuestCode
+            t={t}
+            locale={locale}
+            email={sentCode.email}
+            code={guestCode}
+            error={codeError || undefined}
+            busy={busy || awaitingReply}
+            resendAt={sentCode.at ? sentCode.at + RESEND_MS : 0}
+            onCode={typeCode}
+            onResend={() => void sendGuestCode(true)}
+          >
+            {heldVisit}
+          </GuestCode>
         ) : null}
         {quick && step === 'summary' && hold ? (
           <>
@@ -1568,66 +2005,31 @@ export function BookingScreen(props: {
                 .join(', ')}
             />
           </>
-        ) : (step === 'details' || step === 'summary') && hold ? (
-          <Card>
-            <Text testID="booking-selection" aria-live="polite" style={styles.big}>
-              {clock(hold.time)} · {formatDay(hold.date, locale, salon.timezone)}
-            </Text>
-            <Text
-              style={styles.text}
-              role={heldListPrice ? 'group' : undefined}
-              accessibilityLabel={
-                heldListPrice
-                  ? [
-                      hold.serviceName,
-                      hold.staffName,
-                      `${t.visit.price} ${heldListPrice}`,
-                      heldPercent && `${t.visit.discount} −${heldPercent}%`,
-                      `${t.visit.toPay} ${heldPrice}`,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')
-                  : undefined
-              }
-            >
-              {hold.serviceName} · {hold.staffName} ·{' '}
-              {heldListPrice ? (
-                <Text style={{ textDecorationLine: 'line-through' }}>{heldListPrice}</Text>
-              ) : null}
-              {heldListPrice ? ' ' : ''}
-              {heldPrice}
-              {heldPercent ? ` −${heldPercent}%` : ''}
-            </Text>
-            {step === 'details' && service && (
-              <Text style={styles.muted}>{durationText(staffDuration(hold.staffId), t.units)}</Text>
-            )}
-            <HoldCountdown key={hold.holdId} expiresAt={hold.expiresAt} label={b.heldFor} />
-            <View style={{ flexDirection: 'row', marginLeft: -8 }}>
-              <Button kind="link" label={t.visit.move} disabled={busy} onPress={changeTime} />
-            </View>
-          </Card>
+        ) : !guest && (step === 'details' || step === 'summary') && hold ? (
+          <>
+            {heldVisit}
+            {step === 'summary' ? (
+              <Text style={styles.text}>
+                {Date.parse(hold.changeableUntil) > Date.now()
+                  ? `${fill(summaryWords[locale].cancelUntil, { time: cancelUntil })} `
+                  : ''}
+                {b.salonPayment.charAt(0).toLocaleUpperCase(locale) + b.salonPayment.slice(1)}.
+              </Text>
+            ) : null}
+          </>
         ) : null}
 
-        {step === 'summary' && ready && offerProducts && removed.length > 0 && (
-          <ErrorText>
-            {fill(bookingProductsWords[locale].removed, { names: removed.join(', ') })}
-          </ErrorText>
-        )}
-        {step === 'summary' && ready && offerProducts && (suggestions || productError) && (
-          <BookingProductsCard
-            taxed={salon.plusTax?.products}
-            items={suggestions}
-            failure={productError}
-            retry={() => setProductAttempt((n) => n + 1)}
-            t={t}
-            locale={locale}
-            selected={selectedIds}
-            disabled={busy || !!failure?.confirmationPending}
-            change={(product, direction) =>
-              setChoice((current) => changeSelection(current, product, direction))
-            }
-          />
-        )}
+        {step === 'summary' && ready && hold && !currentNotice ? (
+          <SummaryRows rows={rows} disabled={busy} />
+        ) : null}
+        {((step === 'summary' && ready) || (guest && step === 'details')) &&
+          offerProducts &&
+          removed.length > 0 && (
+            <ErrorText>
+              {fill(bookingProductsWords[locale].removed, { names: removed.join(', ') })}
+            </ErrorText>
+          )}
+        {step === 'summary' && ready && openRow === 'products' ? productsCard : null}
 
         {step === 'summary' && ready && hold && example ? (
           <ExampleCard
@@ -1639,7 +2041,11 @@ export function BookingScreen(props: {
           />
         ) : null}
         {step === 'summary' && ready && hold ? (
-          <View onLayout={(event) => (promoTop.current = event.nativeEvent.layout.y)}>
+          // Closed, it still asks what the client can spend: the row says it.
+          <View
+            style={{ gap: 14, display: openRow === 'code' ? 'flex' : 'none' }}
+            onLayout={(event) => (promoTop.current = event.nativeEvent.layout.y)}
+          >
             <PromoCard
               promo={promo}
               t={t}
@@ -1647,24 +2053,25 @@ export function BookingScreen(props: {
               // A booking without an answer is repeated exactly as it was sent.
               disabled={busy || !!failure?.confirmationPending}
             />
+            {salon.loyaltyEnabled ? (
+              <VisitBonus
+                key={hold.holdId}
+                api={api}
+                locale={locale}
+                t={t}
+                hold={hold}
+                currency={hold.currency}
+                selected={bonus?.id === hold.holdId ? bonus.amount : 0}
+                disabled={busy || promo.checking}
+                fit={fitBonus}
+                onAmount={setFreeBonus}
+                onSessionEnded={onSessionEnded}
+                onSelect={(amount) => setBonus({ id: hold.holdId, amount })}
+              />
+            ) : null}
           </View>
         ) : null}
-        {ready && salon.loyaltyEnabled && step === 'summary' && hold && (
-          <VisitBonus
-            key={hold.holdId}
-            api={api}
-            locale={locale}
-            t={t}
-            hold={hold}
-            currency={hold.currency}
-            selected={bonus?.id === hold.holdId ? bonus.amount : 0}
-            disabled={busy || promo.checking}
-            fit={fitBonus}
-            onSessionEnded={onSessionEnded}
-            onSelect={(amount) => setBonus({ id: hold.holdId, amount })}
-          />
-        )}
-        {ready && currentNotice && step === 'summary' ? (
+        {(ready ? step === 'summary' : guest && step === 'code') && currentNotice ? (
           <Card>
             <Text style={styles.section} accessibilityRole="alert">
               {b.payNotice}
@@ -1699,7 +2106,8 @@ export function BookingScreen(props: {
           </Card>
         ) : null}
 
-        {(step === 'details' || step === 'summary' || (step === 'wishes' && profileError)) &&
+        {!guest &&
+        (step === 'details' || step === 'summary' || (step === 'wishes' && profileError)) &&
         !ready ? (
           profileError ? (
             <View>
@@ -1710,28 +2118,25 @@ export function BookingScreen(props: {
             <Text style={{ color: colors.plain }}>{t.loading}</Text>
           )
         ) : null}
-        {(step === 'details' || step === 'summary') && ready && hold && !currentNotice ? (
+        {(step === 'details' || step === 'summary') &&
+        (ready || guest) &&
+        hold &&
+        !currentNotice ? (
           <View
             style={{ gap: 12 }}
             onLayout={(event) => {
               contactTop.current = event.nativeEvent.layout.y;
             }}
           >
-            {step === 'summary' ? (
-              <GuestCard
-                form={form}
-                locale={locale}
-                label={b.editContact}
-                busy={busy}
-                onEdit={editContact}
-              />
-            ) : (
+            {step === 'summary' ? null : (
               <>
-                <Text style={styles.text}>
-                  {fill(b.bookingFor, {
-                    contact: [form.name, form.email].filter(Boolean).join(' · '),
-                  })}
-                </Text>
+                {guest ? null : (
+                  <Text style={styles.text}>
+                    {fill(b.bookingFor, {
+                      contact: [form.name, form.email].filter(Boolean).join(' · '),
+                    })}
+                  </Text>
+                )}
                 <Field
                   label={b.name}
                   onInvalidLayout={
@@ -1773,7 +2178,34 @@ export function BookingScreen(props: {
                     style={styles.input}
                   />
                 </Field>
-                {invalidContact === 'email' && (
+                {guest ? (
+                  <Field
+                    label={b.email}
+                    hint={guestText.codeByEmail}
+                    onInvalidLayout={
+                      invalidContact === 'email'
+                        ? (y) =>
+                            scroll.current?.scrollTo({ y: contactTop.current + y, animated: false })
+                        : undefined
+                    }
+                  >
+                    <FieldInput
+                      accessibilityLabel={b.email}
+                      error={invalidContact === 'email' ? PROBLEM_TEXT.email(t) : undefined}
+                      editable={!busy}
+                      value={form.email}
+                      onChangeText={(value) => updateContact('email', value)}
+                      onSubmitEditing={() => void sendGuestCode()}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="email"
+                      textContentType="emailAddress"
+                      inputMode="email"
+                      style={styles.input}
+                    />
+                  </Field>
+                ) : null}
+                {!guest && invalidContact === 'email' && (
                   <Field
                     label={b.email}
                     onInvalidLayout={(y) =>
@@ -1797,7 +2229,13 @@ export function BookingScreen(props: {
                 )}
               </>
             )}
-            {step === 'summary' && (
+            {guest ? (
+              <>
+                <SummaryRows rows={rows} disabled={busy} />
+                {openRow === 'products' ? productsCard : null}
+              </>
+            ) : null}
+            {(step === 'summary' || guest) && (
               <Text style={styles.muted}>
                 {b.agreementLead}{' '}
                 <Text
@@ -1834,28 +2272,10 @@ export function BookingScreen(props: {
                 }}
               />
             ) : null}
-
-            {step === 'summary' && hasQuestions && !quick && (
-              <View style={{ gap: 4 }}>
-                {[
-                  wishes.mood && t.wishStep.bookingMood[wishes.mood],
-                  wishes.drinkId
-                    ? salon.wishQuestions?.drinkMenu?.find((d) => d.id === wishes.drinkId)?.name
-                    : wishes.drink && t.wishStep.drink[wishes.drink],
-                  wishes.note?.trim(),
-                ]
-                  .filter(Boolean)
-                  .map((text, index) => (
-                    <Text key={index} style={styles.text}>
-                      {text}
-                    </Text>
-                  ))}
-              </View>
-            )}
-            {step === 'summary' && !hasQuestions && wishPhotos}
           </View>
         ) : null}
 
+        {step === 'wishes' && !hasQuestions ? wishPhotos : null}
         {step === 'wishes' && hasQuestions && (
           <View style={{ gap: 12 }}>
             <WishesPicker
@@ -1872,7 +2292,7 @@ export function BookingScreen(props: {
               onChoice={(value) => {
                 // Moving on by itself would cut off a photo being added.
                 if (!quick && !photosOpen && answeredWishChoices(value, questions))
-                  setStep('summary');
+                  setStep(afterWishes);
               }}
             />
             {wishPhotos}
@@ -1883,7 +2303,7 @@ export function BookingScreen(props: {
                 setWishes(NO_WISHES);
                 setInvalidWish(undefined);
                 setFailure(null);
-                setStep('summary');
+                setStep(afterWishes);
               }}
             />
           </View>
@@ -1895,6 +2315,7 @@ export function BookingScreen(props: {
             locale={locale}
             salon={salon}
             booked={done}
+            signedIn={!!person || !!done.session}
             products={{
               chosen: productIds ?? [],
               result: products,
@@ -1923,131 +2344,61 @@ export function BookingScreen(props: {
           onExtended={(expiresAt) =>
             setHold((now) => (now?.holdId === hold.holdId ? { ...now, expiresAt } : now))
           }
-          onLost={(error) => backToTimes(bookingErrorText(error, t))}
+          onLost={(error) => loseTime(error, bookingErrorText(error, t))}
         />
       ) : null}
-      {currentStep && (
+      {currentStep && step !== 'lost' && (step !== 'code' || currentNotice) && (
         <StepFooter
-          service={step === 'details' || step === 'summary' ? undefined : service?.name}
-          paymentHint={step === 'summary' && !quick ? b.salonPayment : undefined}
+          service={
+            step === 'details' || step === 'code' || step === 'summary' ? undefined : service?.name
+          }
+          paymentHint={
+            step === 'details' || (step === 'summary' && !quick) ? b.salonPayment : undefined
+          }
           price={price}
           // "150 120 zł": the currency once, as there is little room next to the button.
           oldPrice={
             withCode
               ? formatPrice(withCode.priceGrosze, withCode.currency, locale).replace(/\s*zł$/, '')
-              : undefined
+              : showsDeal
+                ? heldListPrice?.replace(/\s*zł$/, '')
+                : undefined
           }
           priceLabel={
             withCode
               ? `${t.visit.price} ${formatPrice(withCode.priceGrosze, withCode.currency, locale)}, ${t.visit.toPay} ${price}`
-              : undefined
+              : showsDeal && heldListPrice
+                ? [
+                    `${t.visit.price} ${heldListPrice}`,
+                    heldPercent && `${t.visit.discount} −${heldPercent}%`,
+                    `${t.visit.toPay} ${price}`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')
+                : undefined
           }
           details={summaryLine}
-          label={step === 'summary' ? (currentNotice ? b.acceptPayNotice : b.reserve) : b.next}
+          label={
+            currentNotice
+              ? b.acceptPayNotice
+              : step === 'summary'
+                ? b.reserve
+                : guest && step === 'details'
+                  ? b.sendCode
+                  : b.next
+          }
           busy={busy || (awaitingReply && !!failure?.confirmationPending)}
           disabled={
             step === 'staff'
               ? !shownStaff.length
-              : step !== 'time' && (!ready || !hold || (step === 'summary' && promo.checking))
+              : step !== 'time' &&
+                ((!ready && !guest) || !hold || (step === 'summary' && promo.checking))
           }
           // Only the client picks the time: the button is there once one is held.
           onNext={step === 'time' && !heldOnDay ? undefined : continueBooking}
         />
       )}
     </View>
-  );
-}
-
-function HoldCountdown({ expiresAt, label }: { expiresAt: string; label: string }) {
-  const styles = useBranded(sheet);
-  const [time, setTime] = useState(() => countdown(expiresAt));
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (Date.parse(expiresAt) <= Date.now()) {
-        clearInterval(timer);
-        setTime('0:00');
-      } else {
-        setTime(countdown(expiresAt));
-      }
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [expiresAt]);
-  return <Text style={styles.muted}>{fill(label, { time })}</Text>;
-}
-
-function GuestCard({
-  form,
-  locale,
-  label,
-  busy,
-  onEdit,
-}: {
-  form: ContactForm;
-  locale: Locale;
-  label: string;
-  busy: boolean;
-  onEdit: () => void;
-}) {
-  const styles = useBranded(sheet);
-  return (
-    <Card>
-      <View style={styles.guestRow}>
-        <View aria-hidden style={styles.guestAvatar}>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={styles.guestInitials}>
-            {form.name
-              .trim()
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((part) => Array.from(part)[0])
-              .join('')
-              .toLocaleUpperCase(locale)}
-          </Text>
-        </View>
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 116, minWidth: 0, gap: 2 }}>
-          <Text style={styles.guestName}>{form.name}</Text>
-          <Text style={styles.muted}>{form.phone}</Text>
-          <Text style={styles.muted}>{form.email}</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          accessibilityLabel={label}
-          // A late catalog can move this button between pointer down and click.
-          onPointerDown={(event) => {
-            const { pointerId, isPrimary, button } = event.nativeEvent;
-            const target = event.currentTarget;
-            if (
-              Platform.OS === 'web' &&
-              typeof target !== 'number' &&
-              !busy &&
-              isPrimary &&
-              button === 0
-            )
-              target.setPointerCapture(pointerId);
-          }}
-          onPointerMove={(event) => {
-            // Let a mouse drag off the button cancel the click as usual.
-            const { pointerId, pointerType } = event.nativeEvent;
-            const target = event.currentTarget;
-            if (
-              Platform.OS === 'web' &&
-              pointerType === 'mouse' &&
-              typeof target !== 'number' &&
-              target.hasPointerCapture(pointerId)
-            )
-              target.releasePointerCapture(pointerId);
-          }}
-          onPress={onEdit}
-          style={styles.guestEdit}
-        >
-          <View aria-hidden style={styles.editCircle}>
-            <View style={styles.pencil}>
-              <View style={styles.tip} />
-            </View>
-          </View>
-        </Pressable>
-      </View>
-    </Card>
   );
 }
 
@@ -2154,45 +2505,6 @@ function Check(props: {
 }
 
 const sheet = themedStyles(() => ({
-  guestEdit: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
-  editCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.soft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pencil: {
-    width: 15,
-    height: 7,
-    borderWidth: 1.6,
-    borderColor: colors.ink,
-    borderLeftWidth: 0,
-    transform: [{ rotate: '-45deg' }],
-  },
-  tip: {
-    position: 'absolute',
-    left: -2.7,
-    top: -0.55,
-    width: 5,
-    height: 5,
-    borderLeftWidth: 1.6,
-    borderBottomWidth: 1.6,
-    borderColor: colors.ink,
-    transform: [{ rotate: '45deg' }],
-  },
-  guestRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 12 },
-  guestAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    ...accentFill(),
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  guestInitials: { fontWeight: '800', color: colors.onAccent, fontSize: 17 },
-  guestName: { fontWeight: '700', color: colors.ink, fontSize: 18 },
   screen: { padding: 20, gap: 14 },
   section: { color: colors.ink, fontSize: 18, fontWeight: '700' },
   qrStaff: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },

@@ -33,6 +33,7 @@ import { CatalogScreen } from './screens/CatalogScreen';
 import { DeleteAccountScreen } from './screens/DeleteAccountScreen';
 import { OpenBooking } from './screens/OpenBooking';
 import { SalonScreen } from './screens/SalonScreen';
+import { SpecialistScreen } from './screens/SpecialistScreen';
 import { ClientMarketContext, useClientMarket } from './clientMarket';
 import type { BoughtAgain } from './buyAgain';
 import { useAccountProducts } from './screens/market/useAccountProducts';
@@ -93,6 +94,7 @@ type Finder =
   | { kind: 'work'; id: string; place: Place | null }
   /** N25: what specialists asked to show; `workId` — opened from that request's notification. */
   | { kind: 'invibConsents'; workId?: string }
+  | { kind: 'specialist'; slug: string; who: string; name: string }
   | { kind: 'open'; slug: string; name: string; preset?: BookingPreset }
   | { kind: 'book'; salon: PublicLocation; preset?: BookingPreset };
 
@@ -407,7 +409,13 @@ export default function App() {
     setFinderPath(
       link.preset
         ? [{ kind: 'open', slug: link.slug, name: '', preset: link.preset }]
-        : [{ kind: 'catalog' }, { kind: 'salon', slug: link.slug, name: '' }],
+        : [
+            { kind: 'catalog' },
+            { kind: 'salon', slug: link.slug, name: '' },
+            ...(link.specialist
+              ? [{ kind: 'specialist' as const, slug: link.slug, who: link.specialist, name: '' }]
+              : []),
+          ],
     );
     return true;
   }, []);
@@ -943,6 +951,25 @@ export default function App() {
               }
             />
           ) : null}
+          {finder?.kind === 'specialist' ? (
+            <SpecialistScreen
+              key={`${finder.slug}/${finder.who}`}
+              api={api}
+              t={t}
+              locale={locale}
+              slug={finder.slug}
+              who={finder.who}
+              name={finder.name}
+              signedIn={stage.kind === 'visits'}
+              onBack={back}
+              onBook={(slug, name, preset) =>
+                setFinderPath([...finderPath, { kind: 'open', slug, name, preset }])
+              }
+              onOpenSalon={(slug, name) =>
+                setFinderPath([...finderPath.slice(0, -2), { kind: 'salon', slug, name }])
+              }
+            />
+          ) : null}
           {finder?.kind === 'salon' ? (
             <SalonScreen
               key={finder.slug}
@@ -962,6 +989,9 @@ export default function App() {
                 setFinderPath([...finderPath, { kind: 'buyVoucher', salon }])
               }
               onViewed={salonViewed}
+              onOpenSpecialist={(who, name) =>
+                setFinderPath([...finderPath, { kind: 'specialist', slug: finder.slug, who, name }])
+              }
               onOpenSalon={(s) =>
                 setFinderPath([
                   ...finderPath.slice(0, -1),

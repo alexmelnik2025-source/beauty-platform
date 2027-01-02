@@ -1,4 +1,5 @@
 'use client';
+import { handySettings } from '@/lib/handy-times';
 import { ProfileSteps } from '@/components/ProfileSteps';
 
 import { DrinkMenuEditor, type DraftDrink } from '../wishes/DrinkMenuEditor';
@@ -121,6 +122,7 @@ function placeholders(...texts: (string | null)[]): string[] {
 
 export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   const { t, locale } = useI18n();
+  const handy = handySettings(locale);
   const hubSections = HUB_SECTIONS[kind];
   const first: SectionKey = hubSections[0] ?? 'booking';
   const hubTitle = kind === 'booking' ? t.nav.onlineBooking : t.nav.salonData;
@@ -426,6 +428,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             winbackText: form.winbackText ?? '',
           }),
           slotStepMinutes: form.slotStepMinutes,
+          ...(!!form.handyTimesFirst !== !!loc.handyTimesFirst
+            ? { handyTimesFirst: !!form.handyTimesFirst }
+            : {}),
           description: form.description ?? '',
           // Only when changed: a salon that took bookings before the texts existed can still
           // save its other settings.
@@ -761,6 +766,29 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                   </select>
                 </label>
               </div>
+              <fieldset className="field" style={{ border: 0, margin: 0, padding: 0 }}>
+                <legend>{handy.title}</legend>
+                {(
+                  [
+                    [false, handy.equal, handy.equalHint],
+                    [true, handy.handy, handy.handyHint],
+                  ] as const
+                ).map(([first, label, hint]) => (
+                  <label key={label} className="check">
+                    <input
+                      type="radio"
+                      name="handy-times"
+                      checked={!!form.handyTimesFirst === first}
+                      onChange={() => setForm({ ...form, handyTimesFirst: first })}
+                    />
+                    <span>
+                      {label}
+                      <br />
+                      <span className="small muted">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
             </section>
           ) : null}
           {shown === 'salon' ? (

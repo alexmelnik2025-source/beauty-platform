@@ -180,8 +180,7 @@ test('I026: correcting a missed visit lifts the phone-only rule for the same cli
         .getByRole('button', { name: /^\d{2}:\d{2}/ })
         .first()
         .click();
-      await button('Pomiń').click();
-      await button('Zarezerwuj').click();
+      await button('Umów wizytę').click();
     }
     await rebook(missedRow, 'Umów ponownie');
     await expect(client.getByText(/Ten salon prosi Cię o rezerwację telefoniczną/)).toBeVisible();

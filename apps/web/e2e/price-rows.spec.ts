@@ -1,4 +1,3 @@
-import { signInForBooking } from './booking-account';
 import {
   expect,
   test,
@@ -264,11 +263,10 @@ test('the client app shows the price lines and books the specialists of a line',
     await expect(app.getByText('Ceny specjalistów')).toHaveCount(0);
     await expect(app.getByText('Marek, Tomek', { exact: true })).toHaveCount(0);
     await app.getByRole('button', { name: 'Umów wizytę' }).click();
-    await signInForBooking(app, 'nk-price-' + Date.now() + '@example.com');
     await expect(app.getByRole('heading', { name: 'Wybierz usługę' })).toBeVisible();
     const cut = app.getByRole('button', { name: /^Strzyżenie męskie,/ });
     await expect(cut).toContainText(/od 75\s*zł · 45 min/);
-    await expect(cut.getByText('Zapisz', { exact: true })).toBeVisible();
+    await expect(cut.getByText('Umów', { exact: true })).toBeVisible();
     await expect(app.getByRole('button', { name: /^Broda,/ })).toContainText(/od 60\s*zł · 30 min/);
     await expect(app.getByRole('button', { name: /^Umów:/ })).toHaveCount(0);
     await expect(app.getByText(/Kasia|Marek|Tomek|Ola/)).toHaveCount(0);
@@ -299,7 +297,7 @@ test('the client app shows the price lines and books the specialists of a line',
     const time = app.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first();
     await expect(time).toBeVisible();
     await time.click();
-    await expect(app.getByText(/^Rezerwujemy na:/)).toBeVisible();
+    await expect(app.getByTestId('booking-selection')).toBeVisible();
     await expect(app.getByText(/Strzyżenie męskie · Tomek ·/)).toBeVisible();
   } finally {
     await phone.close();

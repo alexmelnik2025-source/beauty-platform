@@ -892,6 +892,8 @@ model Location {
   slotStepMinutes             Int               @default(15) @map("slot_step_minutes")
   minLeadMinutes              Int               @default(60) @map("min_lead_minutes")
   bookingHorizonDays          Int               @default(30) @map("booking_horizon_days")
+  /// "Najpierw wygodne": free times that leave no gap too short to sell are marked for the top.
+  handyTimesFirst             Boolean           @default(false) @map("handy_times_first")
   clientCancelDeadlineMinutes Int               @default(120) @map("client_cancel_deadline_minutes")
   /// Calendar days before the visit, in the salon time zone. Zero disables this stage.
   reminderDaysBefore          Int               @default(3) @map("reminder_days_before")
