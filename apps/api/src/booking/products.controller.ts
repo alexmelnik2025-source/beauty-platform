@@ -43,6 +43,7 @@ import {
   deliverySchema,
   productListSchema,
   productSchema,
+  purchasePricesSchema,
   restockProductSchema,
   stockHistorySchema,
   stocktakeConflictSchema,
@@ -59,6 +60,7 @@ import {
   type DeliveryResponse,
   type ProductListResponse,
   type ProductResponse,
+  type PurchasePricesResponse,
   type RestockProductInput,
   type StockHistoryResponse,
   type StocktakeInput,
@@ -190,7 +192,7 @@ export class ProductsController {
   @ApiOperation({
     summary: '"Przyjmij dostawę": add the pieces that arrived, for many products at once',
     description:
-      'Task 475. Owners and managers. Each number is added to what is in stock and written to "Historia magazynu" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then.',
+      'Task 475. Owners and managers. Each number is added to what is in stock and written to "Historia magazynu" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it.',
   })
   @ApiZodBody(deliverySchema)
   @ApiZodResponse(deliveryResultSchema)
@@ -201,6 +203,22 @@ export class ProductsController {
     @Body(new ZodValidationPipe(deliverySchema)) body: DeliveryInput,
   ): Promise<DeliveryResponse> {
     return this.products.delivery(m, auth.userId, locationId, body);
+  }
+
+  @Get('products/:productId/purchase-prices')
+  @RequireSection('manageShop')
+  @ApiOperation({
+    summary: 'What one piece cost in the last deliveries',
+    description:
+      'N72. Owners, managers and whoever manages the shop. Only deliveries with a written price, newest first, at most 50; the cost includes the part of the transport and the rate of that day.',
+  })
+  @ApiZodResponse(purchasePricesSchema)
+  purchasePrices(
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('productId', uuid('Product')) productId: string,
+  ): Promise<PurchasePricesResponse> {
+    return this.products.purchasePrices(m, locationId, productId);
   }
 
   @Post('products/:productId/restock')

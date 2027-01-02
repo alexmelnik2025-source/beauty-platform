@@ -5,7 +5,6 @@ import type { Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
-import { pricingSettings } from '../shop/country-settings';
 import { heldQuantities } from '../shop/put-aside';
 import type {
   InternalUseInput,
@@ -150,7 +149,7 @@ export class InternalUseService {
     const shown = month ?? localToday(Date.now(), location.timezone).slice(0, 7);
     const start = new Date(zonedToInstant(`${shown}-01`, 0, location.timezone));
     const end = new Date(zonedToInstant(`${nextMonth(shown)}-01`, 0, location.timezone));
-    const currency = (await pricingSettings(this.prisma, locationId))?.currency ?? null;
+    const { currency } = location;
     const within = { gte: start, lt: end };
     const rows = await this.prisma.stockInternalUse.findMany({
       where: { locationId, OR: [{ createdAt: within }, { cancelledAt: within }] },
@@ -162,7 +161,8 @@ export class InternalUseService {
     let piecesWithoutCost = 0;
     for (const row of rows) {
       const sign = Number(inMonth(row.createdAt)) - Number(inMonth(row.cancelledAt));
-      if (row.unitCostGrosze !== null && row.currency === currency)
+      // Prices older than the product's currency are in the salon's own.
+      if (row.unitCostGrosze !== null && (row.currency ?? currency) === currency)
         costGrosze += sign * row.quantity * row.unitCostGrosze;
       else if (row.cancelledAt === null) piecesWithoutCost += row.quantity;
     }

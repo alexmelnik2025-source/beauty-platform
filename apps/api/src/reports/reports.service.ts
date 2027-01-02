@@ -2044,7 +2044,7 @@ export class ReportsService {
     };
   }
 
-  /** Task 452: "Dostawy na magazyn" — pieces delivered in the period, at today's purchase prices. */
+  /** Task 452: "Dostawy na magazyn" — pieces delivered in the period, at the price of each delivery (N72). */
   private async deliveries(
     locationId: string,
     rangeStart: Date,
@@ -2058,12 +2058,10 @@ export class ReportsService {
       },
       select: {
         change: true,
-        product: {
-          select: { id: true, name: true, purchasePriceGrosze: true, supplier: true },
-        },
-        archivedProduct: {
-          select: { id: true, name: true, purchasePriceGrosze: true, supplier: true },
-        },
+        costGrosze: true,
+        deliveryLine: { select: { delivery: { select: { supplier: true } } } },
+        product: { select: { id: true, name: true, supplier: true } },
+        archivedProduct: { select: { id: true, name: true, supplier: true } },
       },
     });
     const items = new Map<string, { name: string; quantity: number; costGrosze: number | null }>();
@@ -2077,8 +2075,7 @@ export class ReportsService {
     for (const r of rows) {
       const product = stockProduct(r);
       const pieces = r.change;
-      const price = product.purchasePriceGrosze;
-      const cost = price === null ? null : pieces * price;
+      const cost = r.costGrosze === null ? null : Number(r.costGrosze);
       quantity += pieces;
       if (cost !== null) costGrosze = (costGrosze ?? 0) + cost;
       const item =
@@ -2087,12 +2084,12 @@ export class ReportsService {
           .set(product.id, {
             name: product.name,
             quantity: 0,
-            costGrosze: price === null ? null : 0,
+            costGrosze: null,
           })
           .get(product.id)!;
       item.quantity += pieces;
       if (cost !== null) item.costGrosze = (item.costGrosze ?? 0) + cost;
-      const name = product.supplier?.trim() || null;
+      const name = (r.deliveryLine?.delivery.supplier ?? product.supplier)?.trim() || null;
       const key = name?.toLocaleLowerCase() ?? '';
       const group =
         suppliers.get(key) ??

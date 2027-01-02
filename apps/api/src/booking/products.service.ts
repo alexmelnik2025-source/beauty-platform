@@ -17,6 +17,7 @@ import { manualBaseStock, offerFields } from '../shop/import-fields';
 import { heldQuantities } from '../shop/put-aside';
 import { instantToLocal, localToday } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
+import { landedCosts } from './delivery-cost';
 import { creditedStaff, saleStaffSelect, saleStaffView } from './sale-staff';
 import { freeStock, lowStock, movement, returnStock, takeStock } from './sale-stock';
 import { stockCsv, toOrder } from './stock-csv';
@@ -29,6 +30,7 @@ import type {
   CreateProductInput,
   DeliveryInput,
   DeliveryResponse,
+  PurchasePricesResponse,
   RestockProductInput,
   StocktakeInput,
   StocktakeResponse,
@@ -42,6 +44,8 @@ import type {
 
 /** The most pieces a product may have in stock (as in the product form). */
 const MAX_STOCK = 100_000;
+/** As `purchasePriceGrosze` of a product. */
+const MAX_PURCHASE_PRICE = 10_000_000;
 
 /** Serialize single-product changes with sales, orders and visit reservations. */
 export async function lockStock(
@@ -518,7 +522,17 @@ export class ProductsService {
         where: { id: before.id },
         data: { stockQuantity: afterDelivery(before.stockQuantity, input.quantity) },
       });
-      await movement(tx, productId, 'delivery', input.quantity, after.stockQuantity, userId);
+      await movement(
+        tx,
+        productId,
+        'delivery',
+        input.quantity,
+        after.stockQuantity,
+        userId,
+        null,
+        undefined,
+        after.purchasePriceGrosze === null ? null : after.purchasePriceGrosze * input.quantity,
+      );
       const held = await heldQuantities(tx, [after.id]);
       return toProduct(after, location.shopLowStockAt, true, held.get(after.id));
     });
@@ -606,8 +620,31 @@ export class ProductsService {
     locationId: string,
     input: DeliveryInput,
   ): Promise<DeliveryResponse> {
-    await this.access.writable(m, locationId, 'manageShop');
+    const location = await this.access.writable(m, locationId, 'manageShop');
+    const currency = input.currency ?? location.currency;
+    const foreign = currency !== location.currency;
     const ids = input.items.map((c) => c.productId);
+    const priced = input.items.some((item) => item.unitPriceGrosze != null);
+    if (foreign ? priced && input.exchangeRate === undefined : input.exchangeRate !== undefined)
+      throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Check the rate', [
+        {
+          path: 'exchangeRate',
+          message: foreign ? 'Write the rate of that day' : 'The same currency has no rate',
+        },
+      ]);
+    const costs = landedCosts(
+      input.items.map(({ quantity, unitPriceGrosze = null }) => ({ quantity, unitPriceGrosze })),
+      input.shippingGrosze ?? 0,
+      input.exchangeRate ?? 1,
+    );
+    const unitCosts = costs.map((cost, i) =>
+      cost === null ? null : Math.round(cost / input.items[i]!.quantity),
+    );
+    const tooMuch = unitCosts.findIndex((cost) => cost !== null && cost > MAX_PURCHASE_PRICE);
+    if (tooMuch >= 0)
+      throw new AppException(HttpStatus.BAD_REQUEST, 'VALIDATION_ERROR', 'Check the price', [
+        { path: `items.${tooMuch}.unitPriceGrosze`, message: 'Too much for one piece' },
+      ]);
     let pieces = 0;
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM product WHERE id = ANY(${ids}::uuid[]) AND location_id = ${locationId}::uuid ORDER BY id FOR UPDATE`;
@@ -615,11 +652,60 @@ export class ProductsService {
         where: { id: { in: ids }, locationId, status: 'active' },
       });
       if (found.length !== ids.length) throw notFound('Product');
-      const before = new Map(found.map((p) => [p.id, p.stockQuantity]));
-      for (const { productId, quantity } of input.items) {
-        const after = afterDelivery(before.get(productId.toLowerCase()) ?? null, quantity);
-        await tx.product.update({ where: { id: productId }, data: { stockQuantity: after } });
-        await movement(tx, productId, 'delivery', quantity, after, userId);
+      const before = new Map(found.map((p) => [p.id, p]));
+      const { id: deliveryId } = await tx.stockDelivery.create({
+        data: {
+          locationId,
+          supplier: input.supplier ?? null,
+          currency,
+          exchangeRate: foreign ? (input.exchangeRate ?? null) : null,
+          shippingGrosze: input.shippingGrosze ?? null,
+          createdByUserId: userId,
+        },
+      });
+      for (const [i, item] of input.items.entries()) {
+        const { productId, quantity } = item;
+        const product = before.get(productId.toLowerCase())!;
+        const after = afterDelivery(product.stockQuantity, quantity);
+        const unitCostGrosze = unitCosts[i]!;
+        // The newest price is the purchase price of the product, as the owner would write it.
+        const repriced = unitCostGrosze !== null && unitCostGrosze !== product.purchasePriceGrosze;
+        if (repriced) await productMarket(tx, locationId, product);
+        await tx.product.update({
+          where: { id: productId },
+          data: {
+            stockQuantity: after,
+            ...(repriced ? { purchasePriceGrosze: unitCostGrosze } : {}),
+          },
+        });
+        // Without a price of its own a delivery keeps the one the product has at this moment.
+        const costGrosze =
+          costs[i] ??
+          (product.purchasePriceGrosze === null ? null : product.purchasePriceGrosze * quantity);
+        const movementId = await movement(
+          tx,
+          productId,
+          'delivery',
+          quantity,
+          after,
+          userId,
+          null,
+          undefined,
+          costGrosze,
+        );
+        await tx.stockDeliveryLine.create({
+          data: {
+            deliveryId,
+            movementId,
+            productId,
+            name: product.name,
+            quantity,
+            unitPriceGrosze: item.unitPriceGrosze ?? null,
+            unitCostGrosze,
+            lotCode: item.lotCode ?? null,
+            expiresOn: item.expiresOn ? new Date(item.expiresOn) : null,
+          },
+        });
         pieces += quantity;
       }
     });
@@ -669,6 +755,45 @@ export class ProductsService {
       );
       return toProduct(after, location.shopLowStockAt, true, held.get(after.id));
     });
+  }
+
+  /** N72: what one piece cost in the last deliveries that had a price, and how it changed. */
+  async purchasePrices(
+    m: MembershipContext,
+    locationId: string,
+    productId: string,
+  ): Promise<PurchasePricesResponse> {
+    const location = await this.access.writable(m, locationId, 'manageShop');
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, locationId, status: 'active' },
+      select: { id: true },
+    });
+    if (!product) throw notFound('Product');
+    const lines = await this.prisma.stockDeliveryLine.findMany({
+      where: { productId, unitPriceGrosze: { not: null }, unitCostGrosze: { not: null } },
+      include: { delivery: true },
+      orderBy: [{ delivery: { createdAt: 'desc' } }, { id: 'desc' }],
+      take: 51,
+    });
+    return {
+      currency: location.currency,
+      prices: lines.slice(0, 50).map((line, i) => {
+        const cost = line.unitCostGrosze!;
+        const earlier = lines[i + 1]?.unitCostGrosze;
+        return {
+          id: line.id,
+          at: line.delivery.createdAt.toISOString(),
+          date: instantToLocal(line.delivery.createdAt.getTime(), location.timezone).date,
+          supplier: line.delivery.supplier,
+          quantity: line.quantity,
+          unitPriceGrosze: line.unitPriceGrosze!,
+          priceCurrency: line.delivery.currency,
+          exchangeRate: line.delivery.exchangeRate?.toNumber() ?? null,
+          unitCostGrosze: cost,
+          changePercent: earlier ? Math.round(((cost - earlier) * 1000) / earlier) / 10 : null,
+        };
+      }),
+    };
   }
 
   /** Task 440: "Historia magazynu" — the last 100 changes of the pieces in stock, newest first. */

@@ -23,9 +23,10 @@ export async function movement(
   userId: string,
   note: string | null = null,
   reservationId?: string,
+  costGrosze: number | null = null,
 ) {
   const row = await tx.stockMovement.create({
-    data: { productId, kind, change, quantityAfter, createdByUserId: userId, note },
+    data: { productId, kind, change, quantityAfter, createdByUserId: userId, note, costGrosze },
     include: { product: { select: { externalRef: true, locationId: true } } },
   });
   // Inbound Base corrections have their own history writer (stockMoved).

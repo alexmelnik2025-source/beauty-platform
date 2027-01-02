@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CURRENCIES } from '../common/currency';
 import { responseSchema } from '../common/openapi';
 import { CSV_LOCALES } from '../reports/visits-csv';
 import { handOverSchema, saleStaffFields } from './sale-staff';
@@ -137,20 +138,48 @@ export const stocktakeSchema = z.object({
  * Task 475: "Przyjmij dostawę" — the pieces that arrived from the supplier for many products at
  * once (the whole order), each added to what is in stock.
  */
-export const deliverySchema = z.object({
-  items: z
-    .array(
-      z.object({
-        productId: z.uuid(),
-        quantity: z.number().int().min(1).max(100_000),
+const deliveryMoney = z.number().int().min(0).max(10_000_000);
+export const deliverySchema = z
+  .object({
+    items: z
+      .array(
+        z.object({
+          productId: z.uuid(),
+          quantity: z.number().int().min(1).max(100_000),
+          // N72: everything below may be left out.
+          unitPriceGrosze: deliveryMoney
+            .nullable()
+            .optional()
+            .describe('One piece as on the invoice, without VAT, in `currency`'),
+          lotCode: z.string().trim().min(1).max(80).nullable().optional(),
+          expiresOn: z.iso.date().nullable().optional(),
+        }),
+      )
+      .min(1)
+      .max(500)
+      .refine((items) => new Set(items.map((c) => c.productId)).size === items.length, {
+        message: 'Each product only once',
       }),
-    )
-    .min(1)
-    .max(500)
-    .refine((items) => new Set(items.map((c) => c.productId)).size === items.length, {
-      message: 'Each product only once',
-    }),
-});
+    supplier: z.string().trim().min(1).max(80).nullable().optional(),
+    currency: z
+      .enum(CURRENCIES)
+      .optional()
+      .describe('Of the prices and the transport; left out = the salon’s own'),
+    exchangeRate: z
+      .number()
+      .min(0.000001)
+      .max(1_000_000)
+      .optional()
+      .describe('The salon’s currency for one unit of `currency`, as written that day'),
+    shippingGrosze: deliveryMoney
+      .nullable()
+      .optional()
+      .describe('The transport of the whole delivery, shared by the pieces that have a price'),
+  })
+  .refine((d) => !d.shippingGrosze || d.items.some((i) => i.unitPriceGrosze != null), {
+    path: ['shippingGrosze'],
+    message: 'The transport needs at least one price',
+  });
 
 /** Task 436: the language of the stock CSV's columns. */
 export const stockCsvQuerySchema = z.object({
@@ -424,6 +453,35 @@ export const deliveryResultSchema = responseSchema(
   }),
 );
 
+/** N72: what the product cost in its deliveries, newest first. */
+export const purchasePricesSchema = responseSchema(
+  'PurchasePrices',
+  z.strictObject({
+    currency: z.string().describe('The salon’s currency, of `unitCostGrosze`'),
+    prices: z.array(
+      z.strictObject({
+        id: z.string(),
+        at: z.iso.datetime(),
+        date: z.string().describe('The day in the salon’s own time, YYYY-MM-DD'),
+        supplier: z.string().nullable(),
+        quantity: z.number().int(),
+        unitPriceGrosze: z.number().int().describe('As on the invoice, in `priceCurrency`'),
+        priceCurrency: z.string(),
+        exchangeRate: z.number().nullable(),
+        unitCostGrosze: z
+          .number()
+          .int()
+          .describe('One piece with its part of the transport, in the salon’s currency'),
+        changePercent: z
+          .number()
+          .nullable()
+          .describe('Against the delivery before; null for the first one'),
+      }),
+    ),
+  }),
+);
+
+export type PurchasePricesResponse = z.infer<typeof purchasePricesSchema>;
 export type StocktakeResponse = z.infer<typeof stocktakeResultSchema>;
 export type DeliveryResponse = z.infer<typeof deliveryResultSchema>;
 export type StockHistoryResponse = z.infer<typeof stockHistorySchema>;

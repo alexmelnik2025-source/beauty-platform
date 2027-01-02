@@ -12782,7 +12782,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/products/delivery": {
       "post": {
-        "description": "Task 475. Owners and managers. Each number is added to what is in stock and written to \"Historia magazynu\" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then.",
+        "description": "Task 475. Owners and managers. Each number is added to what is in stock and written to \"Historia magazynu\" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it.",
         "operationId": "ProductsController_delivery",
         "parameters": [
           {
@@ -12825,6 +12825,43 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 100000
+                        },
+                        "unitPriceGrosze": {
+                          "description": "One piece as on the invoice, without VAT, in `currency`",
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 10000000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "lotCode": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "expiresOn": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -12832,6 +12869,71 @@
                         "quantity"
                       ]
                     }
+                  },
+                  "supplier": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "currency": {
+                    "description": "Of the prices and the transport; left out = the salon’s own",
+                    "type": "string",
+                    "enum": [
+                      "PLN",
+                      "EUR",
+                      "CZK",
+                      "HUF",
+                      "RON",
+                      "SEK",
+                      "DKK",
+                      "NOK",
+                      "CHF",
+                      "GBP",
+                      "ALL",
+                      "TRY",
+                      "MKD",
+                      "RSD",
+                      "BAM",
+                      "MDL",
+                      "UAH",
+                      "GEL",
+                      "AMD",
+                      "AZN",
+                      "KZT",
+                      "KGS",
+                      "UZS",
+                      "TJS",
+                      "TMT",
+                      "BYN",
+                      "RUB",
+                      "USD"
+                    ]
+                  },
+                  "exchangeRate": {
+                    "description": "The salon’s currency for one unit of `currency`, as written that day",
+                    "type": "number",
+                    "minimum": 0.000001,
+                    "maximum": 1000000
+                  },
+                  "shippingGrosze": {
+                    "description": "The transport of the whole delivery, shared by the pieces that have a price",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -12859,6 +12961,51 @@
           }
         ],
         "summary": "\"Przyjmij dostawę\": add the pieces that arrived, for many products at once",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}/purchase-prices": {
+      "get": {
+        "description": "N72. Owners, managers and whoever manages the shop. Only deliveries with a written price, newest first, at most 50; the cost includes the part of the transport and the rate of that day.",
+        "operationId": "ProductsController_purchasePrices",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "productId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasePrices"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What one piece cost in the last deliveries",
         "tags": [
           "products"
         ]
@@ -45480,9 +45627,8 @@
             "description": "YYYY-MM"
           },
           "currency": {
-            "nullable": true,
-            "description": "The currency of `costGrosze`",
-            "type": "string"
+            "type": "string",
+            "description": "The currency of `costGrosze`"
           },
           "costGrosze": {
             "type": "integer",
@@ -56965,6 +57111,86 @@
           "status",
           "windowFrom",
           "windowTo"
+        ],
+        "additionalProperties": false
+      },
+      "PurchasePrices": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "The salon’s currency, of `unitCostGrosze`"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "date": {
+                  "type": "string",
+                  "description": "The day in the salon’s own time, YYYY-MM-DD"
+                },
+                "supplier": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "unitPriceGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "As on the invoice, in `priceCurrency`"
+                },
+                "priceCurrency": {
+                  "type": "string"
+                },
+                "exchangeRate": {
+                  "nullable": true,
+                  "type": "number"
+                },
+                "unitCostGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "One piece with its part of the transport, in the salon’s currency"
+                },
+                "changePercent": {
+                  "nullable": true,
+                  "description": "Against the delivery before; null for the first one",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "at",
+                "date",
+                "supplier",
+                "quantity",
+                "unitPriceGrosze",
+                "priceCurrency",
+                "exchangeRate",
+                "unitCostGrosze",
+                "changePercent"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "currency",
+          "prices"
         ],
         "additionalProperties": false
       },

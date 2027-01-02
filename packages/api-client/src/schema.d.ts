@@ -2651,9 +2651,29 @@ export interface paths {
         put?: never;
         /**
          * "Przyjmij dostawę": add the pieces that arrived, for many products at once
-         * @description Task 475. Owners and managers. Each number is added to what is in stock and written to "Historia magazynu" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then.
+         * @description Task 475. Owners and managers. Each number is added to what is in stock and written to "Historia magazynu" as a delivery, in one transaction. A product that did not count its pieces starts counting with these. More than 100000 in stock → 409 STOCK_LIMIT; a product of another salon or a missing one → 404; nothing is changed then. N72: the supplier, prices, currency with its rate, transport, batch and expiry date may be added; a written price, with its part of the transport, becomes the purchase price of the product, and the delivery keeps it.
          */
         post: operations["ProductsController_delivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{orgId}/locations/{locationId}/products/{productId}/purchase-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What one piece cost in the last deliveries
+         * @description N72. Owners, managers and whoever manages the shop. Only deliveries with a written price, newest first, at most 50; the cost includes the part of the transport and the rate of that day.
+         */
+        get: operations["ProductsController_purchasePrices"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10861,7 +10881,7 @@ export interface components {
             /** @description YYYY-MM */
             month: string;
             /** @description The currency of `costGrosze` */
-            currency: string | null;
+            currency: string;
             /** @description Cost of materials of the month: every piece once, on the day it was taken for work. Undone in the same month it disappears; undone later it lowers the month it was undone in */
             costGrosze: number;
             /** @description Pieces that stand, but had no purchase price (or one in another currency) */
@@ -13706,6 +13726,27 @@ export interface components {
             windowFrom: string | null;
             /** @description HH:MM in the salon time zone; null = whole day */
             windowTo: string | null;
+        };
+        PurchasePrices: {
+            /** @description The salon’s currency, of `unitCostGrosze` */
+            currency: string;
+            prices: {
+                id: string;
+                /** Format: date-time */
+                at: string;
+                /** @description The day in the salon’s own time, YYYY-MM-DD */
+                date: string;
+                supplier: string | null;
+                quantity: number;
+                /** @description As on the invoice, in `priceCurrency` */
+                unitPriceGrosze: number;
+                priceCurrency: string;
+                exchangeRate: number | null;
+                /** @description One piece with its part of the transport, in the salon’s currency */
+                unitCostGrosze: number;
+                /** @description Against the delivery before; null for the first one */
+                changePercent: number | null;
+            }[];
         };
         PushPublicKey: {
             /** @description null: push messages are off on this server */
@@ -21467,7 +21508,21 @@ export interface operations {
                         /** Format: uuid */
                         productId: string;
                         quantity: number;
+                        /** @description One piece as on the invoice, without VAT, in `currency` */
+                        unitPriceGrosze?: number | null;
+                        lotCode?: string | null;
+                        expiresOn?: string | null;
                     }[];
+                    supplier?: string | null;
+                    /**
+                     * @description Of the prices and the transport; left out = the salon’s own
+                     * @enum {string}
+                     */
+                    currency?: "PLN" | "EUR" | "CZK" | "HUF" | "RON" | "SEK" | "DKK" | "NOK" | "CHF" | "GBP" | "ALL" | "TRY" | "MKD" | "RSD" | "BAM" | "MDL" | "UAH" | "GEL" | "AMD" | "AZN" | "KZT" | "KGS" | "UZS" | "TJS" | "TMT" | "BYN" | "RUB" | "USD";
+                    /** @description The salon’s currency for one unit of `currency`, as written that day */
+                    exchangeRate?: number;
+                    /** @description The transport of the whole delivery, shared by the pieces that have a price */
+                    shippingGrosze?: number | null;
                 };
             };
         };
@@ -21478,6 +21533,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockDelivery"];
+                };
+            };
+        };
+    };
+    ProductsController_purchasePrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: string;
+                productId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasePrices"];
                 };
             };
         };

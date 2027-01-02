@@ -895,6 +895,7 @@ model Location {
   products            Product[]
   archivedStockProducts ArchivedStockProduct[]
   internalUses        StockInternalUse[]
+  stockDeliveries     StockDelivery[]
   productSales        ProductSale[]
   counterSales        CounterSale[]
   productReservations ProductReservation[]
@@ -2810,6 +2811,7 @@ model Product {
   visitUses      VisitUsedProduct[]
   sales          ProductSale[]
   internalUses   StockInternalUse[]
+  deliveryLines  StockDeliveryLine[]
   reservations   ProductReservation[]
   nextVisits     NextVisitProduct[]
   stockMovements StockMovement[]
@@ -3061,6 +3063,8 @@ model StockMovement {
   quantityAfter   Int?              @map("quantity_after")
   /// Task 443: why the pieces were written off, in the salon's own words.
   note            String?
+  /// N72: what a delivery cost, in the salon's currency; null = the price was not known then.
+  costGrosze      BigInt?           @map("cost_grosze")
   createdByUserId String?           @map("created_by_user_id") @db.Uuid
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -3070,10 +3074,55 @@ model StockMovement {
 
   baseStockOutbox BaseStockOutbox?
   internalUse     StockInternalUse?
+  deliveryLine    StockDeliveryLine?
 
   @@index([productId, createdAt])
   @@index([archivedProductId, createdAt])
   @@map("stock_movement")
+}
+
+/// N72: one delivery with what was written about it. Only the number of pieces is ever required.
+model StockDelivery {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  locationId      String   @map("location_id") @db.Uuid
+  supplier        String?
+  /// Of the prices and the transport below; the rate turns them into the salon's currency.
+  currency        String   @db.Char(3)
+  /// null = the salon's own currency.
+  exchangeRate    Decimal? @map("exchange_rate") @db.Decimal(14, 6)
+  shippingGrosze  Int?     @map("shipping_grosze")
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  location Location            @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  lines    StockDeliveryLine[]
+
+  @@index([locationId, createdAt])
+  @@map("stock_delivery")
+}
+
+model StockDeliveryLine {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  deliveryId      String    @map("delivery_id") @db.Uuid
+  movementId      String    @unique @map("movement_id") @db.Uuid
+  /// null when the product was removed from the list later.
+  productId       String?   @map("product_id") @db.Uuid
+  name            String
+  quantity        Int
+  /// As on the invoice, in the delivery's currency, without VAT.
+  unitPriceGrosze Int?      @map("unit_price_grosze")
+  /// One piece with its part of the transport, in the salon's currency.
+  unitCostGrosze  Int?      @map("unit_cost_grosze")
+  lotCode         String?   @map("lot_code")
+  expiresOn       DateTime? @map("expires_on") @db.Date
+
+  delivery StockDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  movement StockMovement @relation(fields: [movementId], references: [id], onDelete: Cascade)
+  product  Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([deliveryId])
+  @@index([productId])
+  @@map("stock_delivery_line")
 }
 
 /// N70 "Do pracy": what left the shelf for work, for whom and at which purchase price of that day.

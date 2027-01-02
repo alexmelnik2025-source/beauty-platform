@@ -150,6 +150,7 @@ GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/export.csv
 GET /v1/organizations/:orgId/locations/:locationId/gift-vouchers/uses.csv
 GET /v1/organizations/:orgId/locations/:locationId/legal-templates
+GET /v1/organizations/:orgId/locations/:locationId/products/:productId/purchase-prices
 GET /v1/organizations/:orgId/locations/:locationId/products/:productId/stock-history
 GET /v1/organizations/:orgId/locations/:locationId/products/export.csv
 GET /v1/organizations/:orgId/locations/:locationId/products/internal-use

@@ -46,7 +46,7 @@ export const internalUsesSchema = responseSchema(
   'InternalUses',
   z.strictObject({
     month: z.string().describe('YYYY-MM'),
-    currency: z.string().nullable().describe('The currency of `costGrosze`'),
+    currency: z.string().describe('The currency of `costGrosze`'),
     costGrosze: z
       .number()
       .int()
