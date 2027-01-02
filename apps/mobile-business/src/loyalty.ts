@@ -1,6 +1,7 @@
 import type { EarnRows, EarnService } from './earnRules';
 import { moneyLocale } from './money';
 import type {
+  LoyaltyAccount,
   LoyaltyProgram,
   LoyaltyProgramSave,
   LoyaltyReward,
@@ -17,7 +18,32 @@ import { fill, type Dictionary } from './i18n';
  * cabinet. No React Native here — tested in Vitest (test/loyalty.test.ts).
  */
 
-const INTL_LOCALE = { pl: 'pl-PL', uk: 'uk-UA', ru: 'ru-RU', en: 'en-GB' } as const;
+const INTL_LOCALE = {
+  pl: 'pl-PL',
+  uk: 'uk-UA',
+  ru: 'ru-RU',
+  en: 'en-GB',
+  lt: 'lt-LT',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+  pt: 'pt-PT',
+  lv: 'lv-LV',
+  et: 'et-EE',
+  cs: 'cs-CZ',
+  sk: 'sk-SK',
+  nl: 'nl-NL',
+  ro: 'ro-RO',
+  bg: 'bg-BG',
+  hr: 'hr-HR',
+  sl: 'sl-SI',
+  da: 'da-DK',
+  sv: 'sv-SE',
+  fi: 'fi-FI',
+  el: 'el-GR',
+  hu: 'hu-HU',
+} as const;
 
 /** Owners and managers only (the API says the same: staff never create stamps or points). */
 export function mayManageLoyalty(role: 'owner' | 'manager' | 'staff'): boolean {
@@ -357,4 +383,28 @@ function loyaltyFormatter(currency: string, locale: DayLocale, minimumFractionDi
 
 export function loyaltyMoney(value: number, currency: string, locale: DayLocale) {
   return loyaltyFormatter(currency, locale, 0).format(value);
+}
+
+/**
+ * The program has one set of numbers for every currency of the company's branches, not converted
+ * (owner 01.01.2027): "20 zł / 20 €", "zł / EUR".
+ */
+export const inCurrencies = (
+  currencies: readonly string[],
+  text: (currency: string) => string,
+): string => currencies.map(text).join(' / ');
+
+type Balances = Pick<
+  LoyaltyAccount,
+  'currency' | 'balance' | 'lifetimeEarned' | 'transactions' | 'accounts'
+>;
+
+/** The client's balance in the currency of the branch now open; the others are only shown. */
+export function accountIn<A extends Balances>(account: A, currency: string | undefined): A {
+  if (!currency || !Array.isArray(account?.accounts)) return account;
+  const own = account.accounts.find((a) => a.currency === currency);
+  return {
+    ...account,
+    ...(own ?? { currency, balance: 0, lifetimeEarned: 0, transactions: [] }),
+  };
 }

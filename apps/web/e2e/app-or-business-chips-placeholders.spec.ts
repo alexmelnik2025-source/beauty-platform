@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { LOCALES } from '../../mobile-business/src/i18n';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { auditBase, installAuditSession } from './audit-business';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -63,7 +64,7 @@ for (const width of [320, 390]) {
       );
       await page.getByRole('button', { name: pl.language + ': Polski' }).click();
       const options = page.getByRole('group', { name: pl.language }).getByRole('button');
-      await expect(options).toHaveCount(4);
+      await expect(options).toHaveCount(LOCALES.length);
       for (const option of await options.all()) await expectCentered(option);
     });
 

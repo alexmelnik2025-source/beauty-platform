@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Vi viser dig saloner i nærheden.",
+    "NSPhotoLibraryUsageDescription": "Tilføj billeder til din tid for at vise salonen det ønskede resultat."
+  }
+}

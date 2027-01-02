@@ -1,0 +1,7 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "Aplikacija najde salon na zemljevidu po naslovu.",
+    "NSCameraUsageDescription": "Skenirajte črtne kode izdelkov in kode QR ob prevzemu naročil.",
+    "NSPhotoLibraryUsageDescription": "Izberite fotografije za stran za rezervacije, profile ekipe, portfelje, storitve, izdelke in ponudbo pijač."
+  }
+}

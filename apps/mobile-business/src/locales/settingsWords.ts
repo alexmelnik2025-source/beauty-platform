@@ -1,5 +1,3 @@
-import type { Locale } from '../api';
-
 /** Words of the salon settings screens: the save bar, booking rules, questions, languages, texts. */
 const pl = {
   saveAsk: 'Zapisać zmiany?',
@@ -447,4 +445,5 @@ const uk: SettingsWords = {
   },
 };
 
-export const settingsWords: Record<Locale, SettingsWords> = { pl, en, uk, ru };
+// The newer languages keep these words in their own files.
+export const settingsWords: Record<'pl' | 'en' | 'uk' | 'ru', SettingsWords> = { pl, en, uk, ru };

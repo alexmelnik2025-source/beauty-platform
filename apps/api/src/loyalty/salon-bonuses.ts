@@ -43,13 +43,7 @@ export async function bonusAllocation(
   balance: number,
 ) {
   const zero = { service: 0, products: 0 };
-  if (
-    !program.enabled ||
-    visit.location.currency !== 'PLN' ||
-    balance <= 0 ||
-    balance < program.minimumBalanceGrosze
-  )
-    return zero;
+  if (!program.enabled || balance <= 0 || balance < program.minimumBalanceGrosze) return zero;
   const [sales, vouchers] = await Promise.all([
     db.productSale.findMany({
       where: { appointmentId: visit.id },
@@ -61,10 +55,11 @@ export async function bonusAllocation(
     }),
   ]);
   const servicePrice = visit.priceGrosze - visit.discountGrosze;
+  const voucherPaid = vouchers._sum.amountGrosze ?? 0;
   const eligibleService =
     program.spendServices &&
     (!program.spendServiceIds.length || program.spendServiceIds.includes(visit.serviceId))
-      ? Math.max(0, servicePrice - (vouchers._sum.amountGrosze ?? 0))
+      ? Math.max(0, servicePrice - voucherPaid)
       : 0;
   let products = 0;
   let eligibleProducts = 0;
@@ -83,5 +78,10 @@ export async function bonusAllocation(
     Math.floor(((servicePrice + products) * program.spendPercent) / 100),
   );
   const service = Math.min(eligibleService, cap);
-  return { service, products: Math.min(eligibleProducts, cap - service) };
+  // What the vouchers paid over the service went for the products: they cost that much less now.
+  const productsDue = products - Math.max(0, voucherPaid - servicePrice);
+  return {
+    service,
+    products: Math.max(0, Math.min(eligibleProducts, cap - service, productsDue)),
+  };
 }

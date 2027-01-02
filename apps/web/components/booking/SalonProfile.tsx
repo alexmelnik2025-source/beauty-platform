@@ -31,7 +31,7 @@ function useProfileLabels() {
   const { t, locale } = useI18n();
   const dayName = (weekday: number) => {
     const name = t.weekdays[weekday - 1]!;
-    return locale === 'en' || locale === 'tr' ? name : name.toLowerCase();
+    return ['en', 'tr', 'de'].includes(locale) ? name : name.toLowerCase();
   };
   return { t, dayName };
 }

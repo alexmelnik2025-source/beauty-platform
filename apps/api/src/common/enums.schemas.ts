@@ -74,7 +74,34 @@ export const specialtySchema = z.enum([
 ] satisfies Specialty[]);
 
 /** Interface and email languages. */
-export const localeSchema = z.enum(['pl', 'uk', 'ru', 'en', 'tr', 'sq'] satisfies Locale[]);
+export const localeSchema = z.enum([
+  'pl',
+  'uk',
+  'ru',
+  'en',
+  'tr',
+  'sq',
+  'lt',
+  'de',
+  'fr',
+  'es',
+  'it',
+  'pt',
+  'lv',
+  'et',
+  'cs',
+  'sk',
+  'nl',
+  'ro',
+  'bg',
+  'hr',
+  'sl',
+  'da',
+  'sv',
+  'fi',
+  'el',
+  'hu',
+] satisfies Locale[]);
 
 export const appointmentStatusSchema = z.enum([
   'held',

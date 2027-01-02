@@ -1,6 +1,7 @@
 import { Children, isValidElement, useState, type ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { ApiError, BusinessApi, type StaffAlertSettings } from '../src/api';
+import { DICTIONARIES } from '../src/i18n';
 import { en } from '../src/locales/en';
 import { ru } from '../src/locales/ru';
 import { uk } from '../src/locales/uk';
@@ -47,7 +48,7 @@ function controls(node: ReactNode): Control[] {
 
 function setup(locale: keyof typeof alertSettingsWords = 'pl') {
   const words = alertSettingsWords[locale];
-  const t = { pl, en, uk, ru }[locale];
+  const t = { ...DICTIONARIES, pl, en, uk, ru }[locale];
   const api = new BusinessApi('', { get: vi.fn(), set: vi.fn() });
   const read = vi.spyOn(api, 'getStaffAlertSettings').mockResolvedValue(server);
   const write = vi.spyOn(api, 'saveStaffAlertSettings');

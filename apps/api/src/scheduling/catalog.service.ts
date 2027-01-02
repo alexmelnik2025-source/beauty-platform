@@ -712,5 +712,32 @@ export class CatalogService {
 
 /** The language clients are spoken to in for an interface locale; none for tr/sq (not listed). */
 function spokenLocale(locale: Locale): Language[] {
-  return (['pl', 'uk', 'ru', 'en'] as const).filter((l) => l === locale);
+  return (
+    [
+      'pl',
+      'uk',
+      'ru',
+      'en',
+      'lt',
+      'de',
+      'fr',
+      'es',
+      'it',
+      'pt',
+      'lv',
+      'et',
+      'cs',
+      'sk',
+      'nl',
+      'ro',
+      'bg',
+      'hr',
+      'sl',
+      'da',
+      'sv',
+      'fi',
+      'el',
+      'hu',
+    ] as const
+  ).filter((l) => l === locale);
 }

@@ -85,7 +85,16 @@ const toggle = <T,>(list: T[], value: T, on: boolean): T[] =>
  * if the salon wants, only for clients back within N days of their previous paid visit.
  * The server picks the best matching rule for each visit; saved as a whole list.
  */
-export function BonusRulesForm({ org, base }: { org: string; base: string }) {
+export function BonusRulesForm({
+  org,
+  base,
+  currency,
+}: {
+  org: string;
+  base: string;
+  /** The short sign of the salon's currency. */
+  currency: string;
+}) {
   const { t } = useI18n();
   const [rows, setRows] = useState<Row[]>([]);
   const [staff, setStaff] = useState<{ id: string; displayName: string }[]>([]);
@@ -242,7 +251,7 @@ export function BonusRulesForm({ org, base }: { org: string; base: string }) {
               {fieldError(i, 'multiplier')}
             </label>
             <label className="field" style={{ width: 100 }}>
-              <span>{t.loyalty.bonusExtra}</span>
+              <span>{fill(t.loyalty.bonusExtra, { currency })}</span>
               <input
                 type="number"
                 min={0}

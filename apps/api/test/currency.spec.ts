@@ -143,6 +143,12 @@ describe('currency of a location', () => {
 
   it('is shown with the prices on the booking page, in the booking steps, calendar and emails', async () => {
     await publishMarket(ctx, 'DE', 'EUR', 'Europe/Berlin');
+    // A salon with prices cannot change its currency (eu-salon-countries.spec.ts): this one
+    // opened in Germany.
+    await ctx.prisma.location.update({
+      where: { id: locationId },
+      data: { country: 'DE', currency: 'EUR' },
+    });
     const saved = await setCurrency('EUR', 200, 'DE');
     expect(saved.body.currency).toBe('EUR');
 
@@ -231,9 +237,9 @@ describe('currency of a location', () => {
     expect(plain(formatMoney(4500, 'EUR', 'pl-PL'))).toBe('45,00 €');
     expect(currencySign('PLN')).toBe('zł');
     expect(currencySign('CZK')).toBe('CZK');
-    expect(bonusReceipt('en', 'Studio', 400, 1250)).toBe(
+    expect(bonusReceipt('en', 'Studio', 400, 1250, 'PLN')).toBe(
       'You earned 4,00\u00a0zł in bonuses at Studio. Your balance is 12,50\u00a0zł.',
     );
-    expect(bonusReceipt('ru', 'Studio', 400, 1250)).toContain('4,00\u00a0zł бонусами');
+    expect(bonusReceipt('ru', 'Studio', 400, 1250, 'PLN')).toContain('4,00\u00a0zł бонусами');
   });
 });

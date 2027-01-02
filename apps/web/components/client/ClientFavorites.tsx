@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { OpenNow } from '@/components/OpenNow';
 import { api, ApiError } from '@/lib/api';
 import { errorText, useI18n } from '@/lib/i18n';
+import { useOnReturn } from '@/lib/on-return';
 import type { ClientFavorites as Favorites, FavoriteSalon } from '@/lib/types';
-import { ErrorBox, FieldError, Spinner } from '../ui';
+import { FieldError, RetryBox, Spinner } from '../ui';
 
 /**
  * Task 404: "Ulubione" in "Moje wizyty" on the site, as in the client app (task 61): the saved
@@ -22,14 +23,28 @@ export function ClientFavorites({ onSignedOut }: { onSignedOut: () => void }) {
   // under that salon's buttons, not as a line above the list.
   const [removeError, setRemoveError] = useState<{ slug: string; text: string } | null>(null);
 
-  useEffect(() => {
-    api<Favorites>('/v1/client/favorites', { auth: false })
-      .then((res) => setItems(res.items))
-      .catch((err) => {
-        if (err instanceof ApiError && err.status === 401) onSignedOut();
-        else setError(errorText(t, err));
-      });
+  // Only the latest answer counts; once the tab is closed, none does.
+  const latest = useRef(0);
+  const load = useCallback(async () => {
+    const request = ++latest.current;
+    try {
+      const res = await api<Favorites>('/v1/client/favorites', { auth: false });
+      if (request !== latest.current) return;
+      setItems(res.items);
+      setError('');
+    } catch (err) {
+      if (request !== latest.current) return;
+      if (err instanceof ApiError && err.status === 401) onSignedOut();
+      else setError(errorText(t, err));
+    }
   }, [t, onSignedOut]);
+  useEffect(() => {
+    void load();
+    return () => {
+      latest.current++;
+    };
+  }, [load]);
+  useOnReturn(load);
 
   async function remove(slug: string) {
     setBusy(slug);
@@ -39,6 +54,8 @@ export function ClientFavorites({ onSignedOut }: { onSignedOut: () => void }) {
         method: 'DELETE',
         auth: false,
       });
+      // A list read before the removal must not bring the salon back.
+      latest.current++;
       setItems((list) => (list ?? []).filter((s) => s.slug !== slug));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) onSignedOut();
@@ -48,10 +65,11 @@ export function ClientFavorites({ onSignedOut }: { onSignedOut: () => void }) {
     }
   }
 
-  if (items === null) return error ? <ErrorBox>{error}</ErrorBox> : <Spinner />;
+  // A failed refresh keeps the salons already shown.
+  if (items === null)
+    return error ? <RetryBox onRetry={() => void load()}>{error}</RetryBox> : <Spinner />;
   return (
     <section className="stack" aria-label={t.favorites.tab}>
-      <ErrorBox>{error}</ErrorBox>
       {items.length === 0 ? <p className="note">{t.favorites.empty}</p> : null}
       <ul className="list">
         {items.map((salon) => (

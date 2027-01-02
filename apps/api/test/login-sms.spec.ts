@@ -104,7 +104,7 @@ it('uses email for sign-in when the only SMS transport is the development log', 
   await ctx.http().post('/v1/auth/code/verify').send({ phone, code }).expect(200);
 });
 
-it('fits the six supported languages into one SMS each, using the account language', async () => {
+it('fits every supported language into one SMS each, using the account language', async () => {
   const prefixes = {
     pl: 'Kod logowania',
     uk: 'Код входу',
@@ -112,9 +112,15 @@ it('fits the six supported languages into one SMS each, using the account langua
     en: 'Salon app',
     tr: 'Salon uygulaması',
     sq: 'Kodi i hyrjes',
+    lt: 'Prisijungimo prie salono',
+    de: 'Anmeldecode',
+    fr: 'Code de connexion',
+    es: 'Código de acceso a la app',
+    it: 'Codice di accesso',
+    pt: 'Código de acesso à aplicação',
   };
   for (const locale of Object.keys(prefixes) as (keyof typeof prefixes)[]) {
-    const number = `+4860020020${ctx.sms.sent.length}`;
+    const number = `+48600200${200 + ctx.sms.sent.length}`;
     await ctx.prisma.user.create({
       data: {
         phone: number,

@@ -40,6 +40,13 @@ describe('"Refer a friend" card in My bonuses', () => {
     }
   });
 
+  it('names the number in both currencies when the branches differ, and a friend in their own', () => {
+    const both = { ...referral, currencies: ['PLN', 'EUR'] };
+    expect(referralTerms(both, 'PLN', 'pl')).toMatch(/Ty — 20\szł \/ 20(,00)?\s€ w bonusach/);
+    const came = { ...referral.friends[0]!, currency: 'EUR' };
+    expect(JSON.stringify(referralFriend(came, 'PLN', 'pl'))).toMatch(/20(,00)?\s€/);
+  });
+
   it('builds the share text with the salon, the code, the discount and the booking link', () => {
     const content = referralShare(referral, 'GESTALT Barbershop', url, 'pl');
     expect(content).toEqual({

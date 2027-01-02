@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { fill } from '../../mobile-business/src/i18n';
 import { openMessageRow } from './message-row';
 import { pl } from '../../mobile-business/src/locales/pl';
 import { openBusinessMenu, serveApp } from './mobile-app';
@@ -109,7 +110,7 @@ test('release validates the note and retries only the failed client list read', 
   });
   await openBusinessMenu(page, pl.guard.open);
   await page.getByRole('button', { name: pl.guard.releaseOne.replace('{name}', name) }).click();
-  const note = page.getByRole('textbox', { name: pl.guard.note });
+  const note = page.getByRole('textbox', { name: fill(pl.guard.note, { currency: 'zł' }) });
   const submit = page.getByRole('button', { name: pl.guard.releaseYes, exact: true });
   await note.fill('X'.repeat(501));
   await expect(note).toHaveAccessibleDescription('! ' + pl.messages.badText);

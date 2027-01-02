@@ -1,8 +1,9 @@
 import type { PaymentMethod } from '../generated/prisma/client';
 
 /**
- * What the vouchers of `checkout` left to pay in another way. A part noted before the payment
- * ("Zapłać bonem") covers only the service; the one taken with the payment covers the products too.
+ * What the vouchers left to pay in another way. They cover the service first and then the products,
+ * as checkout counts the bill: the part noted before the payment ("Zapłać bonem") and the one taken
+ * with it.
  */
 function voucherParts(visit: {
   priceGrosze: number;
@@ -13,16 +14,21 @@ function voucherParts(visit: {
   const sum = (checkout: boolean) =>
     visit.voucherUses.reduce((s, use) => s + (use.checkout === checkout ? use.amountGrosze : 0), 0);
   const service = Math.max(0, visit.priceGrosze - visit.discountGrosze);
-  const before = Math.min(service, sum(false));
+  const noted = sum(false);
+  const before = Math.min(service, noted);
   const serviceDue = Math.max(0, service - before - visit.bonusServiceGrosze);
-  const taken = sum(true);
+  const taken = sum(true) + noted - before;
   return { service, before, serviceDue, taken, onService: Math.min(taken, serviceDue) };
 }
 
-/** The part of the service paid with a voucher together with another method, in one payment. */
-export const splitVoucherService = (
+/** The part of the service paid with vouchers beside another method: before the payment or with it. */
+export function splitVoucherService(
   visit: Parameters<typeof voucherParts>[0] & { checkoutMethod: string | null },
-) => (visit.checkoutMethod === 'voucher' ? 0 : voucherParts(visit).onService);
+) {
+  if (visit.checkoutMethod === 'voucher') return 0;
+  const { before, onService } = voucherParts(visit);
+  return before + onService;
+}
 
 /** The portion of a paid visit received at the till, excluding tips and prepaid tender. */
 export function visitTender(visit: {

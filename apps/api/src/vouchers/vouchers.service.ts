@@ -442,7 +442,8 @@ export class VouchersService {
         const [current] = await tx.$queryRaw<
           { status: string; locked: boolean; netGrosze: number }[]
         >`
-          SELECT status, price_grosze - discount_grosze AS "netGrosze", (bonus_service_grosze > 0 OR reserved_bonus_grosze > 0
+          SELECT status, price_grosze - discount_grosze AS "netGrosze", (bonus_service_grosze > 0 OR bonus_product_grosze > 0
+            OR reserved_bonus_grosze > 0
             OR checkout_method IS NOT NULL) AS locked
           FROM appointment
           WHERE id = ${visit.id}::uuid AND location_id = ${locationId}::uuid

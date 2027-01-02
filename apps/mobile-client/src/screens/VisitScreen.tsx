@@ -73,6 +73,71 @@ export const visitLabels = {
     rate: 'Vlerëso vizitën',
     again: 'Rezervo përsëri',
   },
+  lt: {
+    rate: 'Įvertinti vizitą',
+    again: 'Rezervuoti vėl',
+  },
+  de: {
+    rate: 'Termin bewerten',
+    again: 'Erneut buchen',
+  },
+  fr: {
+    rate: 'Noter le rendez-vous',
+    again: 'Réserver à nouveau',
+  },
+  es: {
+    rate: 'Valorar la cita',
+    again: 'Reservar otra vez',
+  },
+  it: {
+    rate: 'Valuta l’appuntamento',
+    again: 'Prenota di nuovo',
+  },
+  pt: {
+    rate: 'Avaliar a marcação',
+    again: 'Marcar novamente',
+  },
+  lv: { rate: 'Novērtēt vizīti', again: 'Rezervēt vēlreiz' },
+  et: {
+    rate: 'Hinda visiiti',
+    again: 'Broneeri uuesti',
+  },
+  cs: {
+    rate: 'Ohodnotit návštěvu',
+    again: 'Rezervovat znovu',
+  },
+  sk: {
+    rate: 'Ohodnotiť návštevu',
+    again: 'Rezervovať znova',
+  },
+  nl: { rate: 'Afspraak beoordelen', again: 'Opnieuw boeken' },
+  ro: {
+    rate: 'Evaluează programarea',
+    again: 'Rezervă din nou',
+  },
+  bg: {
+    rate: 'Оценете посещението',
+    again: 'Запазете отново',
+  },
+  hr: { rate: 'Ocijeni termin', again: 'Rezerviraj ponovno' },
+  sl: { rate: 'Oceni termin', again: 'Rezerviraj znova' },
+  da: { rate: 'Bedøm besøget', again: 'Book igen' },
+  sv: {
+    rate: 'Betygsätt besöket',
+    again: 'Boka igen',
+  },
+  fi: {
+    rate: 'Arvostele käynti',
+    again: 'Varaa uudelleen',
+  },
+  el: {
+    rate: 'Αξιολόγηση',
+    again: 'Νέα κράτηση',
+  },
+  hu: {
+    rate: 'Látogatás értékelése',
+    again: 'Új foglalás',
+  },
 } satisfies Record<Locale, Record<'rate' | 'again', string>>;
 
 export function visitDrink(visit: ClientAppointment, t: Dictionary) {
@@ -506,6 +571,7 @@ function VisitDetails(props: VisitScreenProps) {
         api={api}
         locale={locale}
         t={t}
+        currency={details.currency}
         quoted={details.availableBonusGrosze ?? 0}
         selected={details.reservedBonusGrosze ?? 0}
         paid={details.paidBonusGrosze}
