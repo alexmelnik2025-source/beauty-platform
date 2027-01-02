@@ -20288,7 +20288,7 @@
     },
     "/v1/public/shop/products": {
       "get": {
-        "description": "Task Q3. A card is listed while at least one salon open for online booking sells it in the \"Sklep\" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.",
+        "description": "Use cursor=start for the first compact page. Search, sort and offer filters also select compact cards: one best offer (available first, then cheapest), distinct sellerCount and full-result facets. Unfiltered legacy numbered lists retain all offers. The product detail always includes all public offers.",
         "operationId": "PublicShopController_list",
         "parameters": [
           {
@@ -20352,11 +20352,79 @@
             }
           },
           {
-            "name": "q",
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "start or nextCursor from the preceding response, without page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxPriceGrosze",
             "required": false,
             "in": "query",
             "schema": {
-              "example": "pomada",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "type": "number"
+            }
+          },
+          {
+            "name": "minPriceGrosze",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 2147483647,
+              "type": "number"
+            }
+          },
+          {
+            "name": "available",
+            "required": false,
+            "in": "query",
+            "description": "Only orderable offers after reservations and shop pauses when true",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "salon",
+            "required": false,
+            "in": "query",
+            "description": "Salon slug",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brand",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "name",
+                "priceAsc",
+                "priceDesc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Brand, name and variant words in any order, or exact EAN",
+            "schema": {
               "type": "string"
             }
           }
@@ -20373,7 +20441,7 @@
             }
           }
         },
-        "summary": "The \"Sklep\" tab: every product some salon sells online, with all the salons offering it",
+        "summary": "Search the public Market catalogue",
         "tags": [
           "public"
         ]
@@ -47094,6 +47162,12 @@
                     "additionalProperties": false
                   },
                   "description": "Cheapest first; available ones first"
+                },
+                "sellerCount": {
+                  "description": "Distinct matching sellers. In cursor mode offers contains only the best match.",
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -47109,6 +47183,120 @@
               ],
               "additionalProperties": false
             }
+          },
+          "nextCursor": {
+            "description": "Repeat the same filters with this cursor. Null at the end.",
+            "nullable": true,
+            "type": "string"
+          },
+          "facets": {
+            "description": "Distinct matching cards across all pages and matching offer price range",
+            "type": "object",
+            "properties": {
+              "categories": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "category": {
+                      "type": "string",
+                      "enum": [
+                        "hair_care",
+                        "styling",
+                        "beard",
+                        "skin_care",
+                        "tools",
+                        "accessories",
+                        "gifts",
+                        "other"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "category",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "brands": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "brand": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "brand",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "salons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "name",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "available": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "minPriceGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "maxPriceGrosze": {
+                "nullable": true,
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "categories",
+              "brands",
+              "salons",
+              "available",
+              "minPriceGrosze",
+              "maxPriceGrosze"
+            ],
+            "additionalProperties": false
           },
           "total": {
             "type": "integer",

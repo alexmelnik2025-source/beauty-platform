@@ -4527,8 +4527,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The "Sklep" tab: every product some salon sells online, with all the salons offering it
-         * @description Task Q3. A card is listed while at least one salon open for online booking sells it in the "Sklep" tab and has it (counts no pieces, or has some left). Offers: available first, cheapest first. Offers include the salon’s fulfillment options and courier pricing.
+         * Search the public Market catalogue
+         * @description Use cursor=start for the first compact page. Search, sort and offer filters also select compact cards: one best offer (available first, then cheapest), distinct sellerCount and full-result facets. Unfiltered legacy numbered lists retain all offers. The product detail always includes all public offers.
          */
         get: operations["PublicShopController_list"];
         put?: never;
@@ -11363,7 +11363,31 @@ export interface components {
                         addressLine: string;
                     };
                 }[];
+                /** @description Distinct matching sellers. In cursor mode offers contains only the best match. */
+                sellerCount?: number;
             }[];
+            /** @description Repeat the same filters with this cursor. Null at the end. */
+            nextCursor?: string | null;
+            /** @description Distinct matching cards across all pages and matching offer price range */
+            facets?: {
+                categories: {
+                    /** @enum {string} */
+                    category: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
+                    count: number;
+                }[];
+                brands: {
+                    brand: string;
+                    count: number;
+                }[];
+                salons: {
+                    slug: string;
+                    name: string;
+                    count: number;
+                }[];
+                available: number;
+                minPriceGrosze: number | null;
+                maxPriceGrosze: number | null;
+            };
             /** @description Cards matching the filters, all pages */
             total: number;
             page: number;
@@ -21872,6 +21896,17 @@ export interface operations {
                 /** @description Only the offers of salons in this city */
                 city?: string;
                 category?: "hair_care" | "styling" | "beard" | "skin_care" | "tools" | "accessories" | "gifts" | "other";
+                /** @description start or nextCursor from the preceding response, without page */
+                cursor?: string;
+                maxPriceGrosze?: number;
+                minPriceGrosze?: number;
+                /** @description Only orderable offers after reservations and shop pauses when true */
+                available?: boolean;
+                /** @description Salon slug */
+                salon?: string;
+                brand?: string;
+                sort?: "name" | "priceAsc" | "priceDesc";
+                /** @description Brand, name and variant words in any order, or exact EAN */
                 q?: string;
             };
             header?: never;
