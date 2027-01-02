@@ -856,7 +856,7 @@ export class ProductsService {
       reservedPrice = reservation.unitPriceGrosze;
       recommendedById = reservation.recommendedById;
     }
-    const stockTaken = await takeStock(tx, product, input.quantity, userId);
+    const stockTaken = await takeStock(tx, product, input.quantity, userId, reservationId);
     const sale = await tx.productSale.create({
       data: {
         locationId,

@@ -1,3 +1,4 @@
+import { movement } from '../booking/sale-stock';
 import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
@@ -597,15 +598,7 @@ export class ShippingService {
             if (left < (held.get(product.id) ?? 0)) throw unavailable();
             await tx.product.update({ where: { id: product.id }, data: { stockQuantity: left } });
             await restoreRemainingLots(tx, product.id, plan);
-            await tx.stockMovement.create({
-              data: {
-                productId: product.id,
-                kind: 'sale',
-                change: -item.quantity,
-                quantityAfter: left,
-                createdByUserId: userId,
-              },
-            });
+            await movement(tx, product.id, 'sale', -item.quantity, left, userId);
           }
           await tx.productSale.create({
             data: {
