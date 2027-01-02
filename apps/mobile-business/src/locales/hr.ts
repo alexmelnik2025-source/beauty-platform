@@ -641,6 +641,10 @@ export const hr: Dictionary = {
       'Na ovom su terminu prodani proizvodi. Prvo ih uklonite (ako je termin plaćen, prije toga poništite plaćanje).',
   },
   clients: {
+    samePhone: 'Još jedna kartica ima isti broj telefona',
+    mergeCards: 'Spoji kartice',
+    mergeCheck: 'Provjerite je li to ista osoba. Ostat će kartica s adresom e-pošte.',
+    mergeConfirm: 'Potvrdi spajanje',
     guard: {
       rulesTitle: 'Pravila za klijenta',
       ruleSaved: 'Pravila za klijenta su spremljena.',
@@ -2348,6 +2352,7 @@ export const hr: Dictionary = {
       'membership.permissions_changed': 'Promijenjena ovlaštenja',
       'membership.removed': 'Osoba uklonjena iz tima',
       'customer.created': 'Dodan klijent',
+      'customer.merged': 'Kartice klijenta spojene',
       'customer.updated': 'Promijenjeni podaci klijenta',
       'customer.exported': 'Preuzeti podaci klijenta (GDPR)',
       'customer.anonymized': 'Izbrisani podaci klijenta (GDPR)',

@@ -649,6 +649,11 @@ export const es: Dictionary = {
       'Se vendieron productos en esta cita. Quítelos primero. Si la cita está pagada, antes debe anular el pago.',
   },
   clients: {
+    samePhone: 'Otra ficha tiene el mismo teléfono',
+    mergeCards: 'Unir fichas',
+    mergeCheck:
+      'Comprueba que sea la misma persona. Se conservará la ficha con correo electrónico.',
+    mergeConfirm: 'Confirmar unión',
     guard: {
       rulesTitle: 'Reglas de reserva del cliente',
       ruleSaved: 'Reglas de reserva del cliente guardadas.',
@@ -2491,6 +2496,7 @@ export const es: Dictionary = {
       'membership.permissions_changed': 'Permisos modificados',
       'membership.removed': 'Miembro retirado del equipo',
       'customer.created': 'Cliente añadido',
+      'customer.merged': 'Fichas de cliente unidas',
       'customer.updated': 'Datos del cliente modificados',
       'customer.exported': 'Datos del cliente descargados (RGPD)',
       'customer.anonymized': 'Datos del cliente borrados (RGPD)',

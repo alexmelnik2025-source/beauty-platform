@@ -639,6 +639,10 @@ export const sk: Dictionary = {
       'Pri návšteve sú predané produkty. Najprv ich odstráňte (ak je návšteva zaplatená, predtým zrušte platbu).',
   },
   clients: {
+    samePhone: 'Rovnaké telefónne číslo má ďalšia karta',
+    mergeCards: 'Zlúčiť karty',
+    mergeCheck: 'Overte, či ide o tú istú osobu. Zostane karta s e-mailom.',
+    mergeConfirm: 'Potvrdiť zlúčenie',
     guard: {
       rulesTitle: 'Pravidlá pre klienta',
       ruleSaved: 'Pravidlá pre klienta sú uložené.',
@@ -2347,6 +2351,7 @@ export const sk: Dictionary = {
       'membership.permissions_changed': 'Zmenené oprávnenia',
       'membership.removed': 'Osoba odstránená z tímu',
       'customer.created': 'Pridaný klient',
+      'customer.merged': 'Karty klienta zlúčené',
       'customer.updated': 'Zmenené údaje klienta',
       'customer.exported': 'Stiahnuté údaje klienta (GDPR)',
       'customer.anonymized': 'Vymazané údaje klienta (GDPR)',

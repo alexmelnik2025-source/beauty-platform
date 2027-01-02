@@ -644,6 +644,10 @@ export const lt: Dictionary = {
       'Vizito metu parduota prekių. Pirmiausia jas pašalinkite (jei vizitas apmokėtas – atšaukę mokėjimą).',
   },
   clients: {
+    samePhone: 'Kita kortelė turi tą patį telefono numerį',
+    mergeCards: 'Sujungti korteles',
+    mergeCheck: 'Patikrinkite, ar tai tas pats asmuo. Liks kortelė su el. paštu.',
+    mergeConfirm: 'Patvirtinti sujungimą',
     guard: {
       rulesTitle: 'Taisyklės klientui',
       ruleSaved: 'Taisyklės klientui išsaugotos.',
@@ -2467,6 +2471,7 @@ export const lt: Dictionary = {
       'membership.permissions_changed': 'Pakeistos teisės',
       'membership.removed': 'Žmogus pašalintas iš komandos',
       'customer.created': 'Pridėtas klientas',
+      'customer.merged': 'Kliento kortelės sujungtos',
       'customer.updated': 'Pakeisti kliento duomenys',
       'customer.exported': 'Atsisiųsti kliento duomenys (BDAR)',
       'customer.anonymized': 'Ištrinti kliento duomenys (BDAR)',

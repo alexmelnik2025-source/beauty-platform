@@ -653,6 +653,11 @@ export const nl: Dictionary = {
       'Bij deze afspraak zijn producten verkocht. Verwijder die eerst (bij een betaalde afspraak: nadat je de betaling hebt teruggedraaid).',
   },
   clients: {
+    samePhone: 'Een andere kaart heeft hetzelfde telefoonnummer',
+    mergeCards: 'Kaarten samenvoegen',
+    mergeCheck:
+      'Controleer of het om dezelfde persoon gaat. De kaart met het e-mailadres blijft behouden.',
+    mergeConfirm: 'Samenvoegen bevestigen',
     guard: {
       rulesTitle: 'Boekingsregels voor de klant',
       ruleSaved: 'Boekingsregels voor de klant opgeslagen.',
@@ -2380,6 +2385,7 @@ export const nl: Dictionary = {
       'membership.permissions_changed': 'Rechten gewijzigd',
       'membership.removed': 'Uit het team verwijderd',
       'customer.created': 'Klant toegevoegd',
+      'customer.merged': 'Klantkaarten samengevoegd',
       'customer.updated': 'Klantgegevens gewijzigd',
       'customer.exported': 'Klantgegevens gedownload (AVG)',
       'customer.anonymized': 'Klantgegevens gewist (AVG)',

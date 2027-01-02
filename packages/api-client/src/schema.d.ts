@@ -1940,6 +1940,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{orgId}/customers/{customerId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review phone-only and email cards with the same number */
+        get: operations["CustomersController_previewMerge"];
+        put?: never;
+        /** Merge a reviewed pair into the card with email */
+        post: operations["CustomersController_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{orgId}/customers/{customerId}": {
         parameters: {
             query?: never;
@@ -8937,6 +8955,50 @@ export interface components {
             version: number;
             createdAt: string;
         }[];
+        CustomerMergePreview: {
+            pairs: {
+                keep: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    email: string | null;
+                    note: string | null;
+                    visits: number;
+                    vouchers: number;
+                    bonuses: {
+                        currency: string;
+                        balance: number;
+                    }[];
+                };
+                move: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    email: string | null;
+                    note: string | null;
+                    visits: number;
+                    vouchers: number;
+                    bonuses: {
+                        currency: string;
+                        balance: number;
+                    }[];
+                };
+                confirmation: {
+                    /** Format: uuid */
+                    sourceId: string;
+                    /** Format: uuid */
+                    targetId: string;
+                    sourceVersion: number;
+                    targetVersion: number;
+                    phone: string;
+                    email: string;
+                };
+            }[];
+        };
+        CustomerMergeResult: {
+            /** Format: uuid */
+            id: string;
+        };
         CustomerSegments: {
             /** @description Clients with a birthday in the next 7 days (today included); null without the permission to see client contacts */
             birthdays: number | null;
@@ -18548,6 +18610,63 @@ export interface operations {
             };
         };
     };
+    CustomersController_previewMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerMergePreview"];
+                };
+            };
+        };
+    };
+    CustomersController_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: string;
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    sourceId: string;
+                    /** Format: uuid */
+                    targetId: string;
+                    sourceVersion: number;
+                    targetVersion: number;
+                    phone: string;
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerMergeResult"];
+                };
+            };
+        };
+    };
     CustomersController_get: {
         parameters: {
             query?: never;
@@ -18587,6 +18706,7 @@ export interface operations {
                     email?: string | null;
                     /** @enum {string} */
                     locale?: "pl" | "uk" | "ru" | "en" | "tr" | "sq" | "lt" | "de" | "fr" | "es" | "it" | "pt" | "lv" | "et" | "cs" | "sk" | "nl" | "ro" | "bg" | "hr" | "sl" | "da" | "sv" | "fi" | "el" | "hu";
+                    /** @description Up to 1000 characters or the current length of a longer merged note */
                     note?: string | null;
                     tags?: string[];
                     birthday?: string | null;

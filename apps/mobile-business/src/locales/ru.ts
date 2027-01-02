@@ -643,6 +643,10 @@ export const ru: Dictionary = {
       'В визите есть проданные товары. Сначала уберите их (если визит оплачен: после отмены оплаты).',
   },
   clients: {
+    samePhone: 'Ещё у одной карточки тот же телефон',
+    mergeCards: 'Объединить карточки',
+    mergeCheck: 'Убедитесь, что это один человек. Останется карточка с почтой.',
+    mergeConfirm: 'Подтвердить объединение',
     guard: {
       rulesTitle: 'Правила записи для клиента',
       ruleSaved: 'Правила записи сохранены.',
@@ -2347,6 +2351,7 @@ export const ru: Dictionary = {
       'membership.permissions_changed': 'Изменены права',
       'membership.removed': 'Человек удалён из команды',
       'customer.created': 'Добавлен клиент',
+      'customer.merged': 'Карточки клиента объединены',
       'customer.updated': 'Изменены данные клиента',
       'customer.exported': 'Скачаны данные клиента (RODO)',
       'customer.anonymized': 'Удалены данные клиента (RODO)',

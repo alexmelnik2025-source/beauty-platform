@@ -22,6 +22,7 @@ import { CounterSalesService } from './counter-sales.service';
 import { CustomersExportService } from './customers-export';
 import { CustomerPrivacyController } from './customer-privacy.controller';
 import { CustomerPrivacyService } from './customer-privacy.service';
+import { CustomerMergeService } from './customer-merge.service';
 import { CustomersService } from './customers.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
@@ -69,6 +70,7 @@ import { RebookReminderService } from './rebook-reminder.service';
     CalendarService,
     CustomerPrivacyService,
     CustomersService,
+    CustomerMergeService,
     CustomersExportService,
     NotificationsService,
     OutboxService,

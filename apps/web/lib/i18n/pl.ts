@@ -1155,6 +1155,7 @@ export const pl = {
       'membership.permissions_changed': 'Zmieniono uprawnienia',
       'membership.removed': 'Usunięto osobę z zespołu',
       'customer.created': 'Dodano klienta',
+      'customer.merged': 'Połączono karty klienta',
       'customer.updated': 'Zmieniono dane klienta',
       'customer.exported': 'Pobrano dane klienta (RODO)',
       'customer.anonymized': 'Usunięto dane klienta (RODO)',
@@ -1795,6 +1796,10 @@ export const pl = {
     },
   },
   clients: {
+    samePhone: 'Ten sam telefon ma jeszcze jedną kartę',
+    mergeCards: 'Połącz karty',
+    mergeCheck: 'Sprawdź, czy to ta sama osoba. Zostanie karta z adresem e-mail.',
+    mergeConfirm: 'Potwierdź połączenie',
     title: 'Klienci',
     search: 'Imię, telefon lub e-mail',
     add: 'Dodaj klienta',

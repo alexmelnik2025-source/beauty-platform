@@ -100,6 +100,8 @@ export type LocationCountry = components['schemas']['LocationCountries'][number]
 export type { LegalTemplates };
 export type Organization = components['schemas']['Organization'];
 export type StaffList = components['schemas']['StaffList'];
+type MergePreview = components['schemas']['CustomerMergePreview'];
+export type MergePair = MergePreview['pairs'][number];
 export type CustomerExport = components['schemas']['CustomerExport'];
 export type AnonymizedCustomer = components['schemas']['AnonymizedCustomer'];
 export type WorkingHours = components['schemas']['WorkingHours'];
@@ -2214,6 +2216,18 @@ export class BusinessApi {
       `/v1/organizations/${enc(orgId)}/customers/segments`,
       undefined,
       signal,
+    );
+  }
+
+  mergePreview(orgId: string, id: string, signal: AbortSignal) {
+    return this.authed<MergePreview>('GET', customerPath(orgId, id) + '/merge', undefined, signal);
+  }
+
+  mergeCards(orgId: string, id: string, confirmation: MergePair['confirmation']) {
+    return this.authed<components['schemas']['CustomerMergeResult']>(
+      'POST',
+      customerPath(orgId, id) + '/merge',
+      confirmation,
     );
   }
 

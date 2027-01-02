@@ -123,6 +123,22 @@ async function book(start: string, staffId = staffIds[0]) {
   return { holdId: h.body.holdId as string, manageToken: c.body.manageToken as string };
 }
 
+it('does not claim a salon card or its history with an unverified booking phone', async () => {
+  const old = await ctx.prisma.customer.create({
+    data: { organizationId: orgId, name: 'Ada', phone: '+48600100200', note: 'Private' },
+  });
+  const { holdId } = await book(at(day, 10));
+  const visit = await ctx.prisma.appointment.findUniqueOrThrow({
+    where: { id: holdId },
+    include: { customer: true },
+  });
+  expect(visit.customerId).not.toBe(old.id);
+  expect(visit.customer).toMatchObject({ email: CLIENT.email, note: null });
+  expect(
+    await ctx.prisma.customer.count({ where: { organizationId: orgId, phone: old.phone } }),
+  ).toBe(2);
+});
+
 const publicTimes = async (staffId = staffIds[0]) =>
   (
     await ctx

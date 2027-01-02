@@ -642,6 +642,11 @@ export const en: Dictionary = {
       'Products were sold at this visit. Remove them first (if the visit is paid, undo the payment before that).',
   },
   clients: {
+    samePhone: 'Another card has the same phone number',
+    mergeCards: 'Merge cards',
+    mergeCheck:
+      'Check that both cards belong to the same person. The card with email will be kept.',
+    mergeConfirm: 'Confirm merge',
     guard: {
       rulesTitle: 'Client booking rules',
       ruleSaved: 'Client booking rules saved.',
@@ -2346,6 +2351,7 @@ export const en: Dictionary = {
       'membership.permissions_changed': 'Permissions changed',
       'membership.removed': 'Removed from the team',
       'customer.created': 'Client added',
+      'customer.merged': 'Client cards merged',
       'customer.updated': 'Client details changed',
       'customer.exported': 'Client data downloaded (GDPR)',
       'customer.anonymized': 'Client data erased (GDPR)',

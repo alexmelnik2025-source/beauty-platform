@@ -641,6 +641,10 @@ export const da: Dictionary = {
       'Der er solgt varer i forbindelse med tiden. Fjern dem først (er tiden betalt, skal du fortryde betalingen inden).',
   },
   clients: {
+    samePhone: 'Et andet kort har samme telefonnummer',
+    mergeCards: 'Flet kort',
+    mergeCheck: 'Tjek, at det er samme person. Kortet med e-mailadressen bevares.',
+    mergeConfirm: 'Bekræft fletning',
     guard: {
       rulesTitle: 'Bookingregler for kunden',
       ruleSaved: 'Reglerne for kunden er gemt.',
@@ -2350,6 +2354,7 @@ export const da: Dictionary = {
       'membership.permissions_changed': 'Rettigheder ændret',
       'membership.removed': 'Person fjernet fra teamet',
       'customer.created': 'Kunde tilføjet',
+      'customer.merged': 'Kundekort flettet',
       'customer.updated': 'Kundens oplysninger ændret',
       'customer.exported': 'Kundens data hentet (GDPR)',
       'customer.anonymized': 'Kundens data slettet (GDPR)',

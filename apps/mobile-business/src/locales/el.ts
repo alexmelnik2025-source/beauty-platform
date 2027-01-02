@@ -653,6 +653,10 @@ export const el: Dictionary = {
       'Στο ραντεβού υπάρχουν προϊόντα που πωλήθηκαν. Αφαιρέστε τα πρώτα (αν έχει πληρωθεί, αναιρέστε πριν την πληρωμή).',
   },
   clients: {
+    samePhone: 'Μια άλλη καρτέλα έχει το ίδιο τηλέφωνο',
+    mergeCards: 'Συγχώνευση καρτελών',
+    mergeCheck: 'Ελέγξτε ότι πρόκειται για το ίδιο άτομο. Θα διατηρηθεί η καρτέλα με το email.',
+    mergeConfirm: 'Επιβεβαίωση συγχώνευσης',
     guard: {
       rulesTitle: 'Κανόνες για τον πελάτη',
       ruleSaved: 'Οι κανόνες για τον πελάτη αποθηκεύτηκαν.',
@@ -2377,6 +2381,7 @@ export const el: Dictionary = {
       'membership.permissions_changed': 'Άλλαξαν δικαιώματα',
       'membership.removed': 'Αφαιρέθηκε άτομο από την ομάδα',
       'customer.created': 'Προστέθηκε πελάτης',
+      'customer.merged': 'Οι καρτέλες πελάτη συγχωνεύτηκαν',
       'customer.updated': 'Άλλαξαν τα στοιχεία πελάτη',
       'customer.exported': 'Λήψη δεδομένων πελάτη (GDPR)',
       'customer.anonymized': 'Διαγράφηκαν δεδομένα πελάτη (GDPR)',

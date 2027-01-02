@@ -648,6 +648,11 @@ export const fr: Dictionary = {
       'Des produits ont été vendus lors de ce rendez-vous. Retirez-les d’abord. Si le rendez-vous est payé, annulez le paiement avant de les retirer.',
   },
   clients: {
+    samePhone: 'Une autre fiche a le même numéro de téléphone',
+    mergeCards: 'Fusionner les fiches',
+    mergeCheck:
+      'Vérifiez qu’il s’agit de la même personne. La fiche avec l’adresse e-mail sera conservée.',
+    mergeConfirm: 'Confirmer la fusion',
     guard: {
       rulesTitle: 'Règles de réservation du client',
       ruleSaved: 'Règles de réservation du client enregistrées.',
@@ -2472,6 +2477,7 @@ export const fr: Dictionary = {
       'membership.permissions_changed': 'Autorisations modifiées',
       'membership.removed': 'Membre retiré de l’équipe',
       'customer.created': 'Client ajouté',
+      'customer.merged': 'Fiches client fusionnées',
       'customer.updated': 'Informations du client modifiées',
       'customer.exported': 'Données du client téléchargées (RGPD)',
       'customer.anonymized': 'Données du client effacées (RGPD)',

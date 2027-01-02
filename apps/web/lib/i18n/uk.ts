@@ -1150,6 +1150,7 @@ export const uk: Dict = {
       'membership.permissions_changed': 'Змінено права',
       'membership.removed': 'Видалено людину з команди',
       'customer.created': 'Додано клієнта',
+      'customer.merged': 'Картки клієнта об’єднано',
       'customer.updated': 'Змінено дані клієнта',
       'customer.exported': 'Завантажено дані клієнта (RODO)',
       'customer.anonymized': 'Видалено дані клієнта (RODO)',
@@ -1787,6 +1788,10 @@ export const uk: Dict = {
     },
   },
   clients: {
+    samePhone: 'Ще одна картка має цей номер телефону',
+    mergeCards: 'Об’єднати картки',
+    mergeCheck: 'Перевірте, чи це одна особа. Залишиться картка з електронною поштою.',
+    mergeConfirm: 'Підтвердити об’єднання',
     title: 'Клієнти',
     search: 'Імʼя, телефон або e-mail',
     add: 'Додати клієнта',

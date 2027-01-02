@@ -648,6 +648,10 @@ export const it: Dictionary = {
       'Durante l’appuntamento sono stati venduti prodotti. Li rimuova prima di procedere. Se l’appuntamento è pagato, storni prima il pagamento.',
   },
   clients: {
+    samePhone: 'Un’altra scheda ha lo stesso numero di telefono',
+    mergeCards: 'Unisci schede',
+    mergeCheck: 'Verifica che sia la stessa persona. Resterà la scheda con l’indirizzo e-mail.',
+    mergeConfirm: 'Conferma unione',
     guard: {
       rulesTitle: 'Regole di prenotazione del cliente',
       ruleSaved: 'Regole di prenotazione del cliente salvate.',
@@ -2467,6 +2471,7 @@ export const it: Dictionary = {
       'membership.permissions_changed': 'Permessi modificati',
       'membership.removed': 'Rimozione dal team',
       'customer.created': 'Cliente aggiunto',
+      'customer.merged': 'Schede cliente unite',
       'customer.updated': 'Dati del cliente modificati',
       'customer.exported': 'Dati del cliente scaricati (GDPR)',
       'customer.anonymized': 'Dati del cliente cancellati (GDPR)',

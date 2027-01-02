@@ -390,6 +390,8 @@ export class AppointmentsService {
       const customer = input.waitlistEntryId
         ? await this.takeFromWaitlist(tx, m, userId, location, input, durationMinutes)
         : await this.resolveCustomer(tx, m, userId, input);
+      // Lock before the FK insert: a simultaneous merge can retire the selected card.
+      await this.checkBookedCustomer(tx, location.organizationId, customer.id);
       const appointment = await tx.appointment.create({
         data: {
           locationId,
@@ -407,8 +409,6 @@ export class AppointmentsService {
           createdByUserId: userId,
         },
       });
-      // The insert now holds the FK lock. Erasure may have committed since the card was read.
-      await this.checkBookedCustomer(tx, location.organizationId, customer.id);
       if (input.alreadyHappened) {
         const now = new Date();
         const tax = input.paid

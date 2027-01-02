@@ -899,6 +899,16 @@ export class CustomersService {
     const existing = await this.findVisible(m, actorUserId, customerId);
     if (existing.anonymizedAt) throw customerAnonymized();
     const { version, ...fields } = input;
+    // Preserve both notes after a merge. Even a full-length combined note
+    // can still be edited in place or submitted with a contact change.
+    if (fields.note && fields.note.length > Math.max(1000, existing.note?.length ?? 0)) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        'Request validation failed',
+        [{ path: 'note', message: 'Note too long' }],
+      );
+    }
     // Reception (frontDesk) keeps the client list up to date like a manager.
     if (m.role === 'staff' && !m.permissions.frontDesk) {
       const onlyNotes = Object.keys(fields).every((key) => key === 'note' || key === 'tags');

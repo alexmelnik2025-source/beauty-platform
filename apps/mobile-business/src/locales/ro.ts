@@ -650,6 +650,10 @@ export const ro: Dictionary = {
       'La această programare s-au vândut produse. Ștergeți-le mai întâi (dacă programarea este plătită, anulați înainte plata).',
   },
   clients: {
+    samePhone: 'O altă fișă are același număr de telefon',
+    mergeCards: 'Unește fișele',
+    mergeCheck: 'Verifică dacă este aceeași persoană. Rămâne fișa cu adresa de e-mail.',
+    mergeConfirm: 'Confirmă unirea',
     guard: {
       rulesTitle: 'Reguli pentru client',
       ruleSaved: 'Regulile pentru client au fost salvate.',
@@ -2370,6 +2374,7 @@ export const ro: Dictionary = {
       'membership.permissions_changed': 'Permisiuni modificate',
       'membership.removed': 'Persoană eliminată din echipă',
       'customer.created': 'Client adăugat',
+      'customer.merged': 'Fișele clientului au fost unite',
       'customer.updated': 'Datele clientului modificate',
       'customer.exported': 'Datele clientului descărcate (GDPR)',
       'customer.anonymized': 'Datele clientului șterse (GDPR)',

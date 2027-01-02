@@ -682,6 +682,11 @@ export const de: Dictionary = {
       'Bei diesem Termin wurden Produkte verkauft. Entfernen Sie diese zuerst. Ist der Termin bezahlt, machen Sie zuvor die Zahlung rückgängig.',
   },
   clients: {
+    samePhone: 'Eine weitere Karte hat dieselbe Telefonnummer',
+    mergeCards: 'Karten zusammenführen',
+    mergeCheck:
+      'Prüfen Sie, ob es dieselbe Person ist. Die Karte mit E-Mail-Adresse bleibt erhalten.',
+    mergeConfirm: 'Zusammenführung bestätigen',
     guard: {
       rulesTitle: 'Buchungsregeln für den Kunden',
       ruleSaved: 'Buchungsregeln für den Kunden gespeichert.',
@@ -2542,6 +2547,7 @@ export const de: Dictionary = {
       'membership.permissions_changed': 'Berechtigungen geändert',
       'membership.removed': 'Aus dem Team entfernt',
       'customer.created': 'Kunde hinzugefügt',
+      'customer.merged': 'Kundenkarten zusammengeführt',
       'customer.updated': 'Kundendaten geändert',
       'customer.exported': 'Kundendaten heruntergeladen (DSGVO)',
       'customer.anonymized': 'Kundendaten gelöscht (DSGVO)',

@@ -1243,6 +1243,7 @@ model Customer {
 
   @@unique([organizationId, email])
   @@index([organizationId, name])
+  @@index([organizationId, phone])
   @@index([email])
   @@map("customer")
 }
@@ -1913,9 +1914,24 @@ model ReferralSettings {
   @@map("referral_settings")
 }
 
+/// A code issued before a merge, still accepted for the same salon.
+model ReferralCodeAlias {
+  id             String   @id @db.Uuid
+  referralCodeId String   @map("referral_code_id") @db.Uuid
+  code           String   @db.VarChar(20)
+  createdAt      DateTime @map("created_at") @db.Timestamptz(3)
+
+  referralCode ReferralCode @relation(fields: [referralCodeId], references: [id], onDelete: Cascade)
+
+  @@index([referralCodeId])
+  @@index([code])
+  @@map("referral_code_alias")
+}
+
 /// A client's personal code in one salon, typed by a friend into the promo code field. Never
 /// equal to a promo code of the salon. Deleted when the client's data is erased.
 model ReferralCode {
+  aliases        ReferralCodeAlias[]
   id             String   @id @default(uuid(7)) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid
   customerId     String   @unique @map("customer_id") @db.Uuid
@@ -1973,6 +1989,7 @@ model LoyaltyAccount {
 
 /// The ledger: every change of a balance, added and never edited.
 model LoyaltyTransaction {
+  originalAccountId String? @map("original_account_id") @db.Uuid
   id            String                 @id @default(uuid(7)) @db.Uuid
   accountId     String                 @map("account_id") @db.Uuid
   type          LoyaltyTransactionType
