@@ -250,6 +250,38 @@ describe('roles inside one organization', () => {
     return { owner, orgId, first, second: other.body.id as string };
   }
 
+  it('N119: a manager can only open the assigned branch calendar until removed', async () => {
+    const { owner, orgId, first, second } = await setup();
+    const manager = await signUp(ctx, 'manager@example.com');
+    await addMember(orgId, manager, 'manager', [second]);
+    const org = `/v1/organizations/${orgId}`;
+    const locations = `${org}/locations`;
+    const calendar = (user: SignedInUser, id: string) =>
+      ctx
+        .http()
+        .get(`${locations}/${id}/calendar`)
+        .query({ from: '2027-01-04', to: '2027-01-04' })
+        .set(user.auth);
+
+    // Both calendars exist. The manager is deliberately assigned the second one.
+    for (const id of [first, second]) {
+      const result = await calendar(owner, id).expect(200);
+      expect(result.body.location.id).toBe(id);
+    }
+    const list = await ctx.http().get(locations).set(manager.auth).expect(200);
+    expect(list.body).toMatchObject([{ id: second }]);
+    const own = await calendar(manager, second).expect(200);
+    expect(own.body.location.id).toBe(second);
+    await calendar(manager, first).expect(404);
+    await ctx.http().get(`${locations}/${first}`).set(manager.auth).expect(404);
+
+    const members = await ctx.http().get(`${org}/members`).set(owner.auth).expect(200);
+    const member = members.body.find((m: { user: { id: string } }) => m.user.id === manager.userId);
+    await ctx.http().delete(`${org}/members/${member.membershipId}`).set(owner.auth).expect(204);
+    await ctx.http().get(locations).set(manager.auth).expect(404);
+    await calendar(manager, second).expect(404);
+  });
+
   it('manager sees and edits only assigned locations, cannot create locations or edit the organization', async () => {
     const { orgId, first, second } = await setup();
     const manager = await signUp(ctx, 'manager@example.com');
