@@ -59,6 +59,7 @@ const location = (patch: Partial<PublicLocation> = {}): PublicLocation => ({
   photos: [],
   wishQuestions: { mood: true, drinks: [], note: true },
   codeChannels: ['email'],
+  bookingHorizonDays: 60,
   categories: [],
   services: [],
   staff: [],

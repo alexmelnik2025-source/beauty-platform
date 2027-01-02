@@ -49,6 +49,7 @@ const location: PublicLocation = {
   languages: ['pl'],
   description: null,
   voucherOffer: null,
+  bookingHorizonDays: 60,
   openingHours: [],
   todayHours: { date, intervals: [] },
   photos: [],
@@ -70,6 +71,8 @@ const location: PublicLocation = {
   staff: [
     {
       ...staff,
+      handle: 'staff',
+      skills: [],
       bio: null,
       languages: [],
       specialties: [],
@@ -127,6 +130,7 @@ test('booking keeps the phone and lets the client repair a malformed name', asyn
   const hold: Hold = {
     ...slot,
     holdId: 'hold',
+    changeableUntil: slot.start,
     holdToken: 'i038',
     expiresAt: date + 'T07:10:00Z',
     end: date + 'T10:30:00Z',
@@ -220,7 +224,6 @@ test('a signed-in delivery does not depend on a broken read-only email', async (
   };
   const order: ShippingOrder = {
     ...delivery,
-    state: null,
     id: 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaa2',
     locationId: 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaa3',
     status: 'new',

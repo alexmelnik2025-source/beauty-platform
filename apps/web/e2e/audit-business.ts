@@ -96,6 +96,8 @@ function salonReads(role: AuditRole) {
       locationId: 'loc',
       userId: role === 'staff' ? 'user' : null,
       displayName: 'Anna',
+      handle: 'anna',
+      skills: [],
       active: true,
       languages: ['pl'],
       specialties: [],

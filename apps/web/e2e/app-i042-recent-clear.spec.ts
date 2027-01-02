@@ -43,6 +43,7 @@ for (const locale of auditLocales) {
             pageSize: 20,
             total: 0,
             pageCount: 0,
+            correctedQuery: null,
           } satisfies PublicSalonDirectory,
         }),
       );

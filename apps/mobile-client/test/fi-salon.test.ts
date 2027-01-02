@@ -44,6 +44,7 @@ const salon: PublicLocation = {
   photos: [],
   wishQuestions: { mood: true, drinks: [], note: true },
   codeChannels: ['email'],
+  bookingHorizonDays: 60,
   categories: [{ id: 'hair', name: 'Hair' }],
   services: [],
   voucherOffer: null,

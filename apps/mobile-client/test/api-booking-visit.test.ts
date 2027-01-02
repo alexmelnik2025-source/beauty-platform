@@ -15,6 +15,7 @@ const hold: Hold = {
   priceGrosze: 9000,
   listPriceGrosze: null,
   happyHourPercent: null,
+  changeableUntil: '2026-11-09T10:00:00Z',
   currency: 'PLN',
 };
 const contact = {

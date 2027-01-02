@@ -247,6 +247,7 @@ test('both salons at the same address can be selected on the 320px app map', asy
     specialties: ['barber'],
     photoUrl: null,
     distanceKm: null,
+    priceServiceName: null,
     rating: null,
     reviewCount: 0,
     timezone: 'Europe/Warsaw',
@@ -265,6 +266,7 @@ test('both salons at the same address can be selected on the 320px app map', asy
     pageSize: items.length,
     total: items.length,
     pageCount: 1,
+    correctedQuery: null,
   };
 
   const preview = await serveApp('mobile-client');

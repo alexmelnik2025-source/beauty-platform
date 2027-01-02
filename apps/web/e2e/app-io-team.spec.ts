@@ -159,6 +159,8 @@ test('adding the first specialist puts a server validation error at the name fie
       id: 'staff',
       locationId: 'loc',
       displayName,
+      handle: 'anna',
+      skills: [],
       active: true,
       userId: null,
       specialties: [],

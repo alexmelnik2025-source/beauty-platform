@@ -53,7 +53,6 @@ const TimeChoice = memo(function TimeChoice(props: {
   change: (time: string) => void;
   clearFeedback: () => void;
 }) {
-  useTheme();
   const styles = useBranded(sheet);
   const [open, setOpen] = useState(false);
   const errorId = useId();
