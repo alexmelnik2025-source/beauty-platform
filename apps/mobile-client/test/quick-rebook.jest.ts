@@ -98,7 +98,7 @@ const shown = (component: unknown) => jest.mocked(component as () => unknown).mo
 const sent = (end: string) => calls.filter((call) => call.path.endsWith(end));
 const words = DICTIONARIES.pl;
 
-async function open(signedIn = true) {
+async function open(signedIn = true, preset: object = {}) {
   const answer = async (input: unknown, init?: RequestInit): Promise<Response> => {
     const path = new URL(String(input), 'https://api.test').pathname;
     calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
@@ -143,7 +143,7 @@ async function open(signedIn = true) {
         t: words,
         locale: 'pl',
         salon,
-        preset: { serviceId: 'cut', staffId: 'anna', at: slot, wishes },
+        preset: { serviceId: 'cut', staffId: 'anna', at: slot, wishes, ...preset },
         person: signedIn ? person : undefined,
         onSignedIn: () => {},
         onSessionEnded: () => {},
@@ -238,8 +238,15 @@ it('asks for a missing phone before the summary', async () => {
   expect(shown(QuickVisit)).toBe(false);
 });
 
-it('a signed-out person’s time is held at once, and their details come before the summary', async () => {
+it('a signed-out person goes the ordinary way: nothing is held for them', async () => {
   await open(false);
+  expect(sent('/holds')).toHaveLength(0);
+  expect(shown(QuickVisit)).toBe(false);
+});
+
+it('a time from the search is held for a signed-out person too, before their details', async () => {
+  await open(false, { holdForGuest: true });
   expect(sent('/holds')).toHaveLength(1);
   expect(shown(QuickVisit)).toBe(false);
+  expect(sent('/confirm')).toHaveLength(0);
 });

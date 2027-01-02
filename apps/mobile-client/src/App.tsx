@@ -223,6 +223,7 @@ export default function App() {
           serviceId: offer.service.id,
           staffId: offer.staffId,
           at: offerSlot(offer, time),
+          holdForGuest: true,
         },
       },
     ]);

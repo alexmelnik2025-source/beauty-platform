@@ -51,7 +51,7 @@ export function offer(
     km?: number;
     times?: string[];
     date?: string;
-  } & Partial<Offer> = {},
+  } & Partial<Omit<Offer, 'times' | 'rating'>> = {},
 ): Offer {
   const {
     price = 14000,

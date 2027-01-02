@@ -334,8 +334,10 @@ export function BookingScreen(props: {
   const b = t.book;
   const [start] = useState(() => bookingStart(salon, props.preset));
   /** "Book again" with a time: it is held at once, and the summary is the only step. */
-  // A guest's time is held at once too; the contact details then come as in any booking.
-  const [firstTime] = useState(() => quickTime(start, props.preset, true));
+  // From the search a guest's time is held at once too; the contact details then come as usual.
+  const [firstTime] = useState(() =>
+    quickTime(start, props.preset, Boolean(props.person || props.preset?.holdForGuest)),
+  );
   const [chosenTime] = useState(() => (props.person ? firstTime : undefined));
   const [quick, setQuick] = useState(Boolean(chosenTime));
   const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes'>(

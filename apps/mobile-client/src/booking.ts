@@ -160,10 +160,11 @@ export interface BookingPreset {
   productsSavedForNext?: boolean;
   /**
    * A free time chosen before the booking opens (RebookTimes, the search): it is held at once and
-   * only the summary is left; a guest still gives their details. Needs `serviceId` and `staffId`;
-   * otherwise the booking opens as usual.
+   * only the summary is left. Needs `serviceId` and `staffId`; otherwise the booking opens as usual.
    */
   at?: Slot;
+  /** With `at`, from the search: held for a guest too, who then gives their details. */
+  holdForGuest?: boolean;
   /** With `at`: the wishes of the last visit, to be sent again unless the client changes them. */
   wishes?: VisitWishes;
 }
