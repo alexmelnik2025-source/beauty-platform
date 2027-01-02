@@ -118,7 +118,6 @@ function DeliveryForm({
   setBusy: (value: boolean) => void;
 }) {
   const { t, locale } = useI18n();
-  const productId = product.id;
   const s = t.delivery,
     b = t.booking;
   const [form, setForm] = useState(empty);

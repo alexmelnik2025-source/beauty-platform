@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import { api, ApiError, apiResponse, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { currencyLabel, formatPrice } from '@/lib/time';
 import { forOrder, orderText, toOrderNames } from '@/lib/to-order';
 import { parseBarcode } from '@/lib/barcode';

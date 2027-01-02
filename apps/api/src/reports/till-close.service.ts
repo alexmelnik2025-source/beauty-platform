@@ -58,7 +58,6 @@ export async function otherPaymentsOfDay(
   location: Location,
   date: string,
 ): Promise<TillCloseResponse['otherPayments']> {
-  const methods: PaymentMethod[] = [...OTHER_METHODS];
   const period = localPeriod(location, date);
   const [bills, vouchers, orders, counter, changes] = await Promise.all([
     prisma.appointment.findMany({
