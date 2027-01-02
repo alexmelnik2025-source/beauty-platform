@@ -1107,6 +1107,8 @@ export const ro: Dictionary = {
       massage: 'Masaj',
     },
     active: 'Primește clienți',
+    activeAccessHint:
+      'După dezactivare, specialistul nu se va mai putea conecta nici la panoul salonului. Proprietarul și managerul își păstrează accesul.',
     activeOn: 'Clienții se pot programa la această persoană.',
     activeOff: 'Dezactivat — clienții nu văd acest specialist. Programul și programările rămân.',
     inactive: 'nu primește clienți',

@@ -1099,6 +1099,8 @@ export const lt: Dictionary = {
       massage: 'Masažas',
     },
     active: 'Priima klientus',
+    activeAccessHint:
+      'Išjungus šią parinktį specialistas taip pat negalės prisijungti prie salono valdymo skydelio. Savininkas ir vadovas išsaugos prieigą.',
     activeOn: 'Klientai gali rezervuoti laiką pas šį asmenį.',
     activeOff: 'Išjungta – klientai jo nemato. Grafikas ir vizitai lieka.',
     inactive: 'nepriima',

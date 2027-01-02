@@ -1109,6 +1109,8 @@ export const nl: Dictionary = {
       massage: 'Massage',
     },
     active: 'Neemt klanten aan',
+    activeAccessHint:
+      'Als je dit uitschakelt, kan de specialist ook niet meer inloggen bij deze salon. De eigenaar en manager houden toegang.',
     activeOn: 'Klanten kunnen bij deze persoon boeken.',
     activeOff:
       'Uitgeschakeld: klanten zien deze persoon niet. Het rooster en de afspraken blijven.',

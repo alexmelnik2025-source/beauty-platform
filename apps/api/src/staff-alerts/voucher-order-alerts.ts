@@ -2,6 +2,7 @@ import type { NotificationData } from '../common/system.responses';
 import type { GiftVoucherOrder, Location, Prisma } from '../generated/prisma/client';
 import { membershipPermissions } from '../organizations/permissions';
 import { instantToLocal } from '../scheduling/time';
+import { alertMembership } from './alert-membership';
 
 /** False once it is paid, cancelled or expired: a late push must not call the salon to it. */
 export async function voucherOrderStillWaiting(db: Prisma.TransactionClient, data: unknown) {
@@ -23,11 +24,7 @@ export async function alertAboutVoucherOrder(
   location: Pick<Location, 'id' | 'organizationId' | 'timezone' | 'currency'>,
 ): Promise<void> {
   const members = await tx.membership.findMany({
-    where: {
-      organizationId: location.organizationId,
-      status: 'active',
-      OR: [{ role: 'owner' }, { locations: { some: { locationId: location.id } } }],
-    },
+    where: alertMembership(location.organizationId, location.id),
     include: { staffCategory: true },
     orderBy: { userId: 'asc' },
   });

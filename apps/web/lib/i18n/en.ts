@@ -1709,6 +1709,8 @@ export const en: Dict = {
     displayName: 'Name shown to clients',
     bio: 'About',
     active: 'Takes appointments',
+    activeAccessHint:
+      'Turning this off also blocks the specialist from signing in to this salon. Owners and managers keep access.',
     services: 'Services offered',
     hours: 'Working hours',
     dayOff: 'Day off',

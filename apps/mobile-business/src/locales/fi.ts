@@ -1100,6 +1100,8 @@ export const fi: Dictionary = {
       massage: 'Hieronta',
     },
     active: 'Ottaa asiakkaita',
+    activeAccessHint:
+      'Kun poistat tämän käytöstä, tekijä ei myöskään voi kirjautua salongin hallintaan. Omistaja ja esihenkilö säilyttävät pääsyn.',
     activeOn: 'Asiakkaat voivat varata ajan tälle tekijälle.',
     activeOff: 'Pois päältä – asiakkaat eivät näe tekijää. Työvuorot ja varaukset säilyvät.',
     inactive: 'ei ota asiakkaita',

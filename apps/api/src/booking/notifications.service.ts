@@ -8,6 +8,7 @@ import type {
   NOTIFICATION_TYPES,
   OpenVisitsResponse,
 } from '../common/system.responses';
+import { activeMembership, activeMembershipSql } from '../organizations/membership-access';
 import { PrismaService } from '../prisma/prisma.service';
 import { instantToLocal, zonedToInstant } from '../scheduling/time';
 import { alertMembership } from '../staff-alerts/alert-membership';
@@ -99,8 +100,7 @@ export class NotificationsService {
     const byClient = actorUserId === null;
     const members = await tx.membership.findMany({
       where: {
-        organizationId: orgId,
-        status: 'active',
+        ...activeMembership({ organizationId: orgId }),
         OR: [
           { userId: { in: [...staffUserIds] } },
           ...(byClient
@@ -181,7 +181,7 @@ export class NotificationsService {
       JOIN location l ON l.organization_id = m.organization_id
       LEFT JOIN membership_location ml ON ml.membership_id = m.id AND ml.location_id = l.id
       LEFT JOIN staff_member s ON s.location_id = l.id AND s.user_id = m.user_id AND s.active
-      WHERE m.user_id = ${userId}::uuid AND m.status = 'active'
+      WHERE m.user_id = ${userId}::uuid AND ${activeMembershipSql}
         AND (${assigned} OR s.id IS NOT NULL)
         ${organizationId ? Prisma.sql`AND m.organization_id = ${organizationId}::uuid` : Prisma.empty}
         ${locationId ? Prisma.sql`AND l.id = ${locationId}::uuid` : Prisma.empty}`;
@@ -196,7 +196,7 @@ export class NotificationsService {
         AND (n.type <> 'summary.morning' OR n.data->>'date' = ${today})`;
     } else if (organizationId) {
       const member = await this.prisma.membership.findFirst({
-        where: { userId, organizationId, status: 'active' },
+        where: { userId, ...activeMembership({ organizationId }) },
         select: { id: true },
       });
       if (!member) throw notFound('Organization');

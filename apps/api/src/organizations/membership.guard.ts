@@ -4,6 +4,7 @@ import { forbidden, notFound } from '../common/app-exception';
 import type { AppRequest, MembershipContext } from '../common/request-context';
 import type { MembershipRole } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { activeMembership } from './membership-access';
 import { accessLevel, membershipPermissions, type OwnerGrant, type Section } from './permissions';
 
 // A method overrides the entire controller policy, including any alternative grant.
@@ -62,11 +63,11 @@ export class MembershipGuard implements CanActivate {
       throw notFound('Organization');
     }
 
-    const membership = await this.prisma.membership.findUnique({
-      where: { userId_organizationId: { userId: request.auth.userId, organizationId: orgId } },
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId: request.auth.userId, ...activeMembership({ organizationId: orgId }) },
       include: { locations: { select: { locationId: true } }, staffCategory: true },
     });
-    if (!membership || membership.status !== 'active') {
+    if (!membership) {
       throw notFound('Organization');
     }
 

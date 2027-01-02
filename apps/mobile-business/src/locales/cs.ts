@@ -1090,6 +1090,8 @@ export const cs: Dictionary = {
       massage: 'Masáž',
     },
     active: 'Přijímá klienty',
+    activeAccessHint:
+      'Po vypnutí se specialista nepřihlásí ani do administrace salonu. Majitel a manažer si přístup ponechají.',
     activeOn: 'Klienti si k této osobě mohou rezervovat návštěvu.',
     activeOff: 'Vypnuto — klienti tuto osobu nevidí. Rozvrh i návštěvy zůstávají.',
     inactive: 'nepřijímá klienty',

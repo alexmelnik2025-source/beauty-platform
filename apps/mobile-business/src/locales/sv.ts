@@ -1100,6 +1100,8 @@ export const sv: Dictionary = {
       massage: 'Massage',
     },
     active: 'Tar emot kunder',
+    activeAccessHint:
+      'När du stänger av detta kan specialisten inte heller logga in på salongens sida. Ägaren och chefen behåller åtkomsten.',
     activeOn: 'Kunderna kan boka tid hos personen.',
     activeOff: 'Avstängd – syns inte för kunderna. Schema och bokningar finns kvar.',
     inactive: 'tar inte emot kunder',

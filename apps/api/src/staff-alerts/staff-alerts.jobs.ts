@@ -156,11 +156,9 @@ export class StaffAlertsJobs implements OnModuleInit, OnModuleDestroy {
       if (!pending.length) continue;
       const members = await this.prisma.membership.findMany({
         where: {
-          organizationId,
-          status: 'active',
+          ...alertMembership(organizationId, locationId),
           role: 'staff',
           staffAccess: { not: 'reception' },
-          locations: { some: { locationId } },
           userId: { in: pending.flatMap((s) => (s.userId ? [s.userId] : [])) },
         },
         select: { userId: true },

@@ -1114,6 +1114,8 @@ export const hu: Dictionary = {
       massage: 'Masszázs',
     },
     active: 'Fogad vendégeket',
+    activeAccessHint:
+      'Kikapcsolás után a szakember a szalon felületére sem tud bejelentkezni. A tulajdonos és a menedzser hozzáférése megmarad.',
     activeOn: 'A vendégek foglalhatnak hozzá.',
     activeOff: 'Kikapcsolva – a vendégek nem látják. A beosztás és az időpontok megmaradnak.',
     inactive: 'nem fogad vendéget',

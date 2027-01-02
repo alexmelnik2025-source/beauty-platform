@@ -1,5 +1,6 @@
 import type { NotificationData } from '../common/system.responses';
 import type { Prisma } from '../generated/prisma/client';
+import { activeMembership } from '../organizations/membership-access';
 import { membershipPermissions } from '../organizations/permissions';
 
 /** Same location scope as LocationAccessService.readable, including for queued mail. */
@@ -8,8 +9,7 @@ export function alertMembership(
   locationId: string,
 ): Prisma.MembershipWhereInput {
   return {
-    organizationId,
-    status: 'active',
+    ...activeMembership({ organizationId }),
     OR: [{ role: 'owner' }, { locations: { some: { locationId } } }],
   };
 }
@@ -24,7 +24,7 @@ export async function mayStillBeTold(
 ): Promise<boolean> {
   const { locationId, staffName } = (row.data ?? {}) as Partial<NotificationData>;
   const member = await db.membership.findFirst({
-    where: { userId: row.userId, organizationId: row.organizationId, status: 'active' },
+    where: { userId: row.userId, ...activeMembership({ organizationId: row.organizationId }) },
     include: { staffCategory: true, locations: { select: { locationId: true } } },
   });
   if (!member) return false;

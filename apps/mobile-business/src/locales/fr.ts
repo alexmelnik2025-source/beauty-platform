@@ -1099,6 +1099,8 @@ export const fr: Dictionary = {
       massage: 'Massage',
     },
     active: 'Reçoit des clients',
+    activeAccessHint:
+      'La désactivation empêche aussi le spécialiste de se connecter à l’espace du salon. Le propriétaire et le responsable gardent leur accès.',
     activeOn: 'Les clients peuvent réserver avec cette personne.',
     activeOff:
       'Profil désactivé et masqué aux clients. Le planning et les rendez-vous sont conservés.',
