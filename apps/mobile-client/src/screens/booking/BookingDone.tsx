@@ -26,6 +26,7 @@ import { bookingDoneWords } from './bookingDoneWords';
 import { AppliedPromo, PromoRow, PromoSheet } from './PromoCode';
 import { promoDiscount, promoWords } from './promoWords';
 import { useFocusHeading } from './BookingStepLayout';
+import { withTax } from '../../clientTax';
 import { SoftButton } from './SoftButton';
 import { formatPhone } from '../../phone';
 import { clockText } from '../../us';
@@ -275,7 +276,7 @@ function VisitDetails(props: BookingDoneProps) {
         </Text>
         <Text style={text}>
           {visit.service.name} · {visit.staff.displayName} ·{' '}
-          {formatPrice(visitPrice(visit), visit.currency, locale)}
+          {withTax(formatPrice(visitPrice(visit), visit.currency, locale), visit.plusTax, locale)}
         </Text>
         <Text style={muted}>{salonAddress(salon)}</Text>
         <FormFeedback failure={changes.error} retryLabel={t.retry} busy={busy} />

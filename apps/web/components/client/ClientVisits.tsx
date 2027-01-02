@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { api, ApiError } from '@/lib/api';
 import { announceClientSession } from '@/lib/client-session';
 import { bookWithHref, favoriteSpecialists, type FavoriteSpecialist } from '@/lib/favorite';
+import { withTax } from '@/lib/client-tax';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
 import { clockText, deviceTimeZone, salonTag } from '@/lib/us';
@@ -520,7 +521,11 @@ function VisitList({
                     </strong>
                     <span className="small">
                       {a.service.name} · {a.staff.displayName} ·{' '}
-                      {formatPrice(a.service.priceGrosze - a.discountGrosze, a.currency, tag)}
+                      {withTax(
+                        formatPrice(a.service.priceGrosze - a.discountGrosze, a.currency, tag),
+                        a.plusTax,
+                        locale,
+                      )}
                     </span>
                     <span className="small muted">
                       {a.salon.name}

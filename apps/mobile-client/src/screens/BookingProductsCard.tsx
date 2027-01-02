@@ -14,6 +14,7 @@ import {
 import type { Locale } from '../api';
 import { remaining, type BookingProduct, type BookingProducts } from '../bookingProducts';
 import { errorText } from '../errors';
+import { withTax } from '../clientTax';
 import { formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import { cartText } from '../shop';
@@ -24,6 +25,8 @@ import { marketWords, productCount } from './marketWords';
 import { visitProductsWords } from './visitProductsWords';
 
 type Props = {
+  /** A salon in the USA that adds sales tax on products. */
+  taxed?: boolean;
   items: BookingProducts | null;
   failure: { cause: unknown } | null;
   retry: () => void;
@@ -91,6 +94,7 @@ function Selection({
   selected,
   disabled,
   change,
+  taxed,
 }: Props & { items: BookingProducts }) {
   const items = {
     currency: catalog.currency,
@@ -100,7 +104,7 @@ function Selection({
   const [open, setOpen] = useState(false);
   const words = bookingProductsWords[locale];
   const money = (amount: number) =>
-    validPrice(amount) ? formatPrice(amount, items.currency, locale) : '—';
+    validPrice(amount) ? withTax(formatPrice(amount, items.currency, locale), taxed, locale) : '—';
   const quantities = new Map<string, number>();
   for (const id of selected) quantities.set(id, (quantities.get(id) ?? 0) + 1);
   const extra = items.other.filter((p) => quantities.has(p.id));

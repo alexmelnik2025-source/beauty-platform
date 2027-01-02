@@ -13728,6 +13728,11 @@ export interface components {
         };
         VisitProducts: {
             currency: string;
+            /**
+             * @description Salon in the USA, products not paid for yet: sales tax will be added to them when paying ("plus tax")
+             * @enum {boolean}
+             */
+            plusTax?: true;
             /** @description The visit is still ahead and confirmed: products may be added or taken back */
             canChange: boolean;
             /** @description Oldest first; cancelled ones left out */

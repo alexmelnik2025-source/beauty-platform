@@ -56030,6 +56030,13 @@
           "currency": {
             "type": "string"
           },
+          "plusTax": {
+            "description": "Salon in the USA, products not paid for yet: sales tax will be added to them when paying (\"plus tax\")",
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
           "canChange": {
             "type": "boolean",
             "description": "The visit is still ahead and confirmed: products may be added or taken back"

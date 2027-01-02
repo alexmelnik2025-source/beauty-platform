@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { withTax } from '@/lib/client-tax';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
 import { formatPrice } from '@/lib/time';
 import type { VisitProducts } from '@/lib/types';
@@ -108,7 +109,7 @@ export function VisitProductsByLink({
   const reserved = data.reservations.filter((r) => r.status !== 'cancelled');
   if (!error && reserved.length === 0 && (!data.canChange || data.available.length === 0))
     return null;
-  const money = (n: number) => formatPrice(n, data.currency, tag);
+  const money = (n: number) => withTax(formatPrice(n, data.currency, tag), data.plusTax, locale);
   const errorId = (rowId: string) => `visit-product-${rowId}-error`;
   const errorFor = (rowId: string) => (error?.id === rowId ? error.text : undefined);
   const shown = offer ? data.available.slice(0, OFFER_LIMIT) : data.available;

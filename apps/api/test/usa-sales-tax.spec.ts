@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registeredResponseSchema } from '../src/common/openapi';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import { ShippingService } from '../src/shop/shipping.service';
-import { bookOnline, lastCode, type Salon } from './audit-notif-helpers';
+import { bookOnline, drainNow, lastCode, type Salon } from './audit-notif-helpers';
 import { publishMarket } from './country-fixture';
 import {
   createTestApp,
@@ -865,6 +865,15 @@ describe('what the client sees', () => {
     await tax(5, 8.25);
     shape('PublicAppointment', await byLink());
     expect((await byLink()).plusTax).toBe(true);
+    // The letter about the visit says the same; the products on it are taxed too.
+    await drainNow(ctx);
+    const letter = ctx.mail.sent.filter((m) => m.to === contact.email).at(-1)!;
+    expect(letter.text).toContain('Price: $50.00 plus tax');
+    const products = await http()
+      .get(`/v1/public/appointments/${manageToken}/products`)
+      .expect(200);
+    shape('VisitProducts', products.body);
+    expect(products.body.plusTax).toBe(true);
 
     await http().post('/v1/client/auth/code').send({ email: contact.email, locale: 'en' });
     const session = await http()

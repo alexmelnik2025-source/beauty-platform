@@ -8,6 +8,7 @@ import { rememberedLanguages, speakersFirst } from '@/lib/catalogue-languages';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { announceClientSession } from '@/lib/client-session';
 import { bookingChannel } from '@/lib/booking-channel';
+import { withTax } from '@/lib/client-tax';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import {
   addDays,
@@ -806,12 +807,17 @@ export function BookingFlow({
   const activeSpeaks = speaks.filter((code) => filterLanguages.includes(code));
   /** Task 62: each specialist's price, shown when the service's prices differ by specialist. */
   const pricesDiffer = !!service && service.priceFromGrosze < service.priceToGrosze;
+  const taxed = salon.plusTax?.services;
   function staffPrice(s: PublicLocation['staff'][number]): ReactNode {
     if (!salon || !service || !pricesDiffer) return null;
     const own = s.prices.find((p) => p.serviceId === service.id)?.priceGrosze;
     return (
       <span className="c-price">
-        {formatServicePrice(own ?? service.priceGrosze, salon.currency, tag)}
+        {withTax(
+          formatServicePrice(own ?? service.priceGrosze, salon.currency, tag),
+          taxed,
+          locale,
+        )}
       </span>
     );
   }
@@ -986,6 +992,7 @@ export function BookingFlow({
         {/* Task Q3: "Produkty salonu" — one folded row; nothing when the salon shows no products. */}
         {step === 'service' ? (
           <SalonProducts
+            taxed={salon.plusTax?.products}
             slug={salon.slug}
             stores={stores}
             onPickup={(id) => {
@@ -1061,7 +1068,11 @@ export function BookingFlow({
                     {pricesDiffer && service ? (
                       <span className="c-price">
                         {fill(t.booking.priceFrom, {
-                          price: formatServicePrice(service.priceFromGrosze, salon.currency, tag),
+                          price: withTax(
+                            formatServicePrice(service.priceFromGrosze, salon.currency, tag),
+                            salon.plusTax?.services,
+                            locale,
+                          ),
                         })}
                       </span>
                     ) : null}
@@ -1240,6 +1251,7 @@ export function BookingFlow({
 
         {(step === 'details' || step === 'code') && hold ? (
           <HoldSummary
+            taxed={taxed}
             hold={hold}
             timeZone={tz}
             onExtended={(expiresAt) =>
@@ -1728,9 +1740,17 @@ function ServiceList({
                         <span className="c-price">
                           {s.priceFromGrosze < s.priceToGrosze
                             ? fill(t.booking.priceFrom, {
-                                price: formatServicePrice(s.priceFromGrosze, salon.currency, tag),
+                                price: withTax(
+                                  formatServicePrice(s.priceFromGrosze, salon.currency, tag),
+                                  salon.plusTax?.services,
+                                  locale,
+                                ),
                               })
-                            : formatServicePrice(s.priceFromGrosze, salon.currency, tag)}
+                            : withTax(
+                                formatServicePrice(s.priceFromGrosze, salon.currency, tag),
+                                salon.plusTax?.services,
+                                locale,
+                              )}
                         </span>
                       </button>
                     </li>
@@ -1779,8 +1799,12 @@ function ServiceList({
                                 ))}
                               </span>
                               <span className="pr-offer">
-                                {formatServicePrice(r.priceGrosze, salon.currency, tag)} ·{' '}
-                                {length(r.durationMinutes)}
+                                {withTax(
+                                  formatServicePrice(r.priceGrosze, salon.currency, tag),
+                                  salon.plusTax?.services,
+                                  locale,
+                                )}{' '}
+                                · {length(r.durationMinutes)}
                               </span>
                               <button
                                 type="button"
@@ -1816,12 +1840,15 @@ function ServiceList({
 /** The held time with a countdown; when it runs out the client picks a time again. */
 function HoldSummary({
   hold,
+  taxed,
   timeZone,
   onExtended,
   onExpired,
   children,
 }: {
   hold: Hold;
+  /** A salon in the USA that adds sales tax on services. */
+  taxed?: boolean;
   timeZone: string;
   onExtended: (expiresAt: string) => void;
   onExpired: (error?: ApiError) => void;
@@ -1862,7 +1889,7 @@ function HoldSummary({
               </s>{' '}
             </>
           ) : null}
-          {formatServicePrice(hold.priceGrosze, hold.currency, tag)}
+          {withTax(formatServicePrice(hold.priceGrosze, hold.currency, tag), taxed, locale)}
           {hold.happyHourPercent ? (
             <span className="time-deal">−{hold.happyHourPercent}%</span>
           ) : null}

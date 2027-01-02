@@ -34,7 +34,7 @@ import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
 import { CancelVisit, MoveVisit, useVisitChanges } from './visitChanges';
 import { ShareIconButton, UpcomingVisitCard } from './UpcomingVisitCard';
-import { PaidFromWallet, PaymentRow, VisitPayment } from './VisitPayment';
+import { PaidFromWallet, PaymentRow, VisitPayment, VisitReceipt } from './VisitPayment';
 import { VisitQuickActions } from './VisitQuickActions';
 import { WishesPage, WishesRow } from './VisitWishes';
 import { VisitProductsCard, CompletedVisitProducts } from './VisitProductsCard';
@@ -195,7 +195,11 @@ function VisitDetails(props: VisitScreenProps) {
   // A late read can remove all questions while the client is typing.
   const [wishSource, setWishSource] = useState<ClientAppointment | null>(null);
   const [productsGrosze, setProductsGrosze] = useState(0);
-  const productsTotal = useCallback((grosze: number) => setProductsGrosze(grosze), []);
+  const [productsTaxed, setProductsTaxed] = useState(false);
+  const productsTotal = useCallback((grosze: number, taxed = false) => {
+    setProductsGrosze(grosze);
+    setProductsTaxed(taxed);
+  }, []);
 
   const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
   const tRef = useRef(t);
@@ -709,6 +713,7 @@ function VisitDetails(props: VisitScreenProps) {
           locale={locale}
           visit={visit}
           productsGrosze={productsGrosze}
+          productsTaxed={productsTaxed}
           coupons={couponList.data}
           couponsOpen={Boolean(couponsOpen)}
           couponsReady={couponList.ready}
@@ -761,6 +766,9 @@ function VisitDetails(props: VisitScreenProps) {
           )}
         </Card>
       )}
+      {visit.receipt ? (
+        <VisitReceipt receipt={visit.receipt} currency={visit.currency} locale={locale} />
+      ) : null}
       {confirmed ? null : bonus}
 
       {confirmed && (canAnswer || wishes) ? (

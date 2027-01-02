@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n';
 import { addDays, formatDay, formatPrice, toLocal, todayIn } from '@/lib/time';
 import { useSession, useSalonTag } from '../Session';
 import { FieldError } from '../ui';
+import { taxLabel } from '@/lib/sales-tax';
 import { clockText } from '@/lib/us';
 
 export type ShippingOrder = components['schemas']['ShippingOrder'];
@@ -14,6 +15,8 @@ export type ShippingChange = {
   status: Exclude<ShippingOrder['status'], 'new'>;
   carrier?: string;
   trackingNumber?: string;
+  /** USA, a pickup handed over: the sum with sales tax on the screen. */
+  totalGrosze?: number;
 };
 
 /** Still to be handed over or delivered. */
@@ -85,6 +88,7 @@ export function ShippingOrderRow({
       const changed = await onChange({
         status: next,
         ...(next === 'shipped' && { carrier, trackingNumber: number.trim() }),
+        ...(next === 'delivered' && order.salesTax && { totalGrosze: order.salesTax.totalGrosze }),
       });
       if (changed) setForm(null);
     } finally {
@@ -111,6 +115,12 @@ export function ShippingOrderRow({
               {['#' + order.id.slice(0, 8).toUpperCase(), order.email].filter(Boolean).join(' · ')}
             </span>
             <span className="small muted">{o.atSalon.payment}</span>
+            {order.salesTax?.taxGrosze ? (
+              <span className="small muted">
+                {taxLabel(order.salesTax.percent, tag, locale)}:{' '}
+                {formatPrice(order.salesTax.taxGrosze, order.currency, tag)}
+              </span>
+            ) : null}
           </>
         ) : (
           <span>{[order.street, order.postalCode, order.city].filter(Boolean).join(' ')}</span>
@@ -121,7 +131,9 @@ export function ShippingOrderRow({
           </span>
         )}
       </div>
-      <span className="shop-row__price">{formatPrice(order.totalGrosze, order.currency, tag)}</span>
+      <span className="shop-row__price">
+        {formatPrice(order.salesTax?.totalGrosze ?? order.totalGrosze, order.currency, tag)}
+      </span>
       <span
         className={`status-pill${pickup && status === 'delivered' ? ' status-pill--salon' : ''}`}
       >

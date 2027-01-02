@@ -1,3 +1,4 @@
+import { plusTax } from '../reports/sales-tax';
 import {
   HttpStatus,
   Inject,
@@ -378,9 +379,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   /** The same for the client app ("Moje wizyty"); the caller checked the visit is theirs. */
   async forClient(
     visit: Appointment,
-    location: Pick<Location, 'id' | 'currency' | 'onlineBookingEnabled'>,
+    location: Pick<Location, 'id' | 'currency' | 'onlineBookingEnabled' | 'country' | 'timezone'>,
   ): Promise<VisitProductsResponse> {
     const canChange = this.canChange(visit);
+    const tax = visit.paidAt ? { products: false } : await plusTax(this.prisma, location);
     const offered = canChange && (await salonHasClientShop(this.prisma, location.id));
     const rows = await this.prisma.productReservation.findMany({
       where: { appointmentId: visit.id, status: { not: 'cancelled' } },
@@ -409,6 +411,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     }));
     return {
       currency: location.currency,
+      ...(tax.products ? { plusTax: true as const } : {}),
       canChange,
       reservations: rows.map(toReservation),
       totalGrosze: rows

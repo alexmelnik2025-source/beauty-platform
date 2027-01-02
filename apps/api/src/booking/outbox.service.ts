@@ -1,4 +1,5 @@
 import { addressText } from '../common/usa';
+import { plusTax } from '../reports/sales-tax';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -54,6 +55,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { addDays, localToday, zonedToInstant } from '../scheduling/time';
 import {
   formatPrice,
+  withPlusTax,
   formatWhen,
   renderAppointmentEmail,
   renderPointsExpiringEmail,
@@ -845,6 +847,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       return null;
     }
 
+    const taxed = (await plusTax(this.prisma, appointment.location)).services;
     const details = (
       locale: Locale,
       manageLink?: string,
@@ -858,9 +861,13 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       when: formatWhen(appointment.startAt, appointment.location.timezone, locale),
       timeZone: appointment.location.timezone,
       // What the client pays for the service: after a promo code, coupons or the tier discount.
-      price: formatPrice(
-        appointment.priceGrosze - appointment.discountGrosze,
-        appointment.location.currency,
+      price: withPlusTax(
+        formatPrice(
+          appointment.priceGrosze - appointment.discountGrosze,
+          appointment.location.currency,
+          locale,
+        ),
+        taxed,
         locale,
       ),
       customerName: appointment.customer?.name ?? '',

@@ -3,6 +3,7 @@ import { useLargeText } from './useLargeText';
 import { memo, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Locale, PublicLocation } from '../api';
+import { withTax } from '../clientTax';
 import { servicePriceText } from '../format';
 import type { Dictionary } from '../i18n';
 import { durationText } from '../salon';
@@ -15,6 +16,8 @@ type Props = {
   currency: string;
   locale: Locale;
   t: Dictionary;
+  /** A salon in the USA that adds sales tax on services. */
+  taxed?: boolean;
   selected?: boolean;
   onPress: () => void;
 };
@@ -34,6 +37,7 @@ const ServiceRow = memo(function ServiceRow({
   currency,
   locale,
   t,
+  taxed,
   selected,
   onPress,
 }: Props) {
@@ -54,11 +58,15 @@ const ServiceRow = memo(function ServiceRow({
   const priceFromGrosze = s.priceFromGrosze ?? s.priceGrosze;
   const price =
     Number.isSafeInteger(priceFromGrosze) && priceFromGrosze >= 0
-      ? servicePriceText(
-          { priceFromGrosze, priceToGrosze: s.priceToGrosze },
-          currency,
+      ? withTax(
+          servicePriceText(
+            { priceFromGrosze, priceToGrosze: s.priceToGrosze },
+            currency,
+            locale,
+            t.book.priceFrom,
+          ),
+          taxed,
           locale,
-          t.book.priceFrom,
         )
       : '';
   const details = [price, duration].filter(Boolean).join(' · ');

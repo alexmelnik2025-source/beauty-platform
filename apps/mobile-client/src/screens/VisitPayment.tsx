@@ -8,6 +8,7 @@ import type { Dictionary } from '../i18n';
 import { colors, switchTouchTarget } from '../ui';
 import { fill } from '../i18n';
 import { visitDue } from '../visitDue';
+import { receiptLines, withTax } from '../clientTax';
 import { promoWords } from './booking/promoWords';
 import { useLargeText } from './useLargeText';
 import { visitCardWords } from './visitCardWords';
@@ -97,6 +98,8 @@ export function VisitPayment(props: {
   visit: ClientAppointment;
   /** Products put aside for the visit are paid together with it. */
   productsGrosze: number;
+  /** USA: sales tax will be added on the products. */
+  productsTaxed?: boolean;
   coupons?: VisitCoupons;
   /** Coupons can be changed until the salon's deadline; after it they are plain lines. */
   couponsOpen: boolean;
@@ -183,9 +186,45 @@ export function VisitPayment(props: {
       <View accessible style={[styles.total, large && styles.stacked]}>
         <Text style={styles.totalLabel}>{words.toPay}</Text>
         <Text style={[styles.totalAmount, !large && { marginLeft: 'auto' }]}>
-          {knownTotal ? money(visitDue(visit, props.productsGrosze)) : '—'}
+          {knownTotal
+            ? withTax(
+                money(visitDue(visit, props.productsGrosze)),
+                visit.plusTax || (props.productsTaxed && props.productsGrosze > 0),
+                locale,
+              )
+            : '—'}
         </Text>
       </View>
+    </View>
+  );
+}
+
+/** A paid visit at a salon in the USA: what was bought, the sales tax, the tip and the total. */
+export function VisitReceipt(props: {
+  receipt: NonNullable<ClientAppointment['receipt']>;
+  currency: string;
+  locale: Locale;
+}) {
+  const large = useLargeText();
+  const shown = receiptLines(props.receipt, props.locale);
+  const money = (n: number) =>
+    (n < 0 ? '−' : '') + formatPrice(Math.abs(n), props.currency, props.locale);
+  const rows = (list: [string, number][]) =>
+    list.map(([label, sum], i) => <PaymentRow key={i} label={label} amount={money(sum)} />);
+  return (
+    <View role="region" aria-label={shown.title} style={styles.card} testID="visit-receipt">
+      <Text role="heading" aria-level={2} style={styles.title}>
+        {shown.title}
+      </Text>
+      {rows(shown.items)}
+      {rows(shown.lines)}
+      <View accessible style={[styles.total, large && styles.stacked]}>
+        <Text style={styles.totalLabel}>{shown.total[0]}</Text>
+        <Text style={[styles.totalAmount, !large && { marginLeft: 'auto' }]}>
+          {money(shown.total[1])}
+        </Text>
+      </View>
+      <Text style={styles.note}>{shown.paid}</Text>
     </View>
   );
 }
