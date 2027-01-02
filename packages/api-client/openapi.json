@@ -55577,6 +55577,12 @@
                   "maximum": 9007199254740991,
                   "description": "Original price, in hundredths of the salon currency"
                 },
+                "lowestPrice30dGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency"
+                },
                 "courier": {
                   "type": "boolean"
                 },
@@ -55808,6 +55814,12 @@
                         "minimum": -9007199254740991,
                         "maximum": 9007199254740991,
                         "description": "Original price, in hundredths of the salon currency"
+                      },
+                      "lowestPrice30dGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency"
                       },
                       "courier": {
                         "type": "boolean"
@@ -56206,6 +56218,12 @@
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
                   "description": "Original price, in hundredths of the salon currency"
+                },
+                "lowestPrice30dGrosze": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991,
+                  "description": "Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency"
                 },
                 "courier": {
                   "type": "boolean"

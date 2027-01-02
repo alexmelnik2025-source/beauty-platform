@@ -13317,6 +13317,8 @@ export interface components {
                 variantLabel?: string;
                 /** @description Original price, in hundredths of the salon currency */
                 compareAtPriceGrosze?: number;
+                /** @description Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency */
+                lowestPrice30dGrosze?: number;
                 courier?: boolean;
                 /** @description The salon’s product */
                 id: string;
@@ -13381,6 +13383,8 @@ export interface components {
                     variantLabel?: string;
                     /** @description Original price, in hundredths of the salon currency */
                     compareAtPriceGrosze?: number;
+                    /** @description Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency */
+                    lowestPrice30dGrosze?: number;
                     courier?: boolean;
                     variantPhotoId?: string;
                     /** @description The salon’s product: what the client asks to put aside */
@@ -13478,6 +13482,8 @@ export interface components {
                 variantLabel?: string;
                 /** @description Original price, in hundredths of the salon currency */
                 compareAtPriceGrosze?: number;
+                /** @description Lowest offer price in the 30 days before this reduction, in hundredths of the salon currency */
+                lowestPrice30dGrosze?: number;
                 courier?: boolean;
                 variantPhotoId?: string;
                 /** @description The salon’s product: what the client asks to put aside */

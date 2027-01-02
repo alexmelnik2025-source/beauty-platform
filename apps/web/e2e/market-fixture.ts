@@ -69,6 +69,7 @@ export async function publishSalonStock(page: Page, ...salons: { slug: string; n
       available?: boolean;
       priceGrosze?: number;
       compareAtPriceGrosze?: number | null;
+      lowestPrice30dGrosze?: number;
       catalogProductId?: string | null;
       marketOfferId?: string;
       variantLabel?: string | null;
@@ -120,7 +121,9 @@ export async function publishSalonStock(page: Page, ...salons: { slug: string; n
             priceGrosze: row.priceGrosze,
             available: row.available,
             ...(marketOfferId ? { marketOfferId } : {}),
-            ...(compareAtPriceGrosze ? { compareAtPriceGrosze } : {}),
+            ...(compareAtPriceGrosze
+              ? { compareAtPriceGrosze, lowestPrice30dGrosze: row.lowestPrice30dGrosze }
+              : {}),
             ...(variantLabel ? { variantLabel, variantPhotoId: row.photoId ?? undefined } : {}),
           });
           cards.set(id, card);

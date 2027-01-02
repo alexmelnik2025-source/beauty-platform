@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { offerDiscount } from '../../../shared/offerPrice';
 import { ProductAppChoice } from './ProductAppChoice';
 import { hasStoreApp, type StoreLinks } from '@/lib/install-banner';
 import { ProductDelivery } from './ProductDelivery';
@@ -42,6 +43,17 @@ export function SalonProducts({
   const price = (n: number) => withTax(formatPrice(n, data.currency, tag), taxed, locale);
   const shipping = data.fulfillment.includes('shipping');
   const appChoice = hasStoreApp(stores);
+  const money = (amount: number) => formatPrice(amount, data.currency, tag);
+  const comparison = (product: PublicSalonProducts['products'][number]) => {
+    const discount = offerDiscount(product, locale, money);
+    return (
+      discount && (
+        <span className="small muted" style={{ display: 'block' }}>
+          <s aria-hidden="true">{discount.previous}</s> {discount.reference}
+        </span>
+      )
+    );
+  };
 
   return (
     <section className="salon-products" data-testid="salon-products">
@@ -77,7 +89,10 @@ export function SalonProducts({
                       style={{ objectFit: 'cover', borderRadius: 8 }}
                     />
                   )}
-                  <strong style={{ flex: 1, overflowWrap: 'anywhere' }}>{p.name}</strong>
+                  <span style={{ flex: 1, overflowWrap: 'anywhere' }}>
+                    <strong>{p.name}</strong>
+                    {comparison(p)}
+                  </span>
                   <span>{price(p.priceGrosze)}</span>
                   <span aria-hidden="true">›</span>
                 </button>
@@ -97,6 +112,7 @@ export function SalonProducts({
                     {p.description && <p>{p.description}</p>}
                     <p>
                       {price(p.priceGrosze)} · {p.available ? s.available : s.unavailable}
+                      {comparison(p)}
                     </p>
                     {!shipping && <p>{s.pickup}</p>}
                     {appChoice && <ProductAppChoice stores={stores} slug={slug} />}

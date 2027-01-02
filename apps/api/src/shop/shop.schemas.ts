@@ -127,6 +127,7 @@ const cardMedia = {
 const variantFields = {
   variantLabel: z.string().optional(),
   compareAtPriceGrosze: money('Original price').optional(),
+  lowestPrice30dGrosze: money('Lowest offer price in the 30 days before this reduction').optional(),
   courier: z.boolean().optional(),
 };
 const card = z.strictObject({

@@ -193,7 +193,10 @@ export function salonShopProduct(
           ? { variantLabel: product.variantLabel, variantPhotoId: product.photoId ?? undefined }
           : {}),
         ...(product.compareAtPriceGrosze
-          ? { compareAtPriceGrosze: product.compareAtPriceGrosze }
+          ? {
+              compareAtPriceGrosze: product.compareAtPriceGrosze,
+              lowestPrice30dGrosze: product.lowestPrice30dGrosze,
+            }
           : {}),
         checkoutSeller: product.checkoutSeller,
         productId: product.id,
