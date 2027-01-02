@@ -1,7 +1,8 @@
-import { expect, it, jest } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { colors } from '../src/ui';
+import { BRAND_COLORS, THEMES, type ThemeName } from '../src/palette';
+import { paletteOf, type Palette } from '../src/theme';
 
 jest.mock('react-native', () => ({
   Platform: { select: () => ({}) },
@@ -49,18 +50,27 @@ function luminance(hex: string) {
   return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
 }
 
-type Token = keyof typeof colors;
+type Token = { [K in keyof Palette]: Palette[K] extends string ? K : never }[keyof Palette];
 const pairs: [Token, Token][] = [
   ['success', 'successSurface'],
   ['success', 'card'],
   ['card', 'success'],
   ['card', 'ink'],
-  ['card', 'accent'],
-  ['silverText', 'line'],
+  ['onAccent', 'accent'],
+  ['onSegment', 'segment'],
+  ['onHero', 'hero'],
+  ['heroMuted', 'hero'],
+  ['heroQuiet', 'hero'],
+  ['segmentMuted', 'quiet'],
+  ['warning', 'warningSurface'],
+  ['danger', 'dangerSurface'],
+  ['warm', 'warmSurface'],
+  ['ink', 'quiet'],
+  ['chipInk', 'line'],
   ['silverText', 'silverEdge'],
   ['silverText', 'silverHighlight'],
-  ['card', 'mapPin'],
-  ['card', 'catalogHeader'],
+  ['white', 'mapPin'],
+  ['white', 'catalogHeader'],
   ['ink', 'dealSurface'],
   ['inStock', 'card'],
   ['salonPlaceholderText', 'salonPlaceholder'],
@@ -77,8 +87,26 @@ for (const surface of ['card', 'background', 'soft'] as const) {
   }
 }
 
-it.each(pairs)('%s on %s meets WCAG AA for normal text', (text, surface) => {
-  const a = luminance(colors[text]);
-  const b = luminance(colors[surface]);
-  expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
+function contrast(theme: ThemeName, brand: string | null, text: Token, surface: Token) {
+  const palette = paletteOf(theme, brand);
+  const a = luminance(palette[text]);
+  const b = luminance(palette[surface]);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+describe.each(THEMES)('%s', (theme) => {
+  it.each(pairs)('%s on %s meets WCAG AA for normal text', (text, surface) => {
+    expect(contrast(theme, null, text, surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  const branded: [Token, Token][] = [
+    ['onAccent', 'accent'],
+    ['onSegment', 'segment'],
+    ['ink', 'soft'],
+    ['muted', 'soft'],
+  ];
+  it.each(branded)('%s on %s stays readable with every salon colour', (text, surface) => {
+    for (const brand of BRAND_COLORS)
+      expect(contrast(theme, brand, text, surface)).toBeGreaterThanOrEqual(4.5);
+  });
 });

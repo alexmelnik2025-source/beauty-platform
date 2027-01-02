@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Dictionary } from '../i18n';
-import { PAYMENT_METHODS, toggleMethod, type PaymentMethod } from '../payment';
+import { offeredMethods, PAYMENT_METHODS, toggleMethod, type PaymentMethod } from '../payment';
 import { Button, colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 /** Task 227: Gotówka / Karta / BLIK / Przelew / Inna — only a mark for the report and the till. */
 export const PaymentMethodPicker = memo(function PaymentMethodPicker({
@@ -29,6 +30,8 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
   const changing = useRef(false);
   const lastTap = useRef<{ action: PaymentMethod | 'retry'; time: number } | null>(null);
   const selected = draft ? draft.method : value;
+  // BLIK of an earlier payment stays while another way is tried.
+  const [first] = useState(value);
   useEffect(() => {
     if (!disabled) changing.current = false;
     if (draft && draft.method === value) setDraft(null);
@@ -53,7 +56,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
         accessibilityRole="radiogroup"
         accessibilityLabel={title}
       >
-        {PAYMENT_METHODS.map((method) => (
+        {offeredMethods(PAYMENT_METHODS, first, value, selected).map((method) => (
           <Pressable
             accessibilityLabel={v.paymentMethods[method]}
             key={method}
@@ -77,7 +80,7 @@ export const PaymentMethodPicker = memo(function PaymentMethodPicker({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: { gap: 6, minWidth: 0, maxWidth: '100%' },
   label: { color: colors.muted, fontSize: 13 },
   stack: { gap: 6 },
@@ -93,7 +96,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { color: colors.ink, fontSize: 14, maxWidth: '100%', textAlign: 'center' },
-  chipTextOn: { color: colors.card, fontWeight: '600' },
-});
+  chipTextOn: { color: colors.onAccent, fontWeight: '600' },
+}));

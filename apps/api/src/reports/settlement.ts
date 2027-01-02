@@ -12,6 +12,7 @@ import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduli
 import { settlesShifts, staffSettles } from './settlement-mode';
 import { counterSales } from './counter-sales';
 import { deliveredOrders } from './shop-orders';
+import { salesTaxHistory, sumTax, visitTax } from './sales-tax';
 import { visitTender } from './visit-tender';
 
 export const finishSchema = z.strictObject({
@@ -56,6 +57,11 @@ const shiftSchema = z.strictObject({
       dueGrosze: amount,
       bonusGrosze: amount,
       voucherGrosze: amount,
+      taxGrosze: amount
+        .optional()
+        .describe(
+          'Sales tax of the bill (USA), on top of amountGrosze; of an unpaid visit what it will be. The part left to pay is in dueGrosze. Left out when there is none',
+        ),
       tipGrosze: amount,
       tipPaidOut: z.boolean(),
     }),
@@ -70,6 +76,11 @@ export const settlementSchema = responseSchema(
     scope: z.enum(['own', 'location']),
     servicesGrosze: amount,
     productsGrosze: amount,
+    salesTaxGrosze: amount
+      .optional()
+      .describe(
+        'Sales tax (USA) received with servicesGrosze and productsGrosze, not in them; left out when there was none',
+      ),
     tipsGrosze: amount.optional().describe('Tips the clients left; not a part of the revenue'),
     notes: z
       .array(
@@ -109,7 +120,7 @@ export async function readDay(
 // Keep scheduling metadata outside the financial snapshot: old confirmations remain valid.
 export async function readShifts(
   db: Prisma.TransactionClient,
-  location: Pick<Location, 'id' | 'timezone' | 'settlementMode' | 'countCash'>,
+  location: Pick<Location, 'id' | 'country' | 'timezone' | 'settlementMode' | 'countCash'>,
   date: string,
   ownUserId?: string,
 ) {
@@ -138,6 +149,7 @@ export async function readShifts(
           select: { id: true },
         })
       : null;
+  const taxes = await salesTaxHistory(db, location);
   const [visits, movements, shifts] = await Promise.all([
     db.appointment.findMany({
       where: {
@@ -166,6 +178,10 @@ export async function readShifts(
         reservedBonusGrosze: true,
         bonusServiceGrosze: true,
         bonusProductGrosze: true,
+        serviceTaxGrosze: true,
+        productTaxGrosze: true,
+        serviceTaxRate: true,
+        productTaxRate: true,
         tipGrosze: true,
         tipPaidOut: true,
         voucherUses: { where: { undoneAt: null }, select: { amountGrosze: true, checkout: true } },
@@ -211,14 +227,18 @@ export async function readShifts(
     return row;
   }
   let servicesGrosze = 0,
-    productsGrosze = 0;
+    productsGrosze = 0,
+    salesTaxGrosze = 0;
   for (const v of visits) {
     const row = person(v.staff.id, v.staff.displayName);
-    const tender = visitTender(v);
+    const products = v.productSales.reduce((sum, p) => sum + p.quantity * p.unitPriceGrosze, 0);
+    const tax = visitTax(taxes, date, v, products);
+    const tender = visitTender({ ...v, ...tax });
+    const due = tender.received + tender.taxTender;
     const completed = v.status === 'completed';
     const paid = !!v.paidAt;
     const method = v.checkoutMethod ?? v.paymentMethod;
-    const marked = completed && ((paid && !!method) || tender.received === 0);
+    const marked = completed && ((paid && !!method) || due === 0);
     const { time } = instantToLocal(v.startAt.getTime(), timezone);
     if (completed) {
       tipsGrosze += v.tipGrosze;
@@ -240,12 +260,12 @@ export async function readShifts(
     if (!controlled) continue;
     if (!marked) row.missing++;
     if (marked) {
-      const cash = v.paymentMethod === 'cash' ? tender.received : v.splitCashGrosze;
+      const cash = v.paymentMethod === 'cash' ? due : v.splitCashGrosze;
       row.cashGrosze += cash;
-      if (v.paymentMethod === 'card' || v.paymentMethod === 'blik')
-        row.cardGrosze += tender.received - cash;
+      if (v.paymentMethod === 'card' || v.paymentMethod === 'blik') row.cardGrosze += due - cash;
       servicesGrosze += tender.received - tender.productTender;
       productsGrosze += tender.productTender;
+      salesTaxGrosze += tender.taxTender;
     }
     ends.set(row.id, {
       end: Math.max(ends.get(row.id)?.end ?? -Infinity, +v.endAt),
@@ -262,9 +282,11 @@ export async function readShifts(
       marked,
       method,
       amountGrosze: tender.service + tender.products,
-      dueGrosze: tender.received,
+      dueGrosze: due,
       bonusGrosze: tender.bonus + v.reservedBonusGrosze,
-      voucherGrosze: tender.voucher,
+      voucherGrosze: tender.voucher + tender.taxVoucher,
+      // Only when there is some: a shift confirmed before keeps its snapshot.
+      ...(sumTax(tax) ? { taxGrosze: sumTax(tax) } : {}),
       tipGrosze: v.tipGrosze,
       tipPaidOut: v.tipPaidOut,
     });
@@ -292,10 +314,12 @@ export async function readShifts(
     }
   }
   // The fiscal report of the day has the shop orders and counter sales too. They belong to no shift.
-  if (controlled && !ownUserId)
-    productsGrosze +=
-      (await deliveredOrders(db, locationId, period)).productsGrosze +
-      (await counterSales(db, locationId, period)).totalGrosze;
+  if (controlled && !ownUserId) {
+    const orders = await deliveredOrders(db, locationId, period);
+    const counter = await counterSales(db, locationId, period);
+    productsGrosze += orders.productsGrosze + counter.totalGrosze;
+    salesTaxGrosze += orders.taxGrosze + counter.taxGrosze;
+  }
   const result: DaySettlement = {
     date,
     scope: ownUserId ? 'own' : 'location',
@@ -303,6 +327,7 @@ export async function readShifts(
     countCash,
     servicesGrosze,
     productsGrosze,
+    ...(salesTaxGrosze ? { salesTaxGrosze } : {}),
     tipsGrosze,
     notes,
     staff: [...staff.values()],

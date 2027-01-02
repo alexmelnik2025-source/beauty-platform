@@ -1,3 +1,4 @@
+import { inUsa } from './american';
 import { readServerClock } from './serverClock';
 import type { ShopStock, StockChange } from '../../shared/shopStock';
 import type { BusinessNetwork } from './network';
@@ -36,6 +37,7 @@ import type { NewLocationBody } from './newSalon';
 import type { StaffChange } from './staffProfile';
 import type { PermissionMap } from './rights';
 import type { PublicHours } from './openNow';
+import type { BRAND_COLORS } from './palette';
 import type { ContactsChange, NewCustomer } from './clientContacts';
 import { paymentBody, type PaymentMethod } from './payment';
 
@@ -45,6 +47,8 @@ import { paymentBody, type PaymentMethod } from './payment';
  * so the same code is tested with Vitest (test/api.test.ts).
  */
 
+/** One of the nine presets; black means none. */
+export type BrandColor = (typeof BRAND_COLORS)[number];
 export type Seller = components['schemas']['Seller'];
 export type SellerProfile = components['schemas']['SellerProfile'];
 export type SubmitSellerProfile =
@@ -59,6 +63,8 @@ export type ShopPolicyChange =
 export type ShippingSettings = Pick<Location, 'shopFulfillment'> &
   Partial<Pick<Location, 'shippingPriceGrosze' | 'freeShippingFromGrosze' | 'shippingNote'>>;
 export type CounterProduct = components['schemas']['CounterProducts']['products'][number];
+/** With the percent of a salon in the USA, which is added to the sum of a sale. */
+export type CounterGoods = CounterProduct[] & { salesTaxPercent?: number };
 export type CounterVisit = components['schemas']['CounterClients']['visits'][number];
 export type CounterSale = components['schemas']['CounterSale'];
 export type CounterSaleBody =
@@ -245,6 +251,7 @@ export type SalonWaitlist = components['schemas']['SalonWaitlist'];
 /** «Мои клиенты» and «Ждут места ко мне»: only the signed-in specialist's own. */
 export type MyClientList = components['schemas']['MyClientList'];
 export type MyWaitlist = components['schemas']['MyWaitlist'];
+export type VisitPriceQuote = components['schemas']['VisitPriceQuote'];
 /** What the salon sends to book a client (phone call, walk-in); see NewVisitScreen. */
 export interface NewAppointment {
   allowOutsideHours?: boolean;
@@ -263,6 +270,8 @@ export interface NewAppointment {
   paid?: boolean;
   /** Task 227: with paid, how the client paid. */
   paymentMethod?: PaymentMethod;
+  /** With paid in the USA: the sum with sales tax that was shown. */
+  dueGrosze?: number;
 }
 export type {
   AppointmentDetail,
@@ -313,7 +322,8 @@ export type Contact = { email: string } | { phone: string };
 
 /**
  * What the person typed on the sign-in screen: an email, or a phone number.
- * Nine digits without a country code are a Polish number (+48).
+ * Nine digits without a country code are a Polish number (+48); on a phone or in a salon in the
+ * USA the number has ten digits instead (+1).
  */
 export function parseContact(input: string): Contact | null {
   const value = input.trim();
@@ -321,7 +331,10 @@ export function parseContact(input: string): Contact | null {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? { email: value.toLowerCase() } : null;
   }
   const phone = value.replace(/[\s()-]/g, '');
-  if (/^\d{9}$/.test(phone)) return { phone: `+48${phone}` };
+  if (inUsa()) {
+    const digits = phone.replace(/\./g, '');
+    if (/^1?[2-9]\d{9}$/.test(digits)) return { phone: `+1${digits.slice(-10)}` };
+  } else if (/^\d{9}$/.test(phone)) return { phone: `+48${phone}` };
   if (/^00[1-9]\d{6,14}$/.test(phone)) return { phone: `+${phone.slice(2)}` };
   return /^\+[1-9]\d{6,14}$/.test(phone) ? { phone } : null;
 }
@@ -683,7 +696,12 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     version: number,
-    changes: SalonChanges | MessagesChanges | ShippingSettings | ShopPolicyChange,
+    changes:
+      | SalonChanges
+      | MessagesChanges
+      | ShippingSettings
+      | ShopPolicyChange
+      | { brandColor: BrandColor | null },
   ): Promise<Location> {
     return this.authed<Location>(
       'PATCH',
@@ -1023,14 +1041,11 @@ export class BusinessApi {
     orgId: string,
     locationId: string,
     signal?: AbortSignal,
-  ): Promise<CounterProduct[]> {
-    const { products } = await this.authed<{ products: CounterProduct[] }>(
-      'GET',
-      counterPath(orgId, locationId) + '/products',
-      undefined,
-      signal,
-    );
-    return products;
+  ): Promise<CounterGoods> {
+    const { products, salesTaxPercent } = await this.authed<
+      components['schemas']['CounterProducts']
+    >('GET', counterPath(orgId, locationId) + '/products', undefined, signal);
+    return salesTaxPercent === undefined ? products : Object.assign(products, { salesTaxPercent });
   }
 
   /** The clients of today's visits; a specialist gets their own. */
@@ -1633,6 +1648,25 @@ export class BusinessApi {
     );
   }
 
+  /** USA: the whole small rest in cash, out of today's till; owners and managers. */
+  cashOutGiftVoucher(
+    orgId: string,
+    locationId: string,
+    voucherId: string,
+    amountGrosze: number,
+    idempotencyKey: string,
+  ): Promise<GiftVoucherDetails> {
+    return this.withSession(() => {
+      const init = this.requestInit('POST', { amountGrosze }, true);
+      init.headers = { ...init.headers, 'Idempotency-Key': idempotencyKey };
+      return this.receive(
+        `${voucherPath(orgId, locationId)}/${enc(voucherId)}/cash-out`,
+        init,
+        readJson<GiftVoucherDetails>,
+      );
+    });
+  }
+
   /** Gift vouchers ordered in the client app that wait for payment, newest first. */
   voucherOrders(orgId: string, locationId: string): Promise<GiftVoucherOrderList> {
     return this.authed<GiftVoucherOrderList>('GET', voucherOrdersPath(orgId, locationId));
@@ -1679,7 +1713,8 @@ export class BusinessApi {
     locationId: string,
     voucherId: string,
     body: {
-      validUntil: string | null;
+      /** Left out in the USA, where a voucher has no end. */
+      validUntil?: string | null;
       recipient: string | null;
       note: string | null;
       /** Task 550: how the client paid for it; null — not given. */
@@ -1800,11 +1835,13 @@ export class BusinessApi {
     method?: PaymentMethod | null,
     bonusGrosze?: number,
     paymentNote?: string | null,
+    /** USA: what the client pays with sales tax, without the tip. */
+    dueGrosze?: number,
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/payment`,
-      paymentBody(version, paid, method, bonusGrosze, paymentNote),
+      paymentBody(version, paid, method, bonusGrosze, paymentNote, dueGrosze),
     );
   }
 
@@ -2778,6 +2815,18 @@ export class BusinessApi {
     return this.authed<Availability>(
       'GET',
       `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/availability?${params}`,
+    );
+  }
+
+  /** What a visit written down as paid costs the client, with the sales tax in the USA. */
+  visitPrice(
+    orgId: string,
+    locationId: string,
+    query: { serviceId: string; staffId: string; start: string },
+  ): Promise<VisitPriceQuote> {
+    return this.authed<VisitPriceQuote>(
+      'GET',
+      `/v1/organizations/${enc(orgId)}/locations/${enc(locationId)}/appointments/price?${new URLSearchParams(query).toString()}`,
     );
   }
 

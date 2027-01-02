@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
+import { deviceTimeZone, salonTag } from '@/lib/us';
 import type { Dict } from '@/lib/i18n/pl';
 import { useOnReturn } from '@/lib/on-return';
 import { formatPrice } from '@/lib/time';
@@ -77,7 +78,8 @@ export function ClientBonuses({ onSignedOut }: { onSignedOut: () => void }) {
 
 function BonusCard({ card }: { card: ClientLoyaltyCard }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  // The program belongs to the company, not to one salon: the reader's own place decides.
+  const tag = salonTag(locale, deviceTimeZone());
   const money = (amount: number, currency: string) =>
     formatPrice(Math.round(amount * 100), currency, tag);
   // One balance per currency of the salon's branches (owner 01.01.2027), never added up.
@@ -180,7 +182,7 @@ function BonusCard({ card }: { card: ClientLoyaltyCard }) {
 function Extras({ card }: { card: ClientLoyaltyCard }) {
   const { t, locale } = useI18n();
   if (card.bonuses.length === 0) return null;
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, deviceTimeZone());
   // 2023-01-02 was a Monday: ISO weekday n is that date + n − 1 days.
   const day = (n: number) =>
     new Intl.DateTimeFormat(tag, { weekday: 'short', timeZone: 'UTC' }).format(

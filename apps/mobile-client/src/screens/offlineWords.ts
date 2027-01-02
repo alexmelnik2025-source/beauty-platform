@@ -1,0 +1,161 @@
+import type { Locale } from '../api';
+
+/** Visits without internet: the banner and why a visit cannot be changed now. */
+export const offlineWords = {
+  pl: {
+    title: 'Brak internetu',
+    from: 'Pokazujemy dane z {when}',
+    change: 'Do zmiany wizyty potrzebny jest internet.',
+    orCall: 'Możesz też zadzwonić do salonu.',
+  },
+  en: {
+    title: 'No internet',
+    from: 'Showing data from {when}',
+    change: 'You need the internet to change the visit.',
+    orCall: 'Or call the salon.',
+  },
+  uk: {
+    title: 'Немає інтернету',
+    from: 'Показуємо дані від {when}',
+    change: 'Щоб змінити візит, потрібен інтернет.',
+    orCall: 'Або зателефонуйте в салон.',
+  },
+  ru: {
+    title: 'Нет интернета',
+    from: 'Показываем данные от {when}',
+    change: 'Для изменения визита нужен интернет.',
+    orCall: 'Или позвоните в салон.',
+  },
+  tr: {
+    title: 'İnternet yok',
+    from: 'Gösterilen bilgilerin tarihi: {when}',
+    change: 'Randevuyu değiştirmek için internet gerekir.',
+    orCall: 'Ya da salonu arayın.',
+  },
+  sq: {
+    title: 'Nuk ka internet',
+    from: 'Po shfaqen të dhënat e datës {when}',
+    change: 'Për të ndryshuar takimin duhet internet.',
+    orCall: 'Ose telefononi sallonin.',
+  },
+  lt: {
+    title: 'Nėra interneto',
+    from: 'Rodomi duomenys: {when}',
+    change: 'Vizitui pakeisti reikia interneto.',
+    orCall: 'Arba paskambinkite į saloną.',
+  },
+  de: {
+    title: 'Kein Internet',
+    from: 'Stand der Daten: {when}',
+    change: 'Zum Ändern des Termins ist Internet nötig.',
+    orCall: 'Oder rufen Sie den Salon an.',
+  },
+  fr: {
+    title: 'Pas d’internet',
+    from: 'Données du {when}',
+    change: 'Pour modifier le rendez-vous, il faut internet.',
+    orCall: 'Ou appelez le salon.',
+  },
+  es: {
+    title: 'Sin internet',
+    from: 'Mostramos los datos del {when}',
+    change: 'Para cambiar la cita se necesita internet.',
+    orCall: 'O llame al salón.',
+  },
+  it: {
+    title: 'Nessuna connessione a internet',
+    from: 'Dati aggiornati al {when}',
+    change: 'Per modificare l’appuntamento serve internet.',
+    orCall: 'Oppure chiami il salone.',
+  },
+  pt: {
+    title: 'Sem internet',
+    from: 'Dados de {when}',
+    change: 'Para alterar a marcação é necessária internet.',
+    orCall: 'Ou ligue para o salão.',
+  },
+  lv: {
+    title: 'Nav interneta',
+    from: 'Rādām datus: {when}',
+    change: 'Lai mainītu vizīti, vajadzīgs internets.',
+    orCall: 'Vai arī zvaniet salonam.',
+  },
+  et: {
+    title: 'Internet puudub',
+    from: 'Näitame andmeid seisuga {when}',
+    change: 'Visiidi muutmiseks on vaja internetti.',
+    orCall: 'Või helistage salongi.',
+  },
+  cs: {
+    title: 'Bez internetu',
+    from: 'Zobrazujeme údaje z {when}',
+    change: 'Ke změně návštěvy je potřeba internet.',
+    orCall: 'Nebo zavolejte do salonu.',
+  },
+  sk: {
+    title: 'Bez internetu',
+    from: 'Zobrazujeme údaje z {when}',
+    change: 'Na zmenu návštevy je potrebný internet.',
+    orCall: 'Alebo zavolajte do salónu.',
+  },
+  nl: {
+    title: 'Geen internet',
+    from: 'Gegevens van {when}',
+    change: 'Voor het wijzigen van de afspraak is internet nodig.',
+    orCall: 'Of bel de salon.',
+  },
+  ro: {
+    title: 'Fără internet',
+    from: 'Afișăm datele din {when}',
+    change: 'Pentru a modifica programarea este nevoie de internet.',
+    orCall: 'Sau sunați la salon.',
+  },
+  bg: {
+    title: 'Няма интернет',
+    from: 'Показваме данни от {when}',
+    change: 'За промяна на посещението е нужен интернет.',
+    orCall: 'Или се обадете в салона.',
+  },
+  hr: {
+    title: 'Nema interneta',
+    from: 'Prikazujemo podatke od {when}',
+    change: 'Za promjenu termina potreban je internet.',
+    orCall: 'Ili nazovite salon.',
+  },
+  sl: {
+    title: 'Ni interneta',
+    from: 'Prikazujemo podatke z dne {when}',
+    change: 'Za spremembo termina je potreben internet.',
+    orCall: 'Ali pokličite salon.',
+  },
+  da: {
+    title: 'Intet internet',
+    from: 'Viser data fra {when}',
+    change: 'Du skal have internet for at ændre tiden.',
+    orCall: 'Eller ring til salonen.',
+  },
+  sv: {
+    title: 'Inget internet',
+    from: 'Visar uppgifter från {when}',
+    change: 'Internet krävs för att ändra bokningen.',
+    orCall: 'Eller ring salongen.',
+  },
+  fi: {
+    title: 'Ei internetyhteyttä',
+    from: 'Näytetään tiedot ajalta {when}',
+    change: 'Varauksen muuttamiseen tarvitaan internetyhteys.',
+    orCall: 'Tai soita salonkiin.',
+  },
+  el: {
+    title: 'Δεν υπάρχει ίντερνετ',
+    from: 'Εμφανίζονται δεδομένα από {when}',
+    change: 'Για αλλαγή του ραντεβού χρειάζεται ίντερνετ.',
+    orCall: 'Ή καλέστε το σαλόνι.',
+  },
+  hu: {
+    title: 'Nincs internet',
+    from: 'Az adatok ideje: {when}',
+    change: 'Az időpont módosításához internet szükséges.',
+    orCall: 'Vagy hívja fel a szalont.',
+  },
+} satisfies Record<Locale, Record<'title' | 'from' | 'change' | 'orCall', string>>;

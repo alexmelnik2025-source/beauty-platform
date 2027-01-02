@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 import { pluralForm } from '../plural';
 
@@ -302,7 +303,7 @@ export const importWords = {
   },
   pt: {
     entry: 'Importação de produtos',
-    hint: 'Muitos produtos de uma vez do Base ou de um ficheiro',
+    hint: 'Muitos produtos de uma vez da Base ou de um ficheiro',
     title: 'Importar produtos',
     from: 'Origem',
     off: 'não ligado',
@@ -328,7 +329,7 @@ export const importWords = {
     CATALOG_REVIEW: 'Código enviado para verificação',
     OTHER_MARKET: 'Produto guardado para outro país ou moeda',
     OTHER_CURRENCY: 'Outra moeda',
-    NOT_IN_BASE: 'Não está no Base',
+    NOT_IN_BASE: 'Não está na Base',
     NOT_IN_FEED: 'Não está no ficheiro',
     large: 'O ficheiro pode ter até 5000 produtos e 10 MB.',
     invalid: 'Não foi possível ler os produtos. Escolha CSV ou XML do Google ou Ceneo.',
@@ -861,3 +862,15 @@ export function foundProducts(locale: Locale, n: number) {
     .replace('{n}', String(n))
     .replace('{products}', nouns[locale][form === 'other' ? 'many' : form]);
 }
+
+speakAmerican(importWords, {
+  en: {
+    hint: 'Many products at once from a file',
+    CARD_UNLINKED: 'The salon removed the catalog link',
+    invalid: 'Could not read the products. Choose CSV or Google XML.',
+  },
+  es: {
+    hint: 'Muchos productos a la vez desde un archivo',
+    invalid: 'No se pudieron leer los productos. Elija CSV o XML de Google.',
+  },
+});

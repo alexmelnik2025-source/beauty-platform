@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { ClientApi, Locale } from '../api';
+import { withTax } from '../clientTax';
 import type { Dictionary } from '../i18n';
 import { marketPrice, salonCards } from '../shop';
 import { Button, colors, Pressable, useProductSurface } from '../ui';
 import { OldPrice } from './market/OldPrice';
 import { ProductName, ProductPhoto } from './market/ProductCard';
 import { useLargeText } from './useLargeText';
+import { themedStyles } from '../theme';
 
 /** The salon page goes on below the shop, so a long list opens only when asked. */
 const FIRST = 6;
@@ -14,11 +16,14 @@ const FIRST = 6;
 /** The salon's own products on its page, two in a row; what can be bought now comes first. */
 export function SalonShop({
   shop,
+  taxed,
   t,
   locale,
   onOpen,
 }: {
   shop: Awaited<ReturnType<ClientApi['salonProducts']>>;
+  /** A salon in the USA that adds sales tax on products. */
+  taxed?: boolean;
   t: Dictionary;
   locale: Locale;
   onOpen: (id: string) => void;
@@ -34,7 +39,11 @@ export function SalonShop({
     <>
       <View style={styles.grid}>
         {cards.slice(0, all ? undefined : FIRST).map((item) => {
-          const price = marketPrice(item.priceGrosze, shop.currency, locale);
+          const price = withTax(
+            marketPrice(item.priceGrosze, shop.currency, locale),
+            taxed,
+            locale,
+          );
           return (
             <Pressable
               key={item.id}
@@ -72,7 +81,7 @@ export function SalonShop({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
   card: { width: '48%', gap: 3, justifyContent: 'flex-start' },
   photo: {
@@ -84,4 +93,4 @@ const styles = StyleSheet.create({
   },
   price: { fontSize: 16, color: colors.ink },
   small: { fontSize: 14, color: colors.muted },
-});
+}));

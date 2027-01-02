@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n, useSalonWords } from '@/lib/i18n';
 import type { PublicLegalTexts } from '@/lib/types';
+import { salonTag } from '@/lib/us';
 import { Markdown } from '../Markdown';
 import { ErrorBox, Spinner } from '../ui';
 
@@ -12,6 +13,7 @@ import { ErrorBox, Spinner } from '../ui';
 export function LegalPage({ slug, doc }: { slug: string; doc: 'terms' | 'privacy' }) {
   const { t, locale } = useI18n();
   const [texts, setTexts] = useState<PublicLegalTexts | null>(null);
+  useSalonWords(texts?.timezone);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -39,9 +41,9 @@ export function LegalPage({ slug, doc }: { slug: string; doc: 'terms' | 'privacy
   }
   if (!texts) return <Spinner />;
   const text = doc === 'terms' ? texts.bookingTerms : texts.privacyPolicy;
-  const updated = new Intl.DateTimeFormat(LOCALE_TAGS[locale], { dateStyle: 'long' }).format(
-    new Date(texts.updatedAt),
-  );
+  const updated = new Intl.DateTimeFormat(salonTag(locale, texts.timezone), {
+    dateStyle: 'long',
+  }).format(new Date(texts.updatedAt));
   return (
     <main className="narrow legal-page">
       {back}

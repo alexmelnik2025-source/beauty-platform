@@ -102,6 +102,8 @@ async function renderSettings() {
         onLocale: vi.fn(),
         onSignOut: vi.fn(),
         onSessionEnded: vi.fn(),
+        onAppearance: vi.fn(),
+        onDeleteAccount: vi.fn(),
         busy: new Set<string>(),
         runAction: vi.fn(),
       }),

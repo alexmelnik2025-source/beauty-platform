@@ -21,17 +21,17 @@ import {
 
 describe('sender, reply-to and HTML', () => {
   it('shows the salon’s name with the platform’s sending address', () => {
-    expect(parseMailbox('GESTALT <rezerwacje@hairgestalt.pl>')).toEqual({
-      name: 'GESTALT',
+    expect(parseMailbox('VIBNI <rezerwacje@hairgestalt.pl>')).toEqual({
+      name: 'VIBNI',
       address: 'rezerwacje@hairgestalt.pl',
     });
     expect(parseMailbox('no-reply@hairgestalt.pl')).toEqual({
       name: '',
       address: 'no-reply@hairgestalt.pl',
     });
-    const from = 'GESTALT <rezerwacje@hairgestalt.pl>';
+    const from = 'VIBNI <rezerwacje@hairgestalt.pl>';
     expect(senderMailbox(from, 'Berber Moda')).toBe('"Berber Moda" <rezerwacje@hairgestalt.pl>');
-    expect(senderMailbox(from)).toBe('"GESTALT" <rezerwacje@hairgestalt.pl>');
+    expect(senderMailbox(from)).toBe('"VIBNI" <rezerwacje@hairgestalt.pl>');
     // Quotes, brackets and line breaks in a salon name cannot change the header.
     expect(senderMailbox(from, 'Salon "X" <evil@x.com>\r\nBcc: a@b.c')).toBe(
       '"Salon X evil@x.com Bcc: a@b.c" <rezerwacje@hairgestalt.pl>',
@@ -80,7 +80,7 @@ describe('production configuration', () => {
     DATABASE_URL: 'postgresql://user:secret@postgres:5432/db',
     JWT_ACCESS_SECRET: 'a-test-secret-that-is-long-enough-0123',
     APP_WEB_URL: 'https://rezerwacje.hairgestalt.pl',
-    MAIL_FROM: 'GESTALT <rezerwacje@hairgestalt.pl>',
+    MAIL_FROM: 'VIBNI <rezerwacje@hairgestalt.pl>',
   };
 
   it('accepts a public https address and a sender on a real domain', () => {
@@ -98,9 +98,9 @@ describe('production configuration', () => {
   });
 
   it('refuses a localhost sender', () => {
-    expect(() =>
-      parseConfig({ ...production, MAIL_FROM: 'Beauty Platform <no-reply@localhost>' }),
-    ).toThrow(/MAIL_FROM/);
+    expect(() => parseConfig({ ...production, MAIL_FROM: 'VIBNI <no-reply@localhost>' })).toThrow(
+      /MAIL_FROM/,
+    );
   });
 });
 

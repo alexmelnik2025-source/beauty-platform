@@ -1,5 +1,5 @@
 import { useContext, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import type { Locale, OpenVisits } from '../api';
 import { dateRange, isScheduleDate, weekdayName } from '../day';
 import { errorText } from '../errors';
@@ -12,6 +12,7 @@ import { useInlineError } from './SalonDraft';
 import { openVisitDays, type OpenVisit } from './openVisitDays';
 import { openVisitsWords } from './openVisitsWords';
 import type { OpenVisitsState } from './useOpenVisits';
+import { themedStyles } from '../theme';
 
 /** "Не закрыто 16 визитов", the days and the button: the one thing to do above the news. */
 export function OpenVisitsCard({
@@ -222,9 +223,9 @@ function staffOfVisits(visits: OpenVisit[], locale: Locale) {
   return `${names.size} ${openVisitsWords[locale].staff[pluralForm(locale, names.size)]}`;
 }
 
-const styles = StyleSheet.create({
-  black: { backgroundColor: colors.ink, borderRadius: 18, padding: 16, gap: 4 },
-  count: { color: colors.card, fontSize: 18, fontWeight: '700' },
+const styles = themedStyles(() => ({
+  black: { backgroundColor: colors.accent, borderRadius: 18, padding: 16, gap: 4 },
+  count: { color: colors.onAccent, fontSize: 18, fontWeight: '700' },
   days: { color: colors.line, fontSize: 15 },
   action: {
     marginTop: 12,
@@ -262,8 +263,8 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
   },
-  badgeText: { color: colors.card, fontSize: 14, fontWeight: '700' },
+  badgeText: { color: colors.onAccent, fontSize: 14, fontWeight: '700' },
   chevron: { color: colors.muted, fontSize: 20 },
-});
+}));

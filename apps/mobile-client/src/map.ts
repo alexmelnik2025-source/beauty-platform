@@ -261,6 +261,92 @@ export function pointOnMap(point: MapPoint, camera: MapCamera, width: number, he
   return { x: width / 2 + dx * world, y: height / 2 + (y - camera.y) * world };
 }
 
+export interface MapBounds {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+}
+
+/** The ground under a part of the screen: `top` and `bottom` pixels of the map are covered. */
+export function boundsOf(
+  camera: MapCamera,
+  width: number,
+  height: number,
+  covered: { top: number; bottom: number } = { top: 0, bottom: 0 },
+): MapBounds {
+  const world = 2 ** camera.zoom;
+  const latitude = (y: number) => {
+    const at = Math.max(0, Math.min(1, y / TILE_SIZE));
+    return (Math.atan(Math.sinh(Math.PI * (1 - 2 * at))) * 180) / Math.PI;
+  };
+  // A view across the 180° meridian or of the whole world stays within its edges.
+  const longitude = (x: number) => Math.max(-180, Math.min(180, (x / TILE_SIZE) * 360 - 180));
+  const round = (degrees: number) => Math.round(degrees * 1e5) / 1e5;
+  return {
+    north: round(latitude(camera.y + (covered.top - height / 2) / world)),
+    south: round(latitude(camera.y + (height / 2 - covered.bottom) / world)),
+    west: round(longitude(camera.x - width / 2 / world)),
+    east: round(longitude(camera.x + width / 2 / world)),
+  };
+}
+
+/** The camera that shows every point in the part of the map that nothing covers. */
+export function fitCamera(
+  points: MapPoint[],
+  width: number,
+  height: number,
+  covered: { top: number; bottom: number },
+  include?: MapPoint | null,
+): MapCamera | null {
+  // Very large text may leave no free part: the points then stand in the middle.
+  const free = height - covered.top - covered.bottom;
+  const enough = free >= 120;
+  const view = mapLayout(points, width, enough ? free : height, 48, undefined, include);
+  if (!view) return null;
+  const { camera } = view;
+  if (!enough) return camera;
+  return { ...camera, y: camera.y - (covered.top - covered.bottom) / 2 / 2 ** camera.zoom };
+}
+
+/**
+ * Pills with a time or a price stand where their salons are. One that would cover another moves
+ * beside it; without room there it waits for a closer look (`hidden`).
+ */
+export function placePills<T extends MapPoint>(
+  items: T[],
+  camera: MapCamera,
+  width: number,
+  height: number,
+  size: { width: number; height: number },
+  /** Placed first, so that it never disappears. */
+  first?: T,
+): { placed: MapMarker<T>[]; hidden: number } {
+  const placed: MapMarker<T>[] = [];
+  let hidden = 0;
+  const free = (x: number, y: number) =>
+    placed.every(
+      (pill) => Math.abs(pill.x - x) >= size.width || Math.abs(pill.y - y) >= size.height,
+    );
+  const order = first ? [first, ...items.filter((item) => item !== first)] : items;
+  for (const item of order.filter(hasCoordinates)) {
+    const { x, y } = pointOnMap(item, camera, width, height);
+    if (x < -MAP_PAD || y < -MAP_PAD || x > width + MAP_PAD || y > height + MAP_PAD) continue;
+    const spot = [
+      [0, 0],
+      [0, -1],
+      [0, 1],
+      [1, 0],
+      [-1, 0],
+      [0, -2],
+      [0, 2],
+    ].find(([dx, dy]) => free(x + dx! * size.width, y + dy! * size.height));
+    if (spot) placed.push({ item, x: x + spot[0]! * size.width, y: y + spot[1]! * size.height });
+    else hidden++;
+  }
+  return { placed, hidden };
+}
+
 /** The tiles and pins for a camera the client moved, with MAP_PAD drawn around the visible part. */
 export function cameraLayout<T extends MapPoint>(
   points: T[],

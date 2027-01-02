@@ -3,10 +3,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { FieldError } from '@/components/ui';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { currencyLabel, formatPrice } from '@/lib/time';
+import { errorText, fill, useI18n } from '@/lib/i18n';
+import { salesTaxWords } from '@/lib/sales-tax';
+import { currencyLabel, formatPrice, formatMoment } from '@/lib/time';
 import type { TillCheck as TillCheckView, TillClose as TillCloseView } from '@/lib/types';
 import { parseTip } from './TipField';
+import { useSalonTag, decimalMark } from '../Session';
 
 /**
  * Task 232: "Zamknij kasę" in "Kasa dnia" — the owner or a manager types the cash counted in
@@ -75,8 +77,7 @@ interface TillPartProps {
 }
 
 function useMoney(currency: string) {
-  const { locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   return (hundredths: number) => formatPrice(hundredths, currency, tag);
 }
 
@@ -86,7 +87,7 @@ function useMoney(currency: string) {
  * the products sold at the cash visits (already in the visits' cash).
  */
 function ExpectedLine({ view, currency }: { view: TillCloseView; currency: string }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const money = useMoney(currency);
   return (
     <>
@@ -108,6 +109,11 @@ function ExpectedLine({ view, currency }: { view: TillCloseView; currency: strin
       {view.visitsProductsGrosze > 0 ? (
         <span className="small muted till-close__line" data-testid="till-products">
           {fill(t.calendar.tillVisitsProducts, { sum: money(view.visitsProductsGrosze) })}
+        </span>
+      ) : null}
+      {view.salesTaxCashGrosze ? (
+        <span className="small muted till-close__line" data-testid="till-tax">
+          {fill(salesTaxWords(locale).inCash, { amount: money(view.salesTaxCashGrosze) })}
         </span>
       ) : null}
       {view.visitsVoucherGrosze > 0 ? (
@@ -157,11 +163,7 @@ function OtherPayments({ view, currency }: { view: TillCloseView; currency: stri
 }
 
 function tillTime(instant: string, tag: string, timeZone: string) {
-  return new Date(instant).toLocaleTimeString(tag, {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatMoment(instant, timeZone, tag);
 }
 
 function readTill(base: string, date: string) {
@@ -174,8 +176,8 @@ function uncertain(error: unknown) {
 
 /** Task 236: the day's cash put in / taken out, "Wpłata / wypłata" and removing a mistake. */
 function TillMovements({ base, view, currency, timeZone, onChange }: TillPartProps) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const money = useMoney(currency);
   const amountId = useId();
   const noteId = useId();
@@ -291,21 +293,23 @@ function TillMovements({ base, view, currency, timeZone, onChange }: TillPartPro
                 })}
                 )
               </span>{' '}
-              <button
-                type="button"
-                className="btn btn--quiet btn--small"
-                disabled={busy}
-                aria-label={fill(t.calendar.tillMoveRemoveLabel, { what: rowText(m) })}
-                onClick={() =>
-                  void run(() =>
-                    api<TillCloseView>(`${base}/reports/till-movements/${m.id}`, {
-                      method: 'DELETE',
-                    }),
-                  )
-                }
-              >
-                {t.calendar.tillMoveRemove}
-              </button>
+              {m.voucherCode ? null : (
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--small"
+                  disabled={busy}
+                  aria-label={fill(t.calendar.tillMoveRemoveLabel, { what: rowText(m) })}
+                  onClick={() =>
+                    void run(() =>
+                      api<TillCloseView>(`${base}/reports/till-movements/${m.id}`, {
+                        method: 'DELETE',
+                      }),
+                    )
+                  }
+                >
+                  {t.calendar.tillMoveRemove}
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -408,8 +412,8 @@ function TillMovements({ base, view, currency, timeZone, onChange }: TillPartPro
 
 /** Task 232: "Zamknij kasę" / the closed till / "Policz ponownie". */
 function TillCount({ base, view, currency, timeZone, onChange }: TillPartProps) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const amountId = useId();
   const noteId = useId();
   const cardId = useId();
@@ -444,7 +448,9 @@ function TillCount({ base, view, currency, timeZone, onChange }: TillPartProps) 
   const start = () => {
     savedCash.current = null;
     setOpenedAt(close?.closedAt);
-    setAmount(close ? (close.countedCashGrosze / 100).toFixed(2).replace('.', ',') : '');
+    setAmount(
+      close ? (close.countedCashGrosze / 100).toFixed(2).replace('.', decimalMark(tag)) : '',
+    );
     setNote(close?.note ?? '');
     setCardTotal('');
     setChecked(close?.nonCashChecked ?? false);
@@ -714,8 +720,8 @@ function TillCheck({
   view: TillCloseView;
   currency: string;
 }) {
-  const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const { t } = useI18n();
+  const tag = useSalonTag();
   const [check, setCheck] = useState<TillCheckView | null>(null);
 
   useEffect(() => {

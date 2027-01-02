@@ -171,6 +171,7 @@ function validBody(route: Route): object {
     return { date: DATE, staffId: currentIds?.staffId, snapshot: '0'.repeat(64) };
   if (p.endsWith('/reports/till-close')) return { date: DATE, countedCashGrosze: 1000 };
   if (p.endsWith('/reports/vat-settings')) return { vatPayer: false };
+  if (p.endsWith('/reports/sales-tax-settings')) return { servicePercent: 0, productPercent: 8.25 };
   if (p.endsWith('/reports/commissions'))
     return {
       rule: { commissionPercent: 99 },
@@ -194,6 +195,7 @@ function validBody(route: Route): object {
     return { productId: currentIds?.productId };
   }
   if (p.endsWith('/gift-vouchers/:voucherId/redeem')) return { amountGrosze: 100 };
+  if (p.endsWith('/gift-vouchers/:voucherId/cash-out')) return { amountGrosze: 100 };
   if (p.endsWith('/gift-vouchers/:voucherId/cancel')) return {};
   if (p.endsWith('/gift-vouchers/:voucherId/uses/:useId/undo')) return {};
   if (p.endsWith('/gift-vouchers/:voucherId')) return { recipient: 'Jan' };
@@ -339,6 +341,9 @@ function urlFor(route: Route, ids: Ids): string {
     return `${path}?serviceId=${ids.serviceId}&caption=Fade`;
   if (path.endsWith('/availability')) {
     return `${path}?serviceId=${ids.serviceId}&from=${DATE}&to=${DATE}`;
+  }
+  if (path.endsWith('/appointments/price')) {
+    return `${path}?serviceId=${ids.serviceId}&staffId=${ids.staffId}&start=${DATE}T10:00:00Z`;
   }
   if (
     path.endsWith('/till-close') ||
@@ -916,7 +921,9 @@ describe('tenant isolation', () => {
       applies: (r) =>
         /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId)/.test(
           r.path,
-        ) || r.path.endsWith('/availability'),
+        ) ||
+        r.path.endsWith('/availability') ||
+        r.path.endsWith('/appointments/price'),
     },
     {
       name: "B's time off under A's own staff member",
@@ -1130,6 +1137,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
       ...SHARED_READS,
       ...VISIT_WRITES,
       'POST /v1/organizations/:orgId/locations/:locationId/appointments',
+      // The sum for the form of a visit they may add.
+      'GET /v1/organizations/:orgId/locations/:locationId/appointments/price',
       'PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/languages',
       'POST /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
       'DELETE /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId/:photoId',
@@ -1144,6 +1153,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
       'POST /v1/organizations/:orgId/customers',
       'PATCH /v1/organizations/:orgId/customers/:customerId',
       'POST /v1/organizations/:orgId/locations/:locationId/appointments',
+      // The sum for the form of a visit they may add.
+      'GET /v1/organizations/:orgId/locations/:locationId/appointments/price',
       'PATCH /v1/organizations/:orgId/locations/:locationId/time-blocks/:blockId',
       'DELETE /v1/organizations/:orgId/locations/:locationId/time-blocks/:blockId',
       'DELETE /v1/organizations/:orgId/locations/:locationId/time-blocks/series/:seriesId',

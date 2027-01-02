@@ -27,6 +27,8 @@ export function businessMenuAccess(role: Me['role'], permissions?: Grants | null
     settings: can('manageSettings'),
     reports: can('viewReports') || can('viewOwnEarnings'),
     history: role === 'owner',
+    /** The colour clients see; only the owner decides on it. */
+    brand: role === 'owner',
     shop,
     // A specialist without the shop tab sees the products of the salon and sells them.
     sell: role === 'staff' && !shop,
@@ -46,6 +48,7 @@ export function businessMenuSections(
   t: Dictionary,
   access: ReturnType<typeof businessMenuAccess>,
   hasProfile: boolean,
+  look: { look: string; brand: string },
 ) {
   const sections = [
     [
@@ -56,6 +59,9 @@ export function businessMenuSections(
       { id: 'services', label: t.services.open, visible: access.services },
       { id: 'guard', label: t.guard.open, visible: access.settings },
       { id: 'history', label: t.history.open, visible: access.history },
+      { id: 'brand', label: look.brand, visible: access.brand },
+      // A specialist finds it below, next to their own profile.
+      { id: 'look', label: look.look, visible: !access.specialist },
       { id: 'settings', label: t.navigation.settings, visible: access.settings },
     ],
     [

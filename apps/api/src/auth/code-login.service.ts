@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { AppException } from '../common/app-exception';
+import { AppException, DeliveryTimeout } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { generateToken, hashToken } from '../common/crypto';
 import type { ClientLoginCode, Locale, StaffLoginCode, User } from '../generated/prisma/client';
@@ -316,8 +316,11 @@ export class CodeLoginService {
         });
       }
     } catch (error) {
-      // A code that was not delivered must not replace a usable one or reset its attempts.
-      await this.takeBack(email, codeHash, replaced).catch(() => undefined);
+      // A refused code must not replace a usable one or reset its attempts. After a timeout the
+      // letter may still come: its code stays the only valid one.
+      if (!(error instanceof DeliveryTimeout)) {
+        await this.takeBack(email, codeHash, replaced).catch(() => undefined);
+      }
       // An error here would tell which e-mail addresses are known: an unknown one is answered too.
       if (!(error instanceof AppException && error.code === 'EMAIL_UNAVAILABLE')) throw error;
     }

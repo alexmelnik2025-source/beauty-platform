@@ -2,18 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
-import { normalizePhone } from '@/lib/phone';
-import { formatDay } from '@/lib/time';
+import { errorText, fill, useI18n } from '@/lib/i18n';
+import { dialForTimeZone, normalizePhone } from '@/lib/phone';
+import { formatDay, formatMoment } from '@/lib/time';
 import type { ClientWaitlist as ClientWaitlistList, ClientWaitlistEntry } from '@/lib/types';
+import { clockText, isUsTimeZone, salonTag } from '@/lib/us';
 import { FieldError } from '../ui';
-
-/** "14:05" in the salon's time zone. */
-function clock(iso: string, tag: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(tag, { timeZone, hour: '2-digit', minute: '2-digit' }).format(
-    new Date(iso),
-  );
-}
 
 /**
  * Owner 08.12.2026: the waiting list in "Moje wizyty" — the days the client waits for (with their
@@ -90,7 +84,7 @@ function WaitlistRow({
   onGone: () => void;
 }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, e.salon.timezone);
   const [now, setNow] = useState(() => Date.now());
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -116,7 +110,8 @@ function WaitlistRow({
     }
     setError(null);
     setPhoneProblem('');
-    const typed = phone.trim() ? normalizePhone(phone) : '';
+    const dial = isUsTimeZone(e.salon.timezone) ? dialForTimeZone(e.salon.timezone) : undefined;
+    const typed = phone.trim() ? normalizePhone(phone, dial) : '';
     if (kind === 'confirm' && offer?.needsPhone && !typed) {
       setPhoneProblem(t.booking.phoneInvalid);
       document.getElementById(`waitlist-phone-${e.id}`)?.focus();
@@ -161,7 +156,9 @@ function WaitlistRow({
           <strong>{e.serviceName}</strong>
           <span className="small">
             {formatDay(e.date, tag, { short: true })} ·{' '}
-            {e.windowFrom && e.windowTo ? `${e.windowFrom}–${e.windowTo}` : t.waitlist.wholeDay}
+            {e.windowFrom && e.windowTo
+              ? `${clockText(e.windowFrom, tag)}–${clockText(e.windowTo, tag)}`
+              : t.waitlist.wholeDay}
             {' · '}
             {e.staffName ?? e.salon.name}
           </span>
@@ -172,8 +169,8 @@ function WaitlistRow({
             <strong>
               {fill(t.waitlist.offerCard, {
                 day: formatDay(offer.date, tag, { short: true }),
-                time: offer.time,
-                until: clock(offer.expiresAt, tag, e.salon.timezone),
+                time: clockText(offer.time, tag),
+                until: formatMoment(offer.expiresAt, e.salon.timezone, tag),
               })}
             </strong>
             <span className="small" aria-live="polite">

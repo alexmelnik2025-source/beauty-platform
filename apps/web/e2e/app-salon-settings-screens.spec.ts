@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { companyNumberWords } from '../../mobile-business/src/screens/companyNumberWords';
 import type { Location, StaffList } from '../../mobile-business/src/api';
 import { DICTIONARIES, fill } from '../../mobile-business/src/i18n';
 import { languageNames } from '../../mobile-business/src/languageNames';
@@ -380,6 +381,24 @@ test.describe('outside Poland', () => {
     await page.getByRole('textbox').fill('Wir speichern Namen und Telefon.');
     await button(page, w.save).click();
     await expect(page.getByText('Wir speichern Namen und Telefon.')).toBeVisible();
+  });
+  test('a company in the USA enters its EIN', async ({ page }) => {
+    const state = await serveSalon(page, { country: 'US', onlineBookingEnabled: false });
+    Object.assign(state.company, { country: 'US', nip: null });
+    await openSettings(page, t);
+    await button(page, w.legal.title).click();
+    await button(page, w.legal.company).click();
+    const ein = page.getByRole('textbox', { name: companyNumberWords.pl.ein });
+    await expect(page.getByText(companyNumberWords.pl.einHint)).toBeVisible();
+    await expect(page.getByRole('textbox', { name: w.legal.krs })).toHaveCount(0);
+    await ein.fill('123-45-6789');
+    await button(page, w.save).click();
+    await expect(page.getByText('! ' + companyNumberWords.pl.einHint)).toBeVisible();
+    await noOverflow(page);
+    await ein.fill('123456789');
+    await button(page, w.save).click();
+    await expect(button(page, w.legal.company)).toBeVisible();
+    expect(state.company.nip).toBe('12-3456789');
   });
   test('the last contact stays while clients book online', async ({ page }) => {
     const state = await serveSalon(page);

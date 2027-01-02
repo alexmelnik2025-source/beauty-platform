@@ -1,4 +1,4 @@
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { visitCopy } from '../../mobile-client/src/locales/visitCopy';
 import { test, expect, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
@@ -125,11 +125,10 @@ for (const width of [320, 1280]) {
       await page.getByRole('button', { name: t.visit.back }).click();
       items = true;
       await open.click();
-      const pickupLabel = 'Odłóż do odbioru w salonie: ';
-      await expect(usedCard.getByRole('button', { name: pickupLabel + hidden })).toBeDisabled();
-      await expect(
-        usedCard.getByRole('button', { name: s.saveForNext + ': ' + hidden }),
-      ).toBeDisabled();
+      const pickupLabel = 'Zamawiam i płacę przy odbiorze: ';
+      await expect(usedCard.getByText(hidden, { exact: true })).toBeVisible();
+      await expect(putAside(usedCard, hidden)).toHaveCount(0);
+      await putAside(usedCard, name).click();
       const pickup = usedCard.getByRole('button', { name: pickupLabel + name });
       await expect(pickup).toBeEnabled();
       const box = (await pickup.boundingBox())!;

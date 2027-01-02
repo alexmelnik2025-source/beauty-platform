@@ -5,6 +5,7 @@ import type { Dictionary } from '../i18n';
 import { displayPhone } from '../phone';
 import { phoneIcon } from '../phoneIcon';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 /** The client in one row: the name opens the client's card, a call and SMS are on the right. */
 export function VisitClientCard({
@@ -57,7 +58,11 @@ export function VisitClientCard({
               onPress={() => void Linking.openURL(`tel:${phone}`)}
               style={styles.contact}
             >
-              <Image accessible={false} source={phoneIcon} style={{ width: 20, height: 20 }} />
+              <Image
+                accessible={false}
+                source={phoneIcon}
+                style={[{ width: 20, height: 20 }, colors.dark && { tintColor: colors.ink }]}
+              />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -133,7 +138,7 @@ export function VisitCorrectionDialog({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   client: { flexGrow: 1, flexShrink: 1, flexBasis: 150, minHeight: 44, gap: 2 },
   name: { fontSize: 20, fontWeight: '700', color: colors.ink, maxWidth: '100%' },
@@ -164,4 +169,4 @@ const styles = StyleSheet.create({
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   answer: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', maxWidth: '100%' },
   no: { borderWidth: 2, borderColor: colors.ink, borderRadius: 14 },
-});
+}));

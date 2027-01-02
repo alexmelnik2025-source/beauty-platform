@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { useI18n } from '@/lib/i18n';
 import { minutesToClock } from '@/lib/time';
 import styles from './calendar-tools.module.css';
+import { useClock } from '../Session';
 
 export type Range = { start: number; end: number };
 export type FreeAction = 'appointment' | 'block' | 'absence';
@@ -40,6 +41,7 @@ export function FreeTime({
   choose: (action: FreeAction, minute: number, duration?: number) => void;
 }) {
   const { t } = useI18n();
+  const clock = useClock();
   const slot = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
@@ -217,7 +219,7 @@ export function FreeTime({
           aria-hidden="true"
           style={{ top: ((hover - start) * hourPx) / 60, height: (step * hourPx) / 60 }}
         >
-          {minutesToClock(hover)}
+          {clock(minutesToClock(hover))}
         </div>
       )}
       {selection && (
@@ -228,14 +230,14 @@ export function FreeTime({
             height: ((selection.end - selection.start) * hourPx) / 60,
           }}
         >
-          {minutesToClock(selection.start)}–{minutesToClock(selection.end)}
+          {clock(minutesToClock(selection.start))}–{clock(minutesToClock(selection.end))}
         </div>
       )}
       {open && selection && (
         <div
           className={styles.menu}
           role="dialog"
-          aria-label={minutesToClock(selection.start)}
+          aria-label={clock(minutesToClock(selection.start))}
           ref={menu}
         >
           {actions.map((action) => (

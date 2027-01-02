@@ -1,3 +1,4 @@
+import { intlLocale } from '../american';
 import {
   useContext,
   useEffect,
@@ -8,7 +9,7 @@ import {
 } from 'react';
 import { Text, View, type ScrollViewProps } from 'react-native';
 import type { BusinessApi, Locale } from '../api';
-import { amountDigits, dayTitle, INTL_LOCALE } from '../day';
+import { amountDigits, dayTitle } from '../day';
 import {
   readDayReport,
   reportCounts,
@@ -25,6 +26,7 @@ import { PersonDay, SaleDay, SalonDay, TeamDay, type Shared } from './DayReportS
 import { counted, dayReportWords } from './dayReportWords';
 import { DaySummaryScreen } from './DaySummaryScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { colors } from '../colors';
 
 const noSubscription = () => () => {};
 
@@ -80,7 +82,7 @@ function DayReportSteps({
     () => (amount: number) =>
       !Number.isFinite(amount)
         ? '—'
-        : new Intl.NumberFormat(moneyLocale(salon.currency, INTL_LOCALE[locale]), {
+        : new Intl.NumberFormat(moneyLocale(salon.currency, intlLocale(locale)), {
             style: 'currency',
             currency: salon.currency,
             ...amountDigits(amount),
@@ -125,6 +127,7 @@ function DayReportSteps({
             {!report
               ? !problem && (
                   <Text
+                    style={{ color: colors.text }}
                     accessibilityRole="progressbar"
                     accessibilityLabel={`${t.day.summary}: ${t.loading}`}
                   >
@@ -140,12 +143,16 @@ function DayReportSteps({
                 onVat={onVat}
               />
             )}
-            {own && !report.staff.length && <Text>{t.accounting.empty}</Text>}
+            {own && !report.staff.length && (
+              <Text style={{ color: colors.text }}>{t.accounting.empty}</Text>
+            )}
             {own &&
               report.staff.map((row) => (
                 <View key={row.id} style={{ gap: 12 }}>
                   {!mine && (
-                    <Text accessibilityRole="header">{row.name + ' · ' + personText(row)}</Text>
+                    <Text style={{ color: colors.text }} accessibilityRole="header">
+                      {row.name + ' · ' + personText(row)}
+                    </Text>
                   )}
                   <PersonDay {...shared} own person={row} onVisit={onVisit} />
                 </View>

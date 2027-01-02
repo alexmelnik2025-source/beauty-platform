@@ -173,7 +173,7 @@ test('checks the photo size locally and aborts the current upload on leaving', a
           document.documentElement.dataset.uploadAborted = 'yes';
         });
       }
-      return fetch.call(this, input, init);
+      return fetch.call(this, input as RequestInfo, init);
     };
   });
   await page.getByRole('button', { name: slot.time, exact: true }).click();

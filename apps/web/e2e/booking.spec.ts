@@ -20,6 +20,7 @@ import { clearMailbox, listTo, waitForEmail } from './mailpit';
 import { openBusinessMenu, serveApp } from './mobile-app';
 import { waitForSmsCode } from './sms-log';
 import { settleName } from './visit-checkout';
+import { searchFor } from './salon-search';
 
 /**
  * The main scenario end to end, through the real web app, API, database and email:
@@ -719,7 +720,7 @@ test('a client books online; the visit is in the salon and staff calendars; emai
   const visitsManifest = await (await client.request.get(visitsManifestHref!)).json();
   expect(visitsManifest).toMatchObject({
     id: '/c',
-    name: 'GESTALT · Wizyty',
+    name: 'VIBNI · Wizyty',
     start_url: '/pl/c',
     display: 'standalone',
   });
@@ -2485,11 +2486,11 @@ test('a client books online; the visit is in the salon and staff calendars; emai
     await phone.getByRole('button', { name: 'angielski ×', exact: true }).click();
     // Search by street, without Polish letters; a wrong city finds nothing.
     const search = phone.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica');
-    await search.fill('jozefa bema');
+    await searchFor(search, 'jozefa bema');
     await expect(salonCard).toBeVisible();
-    await search.fill('Gdańsk');
+    await searchFor(search, 'Gdańsk');
     await expect(phone.getByText('Nic nie znaleziono. Zmień wyszukiwanie.')).toBeVisible();
-    await search.fill('');
+    await searchFor(search, '');
     // The salon's page: price list, opening hours, specialists with their trades.
     await salonCard.getByRole('button', { name: 'Zobacz salon' }).click();
     await expect(phone.getByRole('heading', { name: 'Gestalt Barbershop' })).toBeVisible();

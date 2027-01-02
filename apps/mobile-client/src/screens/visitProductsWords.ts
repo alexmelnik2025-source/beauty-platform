@@ -1,4 +1,5 @@
 import type { Locale } from '../api';
+import { americanWords } from '../us';
 
 export const visitProductsWords = {
   pl: {
@@ -118,19 +119,22 @@ export const visitProductsWords = {
     title: 'Ce que nous avons utilisé',
     pickup: 'Mettre de côté au salon',
   },
-  es: {
-    picker: 'Añadir producto',
-    search: 'Nombre o marca',
-    clear: 'Borrar la búsqueda',
-    close: 'Cerrar',
-    noResults: 'No se han encontrado productos',
-    count: 'Para la cita: {n}',
-    payment: '{amount}, pago en el salón',
-    done: 'Listo',
-    empty: 'No hay productos para recoger.',
-    title: 'Lo que usamos en su cita',
-    pickup: 'Apartar para recoger en el salón',
-  },
+  es: americanWords(
+    {
+      picker: 'Añadir producto',
+      search: 'Nombre o marca',
+      clear: 'Borrar la búsqueda',
+      close: 'Cerrar',
+      noResults: 'No se han encontrado productos',
+      count: 'Para la cita: {n}',
+      payment: '{amount}, pago en el salón',
+      done: 'Listo',
+      empty: 'No hay productos para recoger.',
+      title: 'Lo que usamos en su cita',
+      pickup: 'Apartar para recoger en el salón',
+    },
+    { picker: 'Agregar producto' },
+  ),
   it: {
     picker: 'Aggiungi prodotto',
     search: 'Nome o marca',

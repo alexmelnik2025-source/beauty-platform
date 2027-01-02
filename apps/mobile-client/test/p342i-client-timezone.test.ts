@@ -70,6 +70,7 @@ describe.each([
         slug: 'studio',
         addressLine: '',
         postalCode: '',
+        state: null,
         city: '',
         phone: null,
       },

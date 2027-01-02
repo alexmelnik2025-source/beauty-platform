@@ -1,3 +1,5 @@
+import { checkoutOffer, checkoutCompany, sellerForCheckout } from './checkout-seller';
+import { plusTax } from '../reports/sales-tax';
 import {
   HttpStatus,
   Inject,
@@ -253,7 +255,8 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
         ? await this.prisma.product.findMany({
             where: { locationId: location.id, visitUses: { some: { appointmentId: visit.id } } },
             include: {
-              location: { select: { shopPaused: true } },
+              sellerOffer: checkoutOffer,
+              location: { select: { shopPaused: true, organization: checkoutCompany } },
               catalogProduct: {
                 select: { brand: true, description: true, photo: { select: { id: true } } },
               },
@@ -292,6 +295,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     ]);
     const held = await this.heldByProduct(rows.map((p) => p.id));
     const products = rows.map((p) => ({
+      checkoutSeller:
+        p.active && p.inSalonShop
+          ? sellerForCheckout(p.sellerOffer, p.location.organization)
+          : undefined,
       ...(pickupByProduct.get(p.id) === 'reserved'
         ? { pickupStatus: 'reserved' as const }
         : pickupByProduct.get(p.id) === 'handed'
@@ -378,9 +385,10 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
   /** The same for the client app ("Moje wizyty"); the caller checked the visit is theirs. */
   async forClient(
     visit: Appointment,
-    location: Pick<Location, 'id' | 'currency' | 'onlineBookingEnabled'>,
+    location: Pick<Location, 'id' | 'currency' | 'onlineBookingEnabled' | 'country' | 'timezone'>,
   ): Promise<VisitProductsResponse> {
     const canChange = this.canChange(visit);
+    const tax = visit.paidAt ? { products: false } : await plusTax(this.prisma, location);
     const offered = canChange && (await salonHasClientShop(this.prisma, location.id));
     const rows = await this.prisma.productReservation.findMany({
       where: { appointmentId: visit.id, status: { not: 'cancelled' } },
@@ -409,6 +417,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     }));
     return {
       currency: location.currency,
+      ...(tax.products ? { plusTax: true as const } : {}),
       canChange,
       reservations: rows.map(toReservation),
       totalGrosze: rows

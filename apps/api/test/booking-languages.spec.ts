@@ -55,7 +55,7 @@ describe('booking texts in Turkish and Albanian', () => {
         appointmentId: null,
         data: { date: '2026-11-20', time: '10:00' },
       });
-      expect(push.title).not.toBe('GESTALT');
+      expect(push.title).not.toBe('VIBNI');
       expect(push.url).toBe(`/${locale}/app/calendar?date=2026-11-20`);
     }
   });

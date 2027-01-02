@@ -1,3 +1,5 @@
+import { stateWords } from '../stateWords';
+import { US_STATE_OPTIONS } from '../american';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
@@ -6,7 +8,6 @@ import {
   useWindowDimensions,
   Modal,
   Platform,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -17,12 +18,13 @@ import { useSalonCountries } from '../useSalonCountries';
 import { errorText } from '../errors';
 import { useBackButton, useLeaveCheck } from './SaveBar';
 import { useClearFormDraft, useFormDraft } from '../formDrafts';
-import { fill, type Dictionary } from '../i18n';
+import { addressWords, fill, type Dictionary } from '../i18n';
 import {
   recoveredOrganization,
   type OrganizationAttempt,
   emptyNewSalon,
   newSalonBodies,
+  withState,
   withTimeZone,
   withCountry,
   type NewLocationBody,
@@ -32,6 +34,7 @@ import {
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import { newSalonLabels } from './newSalonLabels';
+import { themedStyles } from '../theme';
 
 type TextKey = 'orgName' | 'locationName' | 'addressLine' | 'city' | 'postalCode';
 export type PendingOrganization = Pick<Organization, 'id' | 'name'> & {
@@ -158,7 +161,9 @@ export function NewSalonScreen(props: NewSalonProps) {
             />
           </>
         ) : (
-          <Text accessibilityRole="progressbar">{t.loading}</Text>
+          <Text style={{ color: colors.text }} accessibilityRole="progressbar">
+            {t.loading}
+          </Text>
         )}
       </View>
     );
@@ -192,7 +197,7 @@ function HelpButton(props: { label: string; expanded: boolean; toggle: () => voi
   );
 }
 
-type ChoiceKey = 'timezone' | 'country' | 'company';
+type ChoiceKey = 'timezone' | 'country' | 'company' | 'state';
 
 function NewSalonFormScreen(props: NewSalonProps) {
   const { t, locale, onBack } = props;
@@ -250,11 +255,21 @@ function NewSalonFormScreen(props: NewSalonProps) {
   const [picker, setPicker] = useState<ChoiceKey | null>(null);
   const [query, setQuery] = useState('');
   const zones = useMemo(
-    () => salonTimeZones(locale).map((z) => ({ value: z.timeZone, label: z.label })),
-    [locale],
+    () =>
+      salonTimeZones(locale, undefined, market?.country).map((z) => ({
+        value: z.timeZone,
+        label: z.label,
+      })),
+    [locale, market?.country],
   );
   const pickerLabel =
-    picker === 'timezone' ? labels.zone : picker === 'company' ? labels.company : labels.location;
+    picker === 'state'
+      ? stateWords[locale].state
+      : picker === 'timezone'
+        ? labels.zone
+        : picker === 'company'
+          ? labels.company
+          : labels.location;
   const helpButton = (key: TextKey | ChoiceKey, label: string) => (
     <HelpButton
       label={key === 'orgName' || key === 'locationName' ? copy[key] : `${copy.help}: ${label}`}
@@ -263,20 +278,22 @@ function NewSalonFormScreen(props: NewSalonProps) {
     />
   );
 
+  const place = addressWords(locale, form.country);
   const problems: Record<NewSalonProblem | ChoiceKey, string> = {
     timezone: copy.badZone,
     country: labels.invalid,
     company: labels.choose,
     orgName: n.badOrgName,
     locationName: n.badLocationName,
-    address: t.salon.badAddress,
+    address: place.badAddress,
     city: t.salon.badCity,
-    postalCode: dashed ? n.badPostalCodePl : t.salon.badPostalCode,
+    state: stateWords[locale].choose,
+    postalCode: dashed ? n.badPostalCodePl : place.badPostalCode,
   };
 
   function showProblem(next: NewSalonProblem) {
     setProblem(next);
-    inputs.current[next === 'address' ? 'addressLine' : next]?.focus();
+    if (next !== 'state') inputs.current[next === 'address' ? 'addressLine' : next]?.focus();
   }
 
   async function create() {
@@ -349,6 +366,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             item.name === submitted.name &&
             item.addressLine === submitted.addressLine &&
             item.city === submitted.city &&
+            (item.state ?? '') === (submitted.state ?? '') &&
             item.postalCode === submitted.postalCode &&
             item.country === submitted.country,
         )
@@ -376,11 +394,11 @@ function NewSalonFormScreen(props: NewSalonProps) {
         e.status < 500 &&
         (e.details.find((d) => d.path === 'country' || d.path === 'currency')?.path ??
           e.details.find((d) =>
-            ['name', 'addressLine', 'city', 'postalCode', 'timezone'].includes(d.path),
+            ['name', 'addressLine', 'city', 'state', 'postalCode', 'timezone'].includes(d.path),
           )?.path);
       if (path === 'name') showProblem(orgId ? 'locationName' : 'orgName');
       else if (path === 'addressLine') showProblem('address');
-      else if (path === 'city' || path === 'postalCode') showProblem(path);
+      else if (path === 'city' || path === 'state' || path === 'postalCode') showProblem(path);
       else if (path === 'timezone') setProblem(path);
       else if (path === 'currency' || path === 'country') {
         setProblem(orgId ? 'country' : 'company');
@@ -482,7 +500,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
             }}
             style={[
               styles.choice,
-              (key !== 'timezone' || fontScale >= 1.5) && styles.countryChoice,
+              ((key !== 'timezone' && key !== 'state') || fontScale >= 1.5) && styles.countryChoice,
               invalid && styles.invalid,
             ]}
           >
@@ -490,8 +508,8 @@ function NewSalonFormScreen(props: NewSalonProps) {
             <Text accessibilityLabel={`${label}: ${value}`} style={styles.selected}>
               {key === 'timezone' ? (value.match(/\(([^()]+)\)$/)?.[1] ?? value) : value}
             </Text>
-            {key === 'timezone' && (
-              <Text accessibilityElementsHidden aria-hidden>
+            {(key === 'timezone' || key === 'state') && (
+              <Text style={{ color: colors.text }} accessibilityElementsHidden aria-hidden>
                 ›
               </Text>
             )}
@@ -512,9 +530,18 @@ function NewSalonFormScreen(props: NewSalonProps) {
       <Card>
         {field('orgName', n.orgName, { maxLength: 120, hint: n.orgNameHint })}
         {field('locationName', n.locationName, { maxLength: 100, hint: n.locationNameHint })}
-        {field('addressLine', t.salon.address, { maxLength: 200 })}
+        {field('addressLine', place.address, { maxLength: 200 })}
         {field('city', t.salon.city, { maxLength: 100 })}
-        {field('postalCode', t.salon.postalCode, {
+        {form.country === 'US' &&
+          choice(
+            'state',
+            stateWords[locale].state,
+            stateWords[locale].state,
+            US_STATE_OPTIONS.find((s) => s.value === form.state)?.label ??
+              stateWords[locale].choose,
+            stateWords[locale].hint,
+          )}
+        {field('postalCode', place.postalCode, {
           maxLength: 12,
           numeric: dashed,
           placeholder: dashed ? '00-000' : undefined,
@@ -549,7 +576,10 @@ function NewSalonFormScreen(props: NewSalonProps) {
           zones.find((z) => z.value === form.timezone)?.label ?? form.timezone,
           t.salon.timeZoneHint,
         )}
-        <Text accessibilityLabel={t.salon.currency + ': ' + form.currency}>
+        <Text
+          style={{ color: colors.text }}
+          accessibilityLabel={t.salon.currency + ': ' + form.currency}
+        >
           {t.salon.currency} · {form.currency ? currencyName(form.currency, locale) : '—'}
         </Text>
       </Card>
@@ -579,12 +609,15 @@ function NewSalonFormScreen(props: NewSalonProps) {
               style={styles.input}
             />
             <FlatList
-              data={matching(picker === 'timezone' ? zones : options, query)}
+              data={matching(
+                picker === 'state' ? US_STATE_OPTIONS : picker === 'timezone' ? zones : options,
+                query,
+              )}
               keyExtractor={(item) => item.value}
               accessibilityRole="radiogroup"
               accessibilityLabel={pickerLabel}
               keyboardShouldPersistTaps="handled"
-              ListEmptyComponent={<Text>{t.salon.choiceNone}</Text>}
+              ListEmptyComponent={<Text style={{ color: colors.text }}>{t.salon.choiceNone}</Text>}
               renderItem={({ item }) => (
                 <Pressable
                   accessibilityRole="radio"
@@ -593,14 +626,16 @@ function NewSalonFormScreen(props: NewSalonProps) {
                   aria-checked={form[picker] === item.value}
                   onPress={() => {
                     setForm((current) =>
-                      picker === 'timezone'
-                        ? withTimeZone(current, item.value)
-                        : picker === 'company'
-                          ? { ...current, company: item.value }
-                          : withCountry(
-                              current,
-                              countries.find((c) => c.country === item.value)!,
-                            ),
+                      picker === 'state'
+                        ? withState(current, item.value)
+                        : picker === 'timezone'
+                          ? withTimeZone(current, item.value)
+                          : picker === 'company'
+                            ? { ...current, company: item.value }
+                            : withCountry(
+                                current,
+                                countries.find((c) => c.country === item.value)!,
+                              ),
                     );
                     setProblem((current) =>
                       current === picker || (picker === 'country' && current === 'postalCode')
@@ -611,7 +646,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
                   }}
                   style={styles.option}
                 >
-                  <Text>
+                  <Text style={{ color: colors.text }}>
                     {form[picker] === item.value ? '✓ ' : ''}
                     {item.label}
                   </Text>
@@ -631,7 +666,7 @@ function NewSalonFormScreen(props: NewSalonProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   field: { gap: 4, marginBottom: 10 },
   label: { flexShrink: 1, fontSize: 12, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
@@ -650,6 +685,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     gap: 6,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
   },
   countryChoice: { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 8 },
@@ -672,4 +708,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-});
+}));

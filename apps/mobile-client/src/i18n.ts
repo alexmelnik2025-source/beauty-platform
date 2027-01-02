@@ -2,7 +2,9 @@ import type { Locale } from './api';
 import type { DayCount } from './locales/dayCount';
 import { de } from './locales/de';
 import { en } from './locales/en';
+import { EN_US } from './locales/enUS';
 import { es } from './locales/es';
+import { ES_US } from './locales/esUS';
 import { fr } from './locales/fr';
 import { it } from './locales/it';
 import { lt } from './locales/lt';
@@ -27,18 +29,19 @@ import { sq } from './locales/sq';
 import { tr } from './locales/tr';
 import { uk } from './locales/uk';
 import { pluralForm } from './plural';
+import { americanWords } from './us';
 
 export const DICTIONARIES: Record<Locale, Dictionary> = {
   pl,
   uk,
   ru,
-  en,
+  en: americanWords(en, EN_US),
   tr,
   sq,
   lt,
   de,
   fr,
-  es,
+  es: americanWords(es, ES_US),
   it,
   pt,
   lv,

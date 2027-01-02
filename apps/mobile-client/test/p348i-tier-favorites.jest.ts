@@ -138,6 +138,7 @@ const salon = {
   city: 'Warszawa',
   addressLine: '',
   postalCode: '',
+  state: null,
   addedAt: '2026-12-01',
   timezone: 'Europe/Warsaw',
   todayHours: [],

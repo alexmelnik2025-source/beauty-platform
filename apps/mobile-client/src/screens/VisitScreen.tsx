@@ -6,7 +6,7 @@ import { bookingProductsWords } from './bookingProductsWords';
 import { FormFeedback } from '../FormFeedback';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Linking, ScrollView, Text, View } from 'react-native';
 import {
   ApiError,
   type ClientApi,
@@ -32,9 +32,11 @@ import { shareTools } from './shareTools';
 import { Button, Card, colors, Heading } from '../ui';
 import { VisitPhotos } from '../WishPhotosPicker';
 import { ReviewCard } from '../ReviewCard';
+import { CompletedVisitCard } from './CompletedVisitCard';
+import { RebookTimes } from './RebookTimes';
 import { CancelVisit, MoveVisit, useVisitChanges } from './visitChanges';
 import { ShareIconButton, UpcomingVisitCard } from './UpcomingVisitCard';
-import { PaidFromWallet, PaymentRow, VisitPayment } from './VisitPayment';
+import { PaidFromWallet, PaymentRow, VisitPayment, VisitReceipt } from './VisitPayment';
 import { VisitQuickActions } from './VisitQuickActions';
 import { WishesPage, WishesRow } from './VisitWishes';
 import { VisitProductsCard, CompletedVisitProducts } from './VisitProductsCard';
@@ -47,6 +49,12 @@ import {
   type VisitWishes,
 } from '../wishes';
 import { visitDue } from '../visitDue';
+import { formatPhone } from '../phone';
+import { clockText } from '../us';
+import { themedStyles } from '../theme';
+import { useVisitMemory } from '../useVisitMemory';
+import { noConnection, visitMemory } from '../visitMemory';
+import { OfflineVisit } from './OfflineVisit';
 
 export { visitChangeRetry } from './visitChanges';
 
@@ -170,10 +178,35 @@ type VisitScreenProps = {
 };
 
 export function VisitScreen(props: VisitScreenProps) {
-  return <VisitDetails key={JSON.stringify([props.api.sessionId, props.visit.id])} {...props} />;
+  const { api, visit } = props;
+  const { visits, offline, readAt } = useVisitMemory(api);
+  // Only a visit that could not be opened gives way to the phone's copy: a connection lost later
+  // must not take away what the client is typing.
+  const [unread, setUnread] = useState(offline);
+  if (unread && !offline) setUnread(false);
+  const copy = unread && offline ? visits?.find((saved) => saved.id === visit.id) : undefined;
+  if (copy)
+    return (
+      <OfflineVisit
+        api={api}
+        t={props.t}
+        locale={props.locale}
+        visit={copy}
+        readAt={readAt}
+        onBack={props.onBack}
+        onSessionEnded={props.onSessionEnded}
+      />
+    );
+  return (
+    <VisitDetails
+      key={JSON.stringify([api.sessionId, visit.id])}
+      {...props}
+      onUnread={() => setUnread(true)}
+    />
+  );
 }
 
-function VisitDetails(props: VisitScreenProps) {
+function VisitDetails(props: VisitScreenProps & { onUnread: () => void }) {
   const large = useLargeText();
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const { api, t, locale, onBack, onSessionEnded } = props;
@@ -193,7 +226,15 @@ function VisitDetails(props: VisitScreenProps) {
   // A late read can remove all questions while the client is typing.
   const [wishSource, setWishSource] = useState<ClientAppointment | null>(null);
   const [productsGrosze, setProductsGrosze] = useState(0);
-  const productsTotal = useCallback((grosze: number) => setProductsGrosze(grosze), []);
+  const [productsTaxed, setProductsTaxed] = useState(false);
+  const productsTotal = useCallback(
+    (grosze: number, taxed = false) => {
+      setProductsGrosze(grosze);
+      setProductsTaxed(taxed);
+      visitMemory(api)?.products(visitId, grosze);
+    },
+    [api, visitId],
+  );
 
   const [delivery, setDelivery] = useState<{ offer: ShopOffer; productName: string } | null>(null);
   const tRef = useRef(t);
@@ -277,6 +318,10 @@ function VisitDetails(props: VisitScreenProps) {
   const openingFailed = useEffectEvent((e: unknown) => {
     if (!api.signedIn) return onSessionEnded();
     if (details) return; // A later mutation already supplied authoritative details.
+    if (noConnection(e)) {
+      visitMemory(api)?.failed(e);
+      props.onUnread();
+    }
     visitError(e);
     // The list snapshot still supports the secondary cards when revalidation fails.
     setVisit((current) => current ?? props.visit);
@@ -302,6 +347,8 @@ function VisitDetails(props: VisitScreenProps) {
   const [shareInfo, setShareInfo] = useState('');
   const sharing = useRef(false);
   const [shareBusy, setShareBusy] = useState(false);
+  const day = formatDay(visit.date, locale, visit.timezone);
+  const time = clockText(visit.time, locale, visit.timezone);
   async function shareVisit() {
     if (sharing.current) return;
     sharing.current = true;
@@ -313,8 +360,8 @@ function VisitDetails(props: VisitScreenProps) {
         {
           service: visit.service.name,
           staff: visit.staff.displayName,
-          day: formatDay(visit.date, locale),
-          time: visit.time,
+          day,
+          time,
           salon: visit.salon.name,
           address: salonAddress(visit.salon),
         },
@@ -454,17 +501,17 @@ function VisitDetails(props: VisitScreenProps) {
   }
 
   const v = t.visit;
-  const day = formatDay(visit.date, locale);
   const confirmed = visit.status === 'confirmed';
   const finished = parseInstant(visit.end) <= Date.now();
   const again = visit.bookAgain;
   const address = salonAddress(visit.salon);
   const faded = visit.status === 'cancelled' || visit.status === 'expired';
+  const completed = visit.status === 'completed';
+  // The salon has not marked the visit yet; a completed one is rated on its own card.
   const showReview =
-    details?.status === 'completed' ||
-    (details?.status === 'confirmed' &&
-      !details.awaitingApproval &&
-      Date.parse(details.end) <= Date.now());
+    details?.status === 'confirmed' &&
+    !details.awaitingApproval &&
+    Date.parse(details.end) <= Date.now();
 
   const review = showReview ? (
     <ReviewCard
@@ -475,6 +522,7 @@ function VisitDetails(props: VisitScreenProps) {
       locale={locale}
       visitId={visit.id}
       staffName={visit.staff.displayName}
+      timeZone={visit.timezone}
     />
   ) : null;
   const drink = visitDrink(visit, t);
@@ -514,7 +562,7 @@ function VisitDetails(props: VisitScreenProps) {
   if (wishSource) {
     const readOnly = !canAnswer;
     const updates = [
-      wishSource.start !== visit.start && [day, visit.time].join(' · '),
+      wishSource.start !== visit.start && [day, time].join(' · '),
       wishSource.staff.id !== visit.staff.id && visit.staff.displayName,
       wishSource.service.id !== visit.service.id && visit.service.name,
       visit.wishes && wishesChanged(visit.wishes, wishSource.wishes) && (wishes || '—'),
@@ -639,9 +687,18 @@ function VisitDetails(props: VisitScreenProps) {
               visit={visit}
               calendar={!moving}
               disabled={busy}
+              routeFirst={visitActions(visit).tooLate}
               onSessionEnded={onSessionEnded}
             />
           }
+        />
+      ) : completed ? (
+        <CompletedVisitCard
+          api={api}
+          t={t}
+          locale={locale}
+          visit={visit}
+          onSessionEnded={onSessionEnded}
         />
       ) : (
         <Card>
@@ -650,7 +707,7 @@ function VisitDetails(props: VisitScreenProps) {
             style={[styles.when, large && { flexDirection: 'column', alignItems: 'flex-start' }]}
           >
             <Text style={[styles.day, faded && styles.faded]}>
-              {day}, {fill(v.at, { time: visit.time })}
+              {day}, {fill(v.at, { time })}
             </Text>
             <Text
               style={[
@@ -668,6 +725,16 @@ function VisitDetails(props: VisitScreenProps) {
           {drink ? <Text style={styles.value}>{drink}</Text> : null}
         </Card>
       )}
+      {completed ? (
+        <RebookTimes
+          api={api}
+          t={t}
+          locale={locale}
+          visit={visit}
+          title={visitLabels[locale].again}
+          onBook={props.onBook}
+        />
+      ) : null}
       {/* Task Q3 (screen C): what the specialist used — put aside for the next visit. */}
       {details?.status === 'completed' ? (
         <CompletedVisitProducts
@@ -677,6 +744,7 @@ function VisitDetails(props: VisitScreenProps) {
           locale={locale}
           visitId={visit.id}
           salon={visit.salon}
+          timeZone={visit.timezone}
           onDelivery={(offer, productName) => setDelivery({ offer, productName })}
           onBookNext={(preset) => props.onBook(visit.salon.slug, visit.salon.name, preset)}
         />
@@ -689,7 +757,7 @@ function VisitDetails(props: VisitScreenProps) {
       ) : null}
       <FormFeedback failure={error} retryLabel={t.retry} busy={busy} />
 
-      {props.initialAction === 'review' && review}
+      {review}
 
       {confirmed && visit.canChange && moving ? (
         <MoveVisit changes={changes} visit={visit} t={t} locale={locale} />
@@ -704,6 +772,7 @@ function VisitDetails(props: VisitScreenProps) {
           locale={locale}
           visit={visit}
           productsGrosze={productsGrosze}
+          productsTaxed={productsTaxed}
           coupons={couponList.data}
           couponsOpen={Boolean(couponsOpen)}
           couponsReady={couponList.ready}
@@ -722,6 +791,15 @@ function VisitDetails(props: VisitScreenProps) {
         />
       ) : (
         <Card>
+          {completed ? (
+            <>
+              <Text style={styles.salon}>{visit.salon.name}</Text>
+              {address ? <Text style={mutedStyle}>{address}</Text> : null}
+              <Row label={day} value={time} />
+              <Row label={v.staff} value={visit.staff.displayName} />
+              {drink ? <Text style={styles.value}>{drink}</Text> : null}
+            </>
+          ) : null}
           <Row label={v.duration} value={`${visit.service.durationMinutes} ${t.visits.minutes}`} />
           <Row
             label={v.price}
@@ -743,7 +821,12 @@ function VisitDetails(props: VisitScreenProps) {
             <Row label={v.toPay} value={formatPrice(visitDue(visit), visit.currency, locale)} />
           ) : null}
           {payment ? (
-            <PaidFromWallet payment={payment} currency={visit.currency} locale={locale} />
+            <PaidFromWallet
+              payment={payment}
+              currency={visit.currency}
+              locale={locale}
+              earned={!completed}
+            />
           ) : null}
           {visit.status === 'completed' && (
             <VisitPointsHint
@@ -756,6 +839,9 @@ function VisitDetails(props: VisitScreenProps) {
           )}
         </Card>
       )}
+      {visit.receipt ? (
+        <VisitReceipt receipt={visit.receipt} currency={visit.currency} locale={locale} />
+      ) : null}
       {confirmed ? null : bonus}
 
       {confirmed && (canAnswer || wishes) ? (
@@ -779,13 +865,11 @@ function VisitDetails(props: VisitScreenProps) {
           t={t}
           locale={locale}
           visitId={visit.id}
+          salonSlug={visit.salon.slug}
           completed={details.status === 'completed'}
           onTotal={productsTotal}
         />
       ) : null}
-
-      {props.initialAction !== 'review' && review}
-      {visit.status === 'completed' && rebook}
 
       <VisitPhotos t={t} api={api} locale={locale} visit={visit} />
 
@@ -807,7 +891,7 @@ function VisitDetails(props: VisitScreenProps) {
       {!confirmed && visit.salon.phone ? (
         <Button
           kind="secondary"
-          label={`${v.callSalon} ${visit.salon.phone}`}
+          label={`${v.callSalon} ${formatPhone(visit.salon.phone)}`}
           onPress={() => void Linking.openURL(`tel:${visit.salon.phone}`)}
         />
       ) : null}
@@ -861,7 +945,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 14 },
   top: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -8 },
   when: {
@@ -900,4 +984,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   badgeOff: { color: colors.danger, borderColor: colors.dangerBorder },
-});
+}));

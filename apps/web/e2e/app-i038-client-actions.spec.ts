@@ -24,6 +24,7 @@ const salon = {
   slug: 'studio-i038',
   addressLine: 'Polna 2',
   postalCode: '00-001',
+  state: null,
   city: 'Warszawa',
   phone: null,
 };
@@ -48,6 +49,7 @@ const location: PublicLocation = {
   languages: ['pl'],
   description: null,
   voucherOffer: null,
+  bookingHorizonDays: 60,
   openingHours: [],
   todayHours: { date, intervals: [] },
   photos: [],
@@ -69,6 +71,8 @@ const location: PublicLocation = {
   staff: [
     {
       ...staff,
+      handle: 'staff',
+      skills: [],
       bio: null,
       languages: [],
       specialties: [],
@@ -126,6 +130,7 @@ test('booking keeps the phone and lets the client repair a malformed name', asyn
   const hold: Hold = {
     ...slot,
     holdId: 'hold',
+    changeableUntil: slot.start,
     holdToken: 'i038',
     expiresAt: date + 'T07:10:00Z',
     end: date + 'T10:30:00Z',

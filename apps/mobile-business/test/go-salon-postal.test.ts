@@ -11,6 +11,7 @@ const location: Location = {
   addressLine: 'Rynek 2',
   city: 'Warszawa',
   postalCode: 'old code',
+  state: null,
   country: 'PL',
   timezone: 'Europe/Warsaw',
   currency: 'PLN',

@@ -209,6 +209,19 @@ export const clientExportSchema = responseSchema(
     favorites: z
       .array(z.strictObject({ salon: z.string(), since: z.string() }))
       .describe('Task 617: salons the client marked as favorite'),
+    favoriteSpecialists: z
+      .array(z.strictObject({ specialist: z.string(), salon: z.string(), since: z.string() }))
+      .describe('Specialists the client marked as favorite'),
+    searchAlerts: z
+      .array(
+        z.strictObject({
+          q: z.string().nullable(),
+          date: z.string(),
+          status: z.string(),
+          createdAt: z.string(),
+        }),
+      )
+      .describe('Searches the client asked to be told about; their place is not kept'),
     basket: z
       .array(
         z.strictObject({
@@ -225,6 +238,20 @@ export const clientExportSchema = responseSchema(
     orders: z
       .array(exportedOrder.extend({ orderId: z.uuid() }))
       .describe('Task A21: shop orders, a row per salon; rows ordered at once share `orderId`'),
+    bookingBans: z
+      .array(
+        z.strictObject({
+          company: z.string(),
+          rule: z
+            .enum(['phone_only', 'approval'])
+            .describe('phone_only: books by phone; approval: the salon confirms each booking'),
+          since: z.string().describe('YYYY-MM-DD'),
+          until: z.string().describe('YYYY-MM-DD, deleted then'),
+        }),
+      )
+      .describe(
+        'Limits on online booking that salons kept when an earlier account with this e-mail was deleted: an irreversible mark of the e-mail, without a name or a phone',
+      ),
     sessions: z
       .array(exportSessionSchema)
       .describe('Task 617: where the client is signed in right now (no tokens)'),

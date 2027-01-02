@@ -121,7 +121,7 @@ const KINDS: NotificationKind[] = [
   'client_awaiting_approval',
   'salon_approval_needed',
 ];
-const waiting = { salonName: SALON, serviceName: 'SERVICE-X', date: '2027-07-23' };
+const waiting = { salonName: SALON, serviceName: 'SERVICE-X', date: '2027-07-23', timeZone: TZ };
 
 /** Every message with its own words, by name, as one string (subject, title, text, buttons). */
 async function messages(locale: Locale): Promise<Record<string, string>> {
@@ -148,7 +148,7 @@ async function messages(locale: Locale): Promise<Record<string, string>> {
     expiresAt: AT,
     timeZone: TZ,
   });
-  const offer = { percent: 15, code: 'CODE-X', validThrough: '2027-07-23' };
+  const offer = { percent: 15, code: 'CODE-X', validThrough: '2027-07-23', timeZone: TZ };
   all.birthday = marketingEmail(locale, SALON, LINK, LINK, offer);
   all.birthdaySoon = marketingEmail(locale, SALON, LINK, LINK, { ...offer, early: true });
   all.winback = marketingEmail(locale, SALON, LINK, LINK, null);
@@ -177,6 +177,7 @@ async function messages(locale: Locale): Promise<Record<string, string>> {
   }
   all.noShow = renderNoShowRebook(locale, {
     name: 'CLIENT-X',
+    timeZone: TZ,
     date: '2027-07-23',
     time: '14:30',
     service: 'SERVICE-X',
@@ -234,7 +235,13 @@ async function messages(locale: Locale): Promise<Record<string, string>> {
       },
     },
   } as unknown as Prisma.TransactionClient;
-  const salon = { email: 'x@example.com', defaultLocale: locale, name: SALON, organizationId: 'o' };
+  const salon = {
+    email: 'x@example.com',
+    defaultLocale: locale,
+    name: SALON,
+    organizationId: 'o',
+    timezone: 'Europe/Warsaw',
+  };
   const order = { id: 'o', email: 'c@example.com', locale, carrier: 'inpost', trackingNumber: '1' };
   for (const status of ['new', 'accepted', 'shipped', 'cancelled'] as const)
     for (const pickupAt of [null, AT])
@@ -341,6 +348,7 @@ describe('the twenty languages of 01.01.2027', () => {
     for (const kind of previewInput.shape.kind.options) {
       const mail = notificationPreview(
         {
+          state: null,
           name: SALON,
           defaultLocale: l,
           addressLine: 'STREET-X',

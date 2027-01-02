@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { memo, useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import {
   ApiError,
   MAX_WISH_PHOTOS,
@@ -20,6 +20,7 @@ import { recentReads } from './shop';
 import { tokenStore } from './storage';
 import { Button, colors, ErrorText } from './ui';
 import { photoType, readWishPhoto, remainingWishUploads, selectedWishPhotos } from './wishes';
+import { themedStyles, useTheme } from './theme';
 
 const holdLists = recentReads<VisitPhotoList>();
 const visitLists = recentReads<VisitPhotoList>();
@@ -338,6 +339,7 @@ const PhotoPreview = memo(function PhotoPreview({
   alt: string;
   t: Dictionary;
 }) {
+  useTheme();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -355,7 +357,7 @@ const PhotoPreview = memo(function PhotoPreview({
   if (failed) {
     return (
       <View style={styles.item}>
-        <Text>{alt}</Text>
+        <Text style={{ color: colors.plain }}>{alt}</Text>
         <Button kind="secondary" label={t.retry} a11yLabel={`${t.retry}: ${alt}`} onPress={retry} />
       </View>
     );
@@ -524,7 +526,7 @@ function VisitPhotoCard(props: VisitPhotoProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: {
     gap: 10,
     padding: 14,
@@ -538,4 +540,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   item: { maxWidth: '100%', alignItems: 'center', gap: 2 },
   photo: { width: 96, height: 120, borderRadius: 10, backgroundColor: colors.line },
-});
+}));

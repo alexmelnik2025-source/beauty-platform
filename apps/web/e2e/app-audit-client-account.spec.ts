@@ -16,6 +16,7 @@ const favorite: FavoriteSalon = {
   addressLine: 'Prosta 1',
   city: 'Warszawa',
   postalCode: '00-001',
+  state: null,
   bookable: false,
   addedAt: '2026-11-25T12:00:00Z',
   timezone: 'Europe/Warsaw',

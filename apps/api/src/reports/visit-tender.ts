@@ -30,7 +30,11 @@ export function splitVoucherService(
   return before + onService;
 }
 
-/** The portion of a paid visit received at the till, excluding tips and prepaid tender. */
+/**
+ * The portion of a paid visit received at the till, excluding tips and prepaid tender. Sales tax
+ * (USA) is outside these sums: it comes last, so what the vouchers cover after the service and the
+ * products is `taxVoucher` and the rest came with the money, `taxTender`.
+ */
 export function visitTender(visit: {
   checkoutMethod?: string | null;
   priceGrosze: number;
@@ -39,6 +43,8 @@ export function visitTender(visit: {
   bonusProductGrosze: number;
   voucherUses: { amountGrosze: number; checkout: boolean }[];
   productSales: { quantity: number; unitPriceGrosze: number }[];
+  serviceTaxGrosze: number;
+  productTaxGrosze: number;
 }) {
   const { service, before, serviceDue, taken, onService } = voucherParts(visit);
   const products = visit.productSales.reduce(
@@ -46,6 +52,7 @@ export function visitTender(visit: {
     0,
   );
   const bonus = visit.bonusServiceGrosze + visit.bonusProductGrosze;
+  const tax = visit.serviceTaxGrosze + visit.productTaxGrosze;
   if (visit.checkoutMethod === 'voucher')
     return {
       service,
@@ -55,13 +62,26 @@ export function visitTender(visit: {
       voucher: service + products - bonus,
       bonus,
       received: 0,
+      taxVoucher: tax,
+      taxTender: 0,
     };
   const productDue = products - visit.bonusProductGrosze;
   const productVoucher = Math.min(taken - onService, productDue);
   const productTender = productDue - productVoucher;
   const voucher = before + onService + productVoucher;
   const received = serviceDue - onService + productTender;
-  return { service, products, productTender, productVoucher, voucher, bonus, received };
+  const taxVoucher = Math.max(0, Math.min(taken - onService - productVoucher, tax));
+  return {
+    service,
+    products,
+    productTender,
+    productVoucher,
+    voucher,
+    bonus,
+    received,
+    taxVoucher,
+    taxTender: tax - taxVoucher,
+  };
 }
 
 export type TenderMethod = PaymentMethod | 'unknown' | 'voucher' | 'bonus';

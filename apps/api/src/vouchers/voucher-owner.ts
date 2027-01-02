@@ -62,7 +62,8 @@ export async function unlinkVouchers(
       AND data->'voucherOrder'->>'id' = ANY(${bought})`;
   await tx.giftVoucher.updateMany({
     where: { person: { email }, location: { organizationId } },
-    data: { personId: null },
+    // Theirs in the app: the note who it is for or who bought it is about them.
+    data: { personId: null, recipient: null },
   });
   return ids;
 }

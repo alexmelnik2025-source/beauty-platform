@@ -44,7 +44,11 @@ export function visitBadge(
       borderColor: colors.waitingBorder,
     };
   if (inProgress)
-    return { backgroundColor: colors.visitInk, color: colors.card, borderColor: colors.visitInk };
+    return {
+      backgroundColor: colors.visitInk,
+      color: colors.onVisitInk,
+      borderColor: colors.visitInk,
+    };
   if (visit.status === 'no_show' || visit.status === 'cancelled')
     return {
       backgroundColor: colors.visitCancelled,

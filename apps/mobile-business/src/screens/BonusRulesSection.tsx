@@ -1,3 +1,4 @@
+import { weekOrder } from '../american';
 import { inCurrencies, loyaltyMoney } from '../loyalty';
 import { loyaltyCount, loyaltyWords } from '../loyaltyWords';
 import { LoyaltySaveError, AddButton, Setting, styles as layout, Choice } from './LoyaltyControls';
@@ -6,7 +7,7 @@ import { FieldError, FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { loyaltySections, useLoyaltyLoad } from './useLoyaltyLoad';
 import { useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyBonusRules } from '../api';
 import {
   bonusGives,
@@ -23,6 +24,7 @@ import { fill, type Dictionary } from '../i18n';
 import { currencySign } from '../money';
 import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 // Missing restrictions must never become "everyone" or "every day" on replacement.
 function hasBonusRules(data: LoyaltyBonusRules) {
@@ -375,7 +377,7 @@ export function BonusRulesSection(props: {
     setDraft({ ...draft, rows }),
   );
 
-  const days = WEEKDAYS.map((d) => ({ d, label: shortWeekday(d, locale) }));
+  const days = weekOrder().map((d) => ({ d, label: shortWeekday(d, locale) }));
   const validate = () => bonusToSave(editor.rows.map(({ value }) => value));
   const checked = showProblems ? validate() : null;
   const invalid = checked && !checked.ok ? checked : null;
@@ -536,12 +538,12 @@ function Chip(props: {
       onPress={props.onPress}
       style={[styles.chip, props.on && styles.chipOn]}
     >
-      <Text style={[styles.chipText, props.on && { color: colors.card }]}>{props.label}</Text>
+      <Text style={[styles.chipText, props.on && { color: colors.onAccent }]}>{props.label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   item: { gap: 6, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line },
   labeled: { gap: 4, flex: 1, minWidth: 130 },
@@ -568,6 +570,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { ...chipStyles.label, fontSize: 15, color: colors.ink },
-});
+}));

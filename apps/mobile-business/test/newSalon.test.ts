@@ -21,7 +21,7 @@ describe('"Załóż salon" (task 350)', () => {
   it('keeps legacy timezone labels separate from the registration defaults', () => {
     expect(salonZoneOf('Europe/Prague')).toBe('Europe/Prague');
     expect(salonZoneOf('Europe/Kyiv')).toBe('Europe/Kiev');
-    expect(salonZoneOf('America/New_York')).toBe('Europe/Warsaw');
+    expect(salonZoneOf('America/Toronto')).toBe('Europe/Warsaw');
     expect(salonZoneOf(undefined)).toBe('Europe/Warsaw');
     expect(regionForTimeZone('Europe/Kyiv')).toBe('UA');
     expect(currencyForTimeZone('Europe/Kiev')).toBe('UAH');

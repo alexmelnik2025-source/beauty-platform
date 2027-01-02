@@ -1,7 +1,7 @@
 import type { Locale } from '../api';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { useId, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { errorText } from '../errors';
 import {
@@ -14,6 +14,7 @@ import {
 import type { Specialist } from '../team';
 import { Button, colors, Pressable } from '../ui';
 import { LanguageChecklist } from './LanguageChecklist';
+import { themedStyles } from '../theme';
 
 type StaffLanguagesProps = {
   locale: Locale;
@@ -126,7 +127,7 @@ function LanguageEditor({ locale, staff, onSave, t }: StaffLanguagesProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   codes: { textAlign: 'left', color: colors.ink, fontWeight: '600', fontSize: 15, flexShrink: 1 },
   toggle: {
     flexDirection: 'row',
@@ -138,4 +139,4 @@ const styles = StyleSheet.create({
   },
   field: { gap: 8 },
   invalid: { borderWidth: 1, borderColor: colors.danger, padding: 4, borderRadius: 12 },
-});
+}));

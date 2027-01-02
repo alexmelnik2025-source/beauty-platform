@@ -2,8 +2,15 @@ import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '../common/app-exception';
 import { daysBetween, instantToLocal, isoWeekday } from '../scheduling/time';
-import { bonusAllocation, bonusExpiry, couponExpiry, type BonusVisit } from './salon-bonuses';
+import {
+  bonusAllocation,
+  bonusExpiry,
+  couponExpiry,
+  splitBonuses,
+  type BonusVisit,
+} from './salon-bonuses';
 import { withBonus } from './loyalty-bonus';
+import { tierBonus, tierStatus } from './loyalty-tiers';
 import type {
   LoyaltyCoupon,
   LoyaltyProgram,
@@ -227,7 +234,11 @@ export class LoyaltyLedger {
     if (!earnsLoyalty(booked)) return 0;
     const program = await tx.loyaltyProgram.findUnique({
       where: { organizationId: visit.organizationId },
-      include: { earnRules: { where: { serviceId: visit.serviceId } }, bonusRules: true },
+      include: {
+        earnRules: { where: { serviceId: visit.serviceId } },
+        bonusRules: true,
+        tiers: true,
+      },
     });
     if (!program?.enabled) return 0;
     const base = earnAmount(
@@ -282,6 +293,18 @@ export class LoyaltyLedger {
     if (points <= 0) return 0;
 
     const { currency } = booked.location;
+    // Owner 16.12.2026: a tier may give more bonuses. It never adds to a bonus rule: the client
+    // gets the better of the two. The tier is the one held before this visit.
+    if (program.tiers.some((tier) => tier.bonusTenths > 10)) {
+      const now = new Date();
+      const tier = (await tierStatus(tx, program, visit.customerId, now, currency, visit.id))
+        ?.current;
+      const more = tierBonus(base, tier?.bonusTenths ?? 10);
+      if (tier && more > points) {
+        points = more;
+        bonusNote = `${tier.name}: ${base} → ${points}`;
+      }
+    }
     const account = await this.lockedAccount(tx, program.id, visit.customerId, currency);
     // Earned again after a refund: a new key, but never two earns for one payment.
     const earlier = await tx.loyaltyTransaction.count({
@@ -313,7 +336,8 @@ export class LoyaltyLedger {
     return amount.service + amount.products;
   }
 
-  private async allocationForVisit(db: Prisma.TransactionClient, visit: BonusVisit) {
+  /** How much of the client's bonuses may pay for the service of this visit and for its products. */
+  async allocationForVisit(db: Prisma.TransactionClient, visit: BonusVisit) {
     const none = { service: 0, products: 0 };
     if (!visit.customerId) return none;
     const account = await db.loyaltyAccount.findFirst({
@@ -460,7 +484,6 @@ export class LoyaltyLedger {
     const expired = await this.expireDue(tx, account.id);
     const available = await bonusAllocation(tx, visit, program, account.balance - expired);
     if (requested > available.service + available.products) throw notEnough();
-    const service = Math.min(requested, available.service);
     const updated = await tx.loyaltyAccount.update({
       where: { id: account.id },
       data: { balance: { decrement: requested } },
@@ -476,7 +499,7 @@ export class LoyaltyLedger {
         actorUserId,
       },
     });
-    const payment = { bonusServiceGrosze: service, bonusProductGrosze: requested - service };
+    const payment = splitBonuses(requested, available.service);
     await tx.appointment.update({ where: { id: visit.id }, data: payment });
     return payment;
   }
@@ -815,15 +838,22 @@ export class LoyaltyLedger {
     });
   }
 
-  /** Expire only unspent credit, leaving the amount promised to booked visits intact. */
+  /**
+   * Expire only unspent credit, leaving the amount promised to booked visits intact. An erased card
+   * has nobody to spend it: what comes back to it (a payment undone, a visit that did not take
+   * place) goes at once.
+   */
   async expireDue(
     tx: Prisma.TransactionClient,
     accountId: string,
     now = new Date(),
   ): Promise<number> {
-    const [locked] = await tx.$queryRaw<{ balance: number }[]>`
-      SELECT balance - reserved_grosze AS balance FROM loyalty_account WHERE id = ${accountId}::uuid FOR UPDATE`;
-    const due = await this.dueBy(tx, accountId, locked?.balance ?? 0, now);
+    const [locked] = await tx.$queryRaw<{ balance: number; erased: boolean }[]>`
+      SELECT a.balance - a.reserved_grosze AS balance, c.anonymized_at IS NOT NULL AS erased
+      FROM loyalty_account a JOIN customer c ON c.id = a.customer_id
+      WHERE a.id = ${accountId}::uuid FOR UPDATE OF a`;
+    const balance = locked?.balance ?? 0;
+    const due = locked?.erased ? balance : await this.dueBy(tx, accountId, balance, now);
     if (due <= 0) return 0;
     const updated = await tx.loyaltyAccount.update({
       where: { id: accountId },
@@ -841,6 +871,38 @@ export class LoyaltyLedger {
       },
     });
     return due;
+  }
+
+  /**
+   * The client deleted their account: everything not held for a visit that took place and is not
+   * closed yet goes, as one entry, so that the salon's sums stay right. Coupons cannot be used any
+   * more; what they cost was spent when they were taken.
+   */
+  async forfeit(tx: Prisma.TransactionClient, customerId: string): Promise<void> {
+    const accounts = await tx.$queryRaw<{ id: string; points: number }[]>`
+      SELECT id::text AS id, balance - reserved_grosze AS points FROM loyalty_account
+      WHERE customer_id = ${customerId}::uuid ORDER BY id FOR UPDATE`;
+    for (const { id, points } of accounts) {
+      await tx.loyaltyCoupon.updateMany({
+        where: { accountId: id, status: 'active' },
+        data: { status: 'cancelled', cancelledAt: new Date(), version: { increment: 1 } },
+      });
+      if (points <= 0) continue;
+      const updated = await tx.loyaltyAccount.update({
+        where: { id },
+        data: { balance: { decrement: points } },
+      });
+      await tx.loyaltyTransaction.create({
+        data: {
+          accountId: id,
+          type: 'expire',
+          points: -points,
+          balanceAfter: updated.balance,
+          dedupeKey: `forfeit:${id}:${uuidV7()}`,
+          note: 'Account deleted by the client',
+        },
+      });
+    }
   }
 
   /** See `creditDueBy`. */

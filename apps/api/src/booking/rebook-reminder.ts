@@ -1,3 +1,4 @@
+import { salonTag } from '../common/usa';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Locale } from '../generated/prisma/client';
 import type { MailMessage } from '../mail/mail.service';
@@ -101,7 +102,7 @@ const WORDS: Record<
     subject: (salon) => `${salon}: ¿hora de su próxima cita?`,
     body: (salon, date, service, staff) =>
       `Su última cita en ${salon} fue el ${date} (${service}, ${staff}). ¿Es hora de la próxima?`,
-    book: 'Reservar online',
+    book: 'Reservar en línea',
     unsubscribe: '¿No quiere recibir estos mensajes del salón? Darse de baja',
   },
   it: {
@@ -233,7 +234,7 @@ export function renderRebookEmail(
   },
 ): { subject: string; text: string } {
   const w = WORDS[locale];
-  const date = new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+  const date = new Intl.DateTimeFormat(salonTag(LOCALE_TAGS[locale], input.timeZone), {
     timeZone: input.timeZone,
     day: 'numeric',
     month: 'long',

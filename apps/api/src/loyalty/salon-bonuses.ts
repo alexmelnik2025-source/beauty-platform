@@ -36,6 +36,12 @@ export type BonusVisit = {
   location: { organizationId: string; currency: string };
 };
 
+/** What a payment with bonuses pays for: the service as far as they may, then the products. */
+export const splitBonuses = (amountGrosze: number, serviceGrosze: number) => {
+  const bonusServiceGrosze = Math.min(amountGrosze, serviceGrosze);
+  return { bonusServiceGrosze, bonusProductGrosze: amountGrosze - bonusServiceGrosze };
+};
+
 export async function bonusAllocation(
   db: Prisma.TransactionClient,
   visit: BonusVisit,

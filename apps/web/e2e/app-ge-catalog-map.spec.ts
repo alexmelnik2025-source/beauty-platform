@@ -4,6 +4,7 @@ import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const empty = {
   items: [],
@@ -87,6 +88,7 @@ for (const locale of ['pl', 'en'] as const) {
           }
           return route.fulfill({ json: params.get('q') === 'new' ? results : empty });
         });
+        await mockSalonNames(page);
         await page.goto(app.url);
         if (width === 320)
           await enlargeText(page.getByText(homeWords(locale).search, { exact: true }));
@@ -104,13 +106,10 @@ for (const locale of ['pl', 'en'] as const) {
         ).toBeVisible();
         await expect(filters).toHaveAccessibleName(catalogFilters[locale].filters);
         const search = page.getByRole('searchbox', { name: t.catalog.search });
-        // Advance the typing debounce while the old response remains in flight.
-        await page.clock.install();
-        await search.fill('old');
-        await page.clock.fastForward(350);
+        // The old response remains in flight while the next words are searched.
+        await searchFor(search, 'old');
         await expect.poll(() => Boolean(late), { intervals: [10, 25, 50] }).toBe(true);
-        await search.fill('new');
-        await page.clock.fastForward(350);
+        await searchFor(search, 'new');
         const first = page.getByRole('article', { name: salon.name });
         await expect(
           first.getByRole('button', { name: `${t.catalog.open}, ${salon.name}`, exact: true }),
@@ -144,7 +143,7 @@ for (const locale of ['pl', 'en'] as const) {
 
 test.describe('pending nearby filter', () => {
   test.use({ locale: 'pl', viewport: { width: 320, height: 800 }, isMobile: true });
-  test('opening the map keeps the pending location and search when returning to the list', async ({
+  test('opening the map keeps the pending location when returning to the list', async ({
     page,
   }) => {
     const t = DICTIONARIES.pl.catalog;
@@ -163,11 +162,9 @@ test.describe('pending nearby filter', () => {
         },
       });
     });
-    const query = 'Łódź Магнолия studoi';
     await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
     await page.route('**/v1/public/locations?*', (route) => {
       const params = new URL(route.request().url()).searchParams;
-      if (params.get('q') !== query) return route.fulfill({ json: empty });
       const distanceKm = params.get('near') === '52.2300,21.0100' ? 1.2 : null;
       return route.fulfill({
         json: { ...results, total: 1, pageCount: 1, items: [{ ...salon, distanceKm }] },
@@ -175,9 +172,6 @@ test.describe('pending nearby filter', () => {
     });
     await page.goto(app.url);
     await button(homeWords('pl').search).click();
-    const search = page.getByRole('searchbox', { name: t.search });
-    await search.fill(query);
-    await search.press('Enter');
     await expect(page.getByRole('article', { name: salon.name })).toBeVisible();
     await page.getByTestId('catalog-filters').click();
     await button(t.near).click();
@@ -189,7 +183,6 @@ test.describe('pending nearby filter', () => {
     await expect(button(fill(t.marker, { name: salon.name }))).toBeVisible();
     await button(t.viewList).click();
     await expect(page.getByText(fill(t.distance, { km: '1,2' }))).toBeVisible();
-    await expect(search).toHaveValue(query);
     await expect(button(t.near + ' ×')).toBeVisible();
     await expect(page.getByRole('article', { name: salon.name })).toBeVisible();
   });

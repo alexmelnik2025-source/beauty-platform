@@ -1,10 +1,11 @@
 import { useSingleTap } from './profile/useSingleTap';
 import { useLargeText } from './useLargeText';
 import { memo } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import type { RecentSalon } from '../recent';
 import { Button, colors } from '../ui';
+import { themedStyles, useTheme } from '../theme';
 
 /**
  * Tasks 402, 414, 415: "Ostatnio oglądane" — the salons opened last on this device, a tap opens
@@ -16,6 +17,7 @@ export const RecentSalons = memo(function RecentSalons(props: {
   onOpen: (salon: RecentSalon) => void;
   onClear: () => void;
 }) {
+  useTheme();
   const { t } = props;
   const { width, fontScale } = useWindowDimensions();
   const large = useLargeText();
@@ -55,6 +57,7 @@ const RecentLink = memo(function RecentLink({
   namesake: boolean;
   onOpen: (salon: RecentSalon) => void;
 }) {
+  useTheme();
   const open = useSingleTap(() => onOpen({ slug, name }));
   return (
     <View style={styles.salon}>
@@ -68,10 +71,10 @@ const RecentLink = memo(function RecentLink({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   recent: { gap: 2 },
   recentTitle: { color: colors.muted, fontSize: 13, fontWeight: '700', letterSpacing: 1 },
   salon: { minWidth: 44, maxWidth: '100%' },
   recentColumn: { gap: 4 },
   recentRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: 4 },
-});
+}));

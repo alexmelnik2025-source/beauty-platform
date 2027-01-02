@@ -120,7 +120,7 @@ test('leaving the booking during the first upload skips the remaining photo', as
         const { dataset } = document.documentElement;
         dataset.blobReads = String(Number(dataset.blobReads) + 1);
       }
-      return fetch.call(this, input, init);
+      return fetch.call(this, input as RequestInfo, init);
     };
   });
 

@@ -1,8 +1,19 @@
 import { locationWithMenu } from '../organizations/location-drinks';
 import { wishQuestions } from '../booking/visit-wishes';
-import { Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { ApiZodResponse } from '../common/openapi';
+import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import { Public } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { RateLimiterService } from '../common/rate-limiter.service';
@@ -30,9 +41,22 @@ import {
   type PublicLocationResponse,
 } from './public.responses';
 import { availabilityQuerySchema, type AvailabilityQuery } from './scheduling.schemas';
+import {
+  alternativesInputSchema,
+  alternativesSchema,
+  nearestTimeSchema,
+  specialistPageQuerySchema,
+  specialistPageSchema,
+  type AlternativesInput,
+  type AlternativesResponse,
+  type NearestTimeResponse,
+  type SpecialistPageResponse,
+} from './salon-times.schemas';
+import { SalonTimesService } from './salon-times.service';
 import { formatClock } from './time';
 import { todayHoursOf } from './today-hours';
 import { voucherOffer } from '../vouchers/voucher-orders.schemas';
+import { plusTax } from '../reports/sales-tax';
 import { PUBLIC_REVIEW_WHERE } from '../reviews/took-place';
 
 /**
@@ -76,6 +100,7 @@ export class PublicLocationsController {
     private readonly availability: AvailabilityService,
     private readonly limiter: RateLimiterService,
     private readonly sms: SmsService,
+    private readonly times: SalonTimesService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -149,6 +174,7 @@ export class PublicLocationsController {
           })
         : Promise.resolve([]),
     ]);
+    const tax = await plusTax(this.prisma, location);
     const todayHours = todayHoursByLocation.get(location.id)!;
     const used = new Set(
       services.map((s) => s.categoryId).filter((id): id is string => id !== null),
@@ -163,16 +189,20 @@ export class PublicLocationsController {
       addressLine: location.addressLine,
       city: location.city,
       postalCode: location.postalCode,
+      state: location.state,
       phone: location.phone,
       timezone: location.timezone,
       currency: location.currency,
+      ...(tax.services || tax.products ? { plusTax: tax } : {}),
       defaultLocale: location.defaultLocale,
+      bookingHorizonDays: location.bookingHorizonDays,
       languages: salonLanguages(
         location.languages,
         listed.map((s) => s.languages),
       ),
+      brandColor: location.brandColor,
       description: location.description,
-      voucherOffer: voucherOffer(vouchers),
+      voucherOffer: voucherOffer(vouchers, location),
       openingHours: openingHours(listed.flatMap((s) => s.workingHours)),
       todayHours,
       photos: photos.map((p) => ({ id: p.id, url: photoUrl(p.id) })),
@@ -208,12 +238,14 @@ export class PublicLocationsController {
       }),
       staff: listed.map((s) => ({
         id: s.id,
+        handle: s.handle ?? s.id,
         displayName: s.displayName,
         portfolio: s.portfolio.length ? s.portfolio.map(workPhoto) : undefined,
         bio: s.bio,
         languages: s.languages,
         specialties: s.specialties,
         customSpecialty: s.customSpecialty,
+        skills: s.skills,
         serviceIds: s.services.map((x) => x.serviceId).sort(),
         prices: s.services
           .map((x) => ({
@@ -255,6 +287,7 @@ export class PublicLocationsController {
     const changed = Math.max(+location.updatedAt, base ? +org.updatedAt : 0);
     return {
       name: location.name,
+      timezone: location.timezone,
       ...texts,
       updatedAt: new Date(changed).toISOString(),
     };
@@ -298,6 +331,61 @@ export class PublicLocationsController {
   ): Promise<PublicFreeTodayResponse> {
     this.limiter.hit(`public:ip:${req.ip}`, 300, 60_000);
     return this.availability.freeToday(await this.findBookable(slug));
+  }
+
+  @Get('nearest-time')
+  @ApiOperation({
+    summary: 'The nearest free time, for the first screen of the salon',
+    description:
+      'Asked for apart from the salon page, like free-today, so that the page never waits for it.',
+  })
+  @ApiZodResponse(nearestTimeSchema)
+  async nearestTime(
+    @Req() req: AppRequest,
+    @Param('slug') slug: string,
+  ): Promise<NearestTimeResponse> {
+    this.limiter.hit(`public:ip:${req.ip}`, 300, 60_000);
+    return this.times.nearest(await this.findBookable(slug));
+  }
+
+  @Post('alternatives')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'The chosen time was taken: the nearest times and the same hour with others',
+    description:
+      'Reads only and changes nothing: the client chooses and holds the new time as usual. ' +
+      'Every price and duration is that specialist’s own.',
+  })
+  @ApiZodBody(alternativesInputSchema)
+  @ApiZodResponse(alternativesSchema)
+  async alternatives(
+    @Req() req: AppRequest,
+    @Param('slug') slug: string,
+    @Body(new ZodValidationPipe(alternativesInputSchema)) body: AlternativesInput,
+  ): Promise<AlternativesResponse> {
+    this.limiter.hit(`public:alternatives:ip:${req.ip}`, 60, 60_000);
+    return this.times.alternatives(await this.findBookable(slug), body);
+  }
+
+  @Get('specialists/:handle')
+  @ApiOperation({
+    summary: 'The page of one specialist of the salon',
+    description:
+      'By the handle of their link, by one they had before, or by the id (older links and printed ' +
+      'QR codes). 404 only for somebody who never was in this salon: who no longer takes bookings ' +
+      'gets bookable=false and other specialists, never where they went. ' +
+      'Reviews: GET …/reviews?staffId=.',
+  })
+  @ApiQuery({ name: 'serviceId', required: false, description: 'The service of `times`' })
+  @ApiZodResponse(specialistPageSchema)
+  async specialist(
+    @Req() req: AppRequest,
+    @Param('slug') slug: string,
+    @Param('handle') handle: string,
+    @Query(new ZodValidationPipe(specialistPageQuerySchema)) query: { serviceId?: string },
+  ): Promise<SpecialistPageResponse> {
+    this.limiter.hit(`public:ip:${req.ip}`, 300, 60_000);
+    return this.times.specialist(await this.findBookable(slug), handle, query.serviceId);
   }
 
   private async findBookable(slug: string): Promise<Location> {

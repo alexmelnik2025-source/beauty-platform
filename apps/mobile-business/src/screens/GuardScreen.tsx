@@ -1,7 +1,7 @@
 import { listGap } from '../listGap';
 import { FormView, FormCard, FormButton, FormGroup, renderFormScroll } from '../FormScrollView';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -34,6 +34,7 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
+import { themedStyles } from '../theme';
 type ReleaseError = { message: string; note: boolean };
 const settingsCache = new SalonReadCache<CancellationGuard>();
 const clientsCache = new SalonReadCache<GuardedClients>();
@@ -598,7 +599,10 @@ function SalonGuard(props: GuardProps) {
                         style={[styles.choice, form.action === action && styles.choiceOn]}
                       >
                         <Text
-                          style={[styles.text, form.action === action && { color: colors.card }]}
+                          style={[
+                            styles.text,
+                            form.action === action && { color: colors.onAccent },
+                          ]}
                         >
                           {g.actions[action]}
                         </Text>
@@ -799,7 +803,7 @@ function Toggle(props: { disabled: boolean; label: string; on: boolean; onPress:
       style={styles.toggle}
     >
       <View aria-hidden style={[styles.box, props.on && styles.boxOn]}>
-        {props.on ? <Text style={{ color: colors.card, fontWeight: '700' }}>✓</Text> : null}
+        {props.on ? <Text style={{ color: colors.onAccent, fontWeight: '700' }}>✓</Text> : null}
       </View>
       <Text style={[styles.text, styles.toggleLabel]}>{props.label}</Text>
     </Pressable>
@@ -841,7 +845,7 @@ function Field(props: {
 
 const gaps = listGap(12);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   pair: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   field: { gap: 4, minWidth: 0 },
   pairedField: { flexBasis: 140, flexGrow: 1, maxWidth: '100%' },
@@ -863,7 +867,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.card,
   },
-  boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   choice: {
     maxWidth: '100%',
     minHeight: 44,
@@ -875,7 +879,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: colors.card,
   },
-  choiceOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  choiceOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   header: { gap: 12 },
   screen: { padding: 20 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
@@ -898,4 +902,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-});
+}));

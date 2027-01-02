@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 import type { ClientApi, ClientAppointment, Locale } from '../api';
 import { errorText } from '../errors';
 import { parseInstant } from '../format';
 import type { Dictionary } from '../i18n';
 import { visitCopy } from '../locales/visitCopy';
 import { directionsUrl } from '../salon';
-import { colors, ErrorText } from '../ui';
+import { Button, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { SoftButton } from './booking/SoftButton';
 import { useLargeText } from './useLargeText';
 import { missingCalendarLink, visitCardWords } from './visitCardWords';
+import { formatPhone } from '../phone';
+import { themedStyles } from '../theme';
 
 /** Opens a link outside the app and says under the buttons how it went. */
 type VisitLink = {
@@ -90,7 +92,10 @@ export function useVisitLink(props: VisitLink | { phone: string; openError: stri
   };
 }
 
-/** "Route · Call · To calendar" in one row; only what this salon and visit have. */
+/**
+ * "Route · Call · To calendar" in one row; only what this salon and visit have. Right before the
+ * visit, when it can no longer be changed here, the route is the main button.
+ */
 type QuickActionsProps = {
   api: ClientApi;
   t: Dictionary;
@@ -99,6 +104,8 @@ type QuickActionsProps = {
   /** Hidden while another time is being picked: the file would have the old one. */
   calendar: boolean;
   disabled: boolean;
+  /** The way there and the phone are all that is left to do. */
+  routeFirst?: boolean;
   onSessionEnded: () => void;
 };
 
@@ -149,8 +156,10 @@ function Actions(props: QuickActionsProps) {
     route.clear();
     void calendar.open();
   }
+  const hasRoute = !!(salon?.addressLine?.trim() || salon?.city?.trim());
+  const main = !!props.routeFirst && hasRoute;
   const buttons = [
-    salon?.addressLine?.trim() || salon?.city?.trim() ? (
+    hasRoute && !main ? (
       <SoftButton key="route" outline label={words.route} busy={route.busy} onPress={openRoute} />
     ) : null,
     phone ? (
@@ -158,7 +167,7 @@ function Actions(props: QuickActionsProps) {
         key="call"
         outline
         label={words.call}
-        a11yLabel={`${words.call} ${phone}`}
+        a11yLabel={`${words.call} ${formatPhone(phone)}`}
         busy={call.busy}
         onPress={() => {
           route.clear();
@@ -178,9 +187,10 @@ function Actions(props: QuickActionsProps) {
       />
     ) : null,
   ].filter((button) => button !== null);
-  if (!buttons.length) return null;
+  if (!main && !buttons.length) return null;
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: main ? 8 : 6 }}>
+      {main ? <Button label={words.route} busy={route.busy} onPress={openRoute} /> : null}
       <View style={[styles.row, large && { flexDirection: 'column', flexWrap: 'nowrap' }]}>
         {buttons.map((button) => (
           <View key={button.key} style={!large && styles.cell}>
@@ -195,8 +205,8 @@ function Actions(props: QuickActionsProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   cell: { flexGrow: 1, flexBasis: 90, maxWidth: '100%' },
   muted: { color: colors.muted, fontSize: 14 },
-});
+}));

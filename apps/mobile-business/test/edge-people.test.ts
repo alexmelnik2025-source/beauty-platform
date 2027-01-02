@@ -207,6 +207,8 @@ describe('staff profiles', () => {
     locationId: 'salon',
     userId: null,
     displayName: 'Łucja',
+    handle: 'lucja',
+    skills: [],
     active: true,
     sortOrder: 0,
     version: 1,

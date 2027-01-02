@@ -1,3 +1,4 @@
+import { checkoutSeller } from './checkout-seller';
 import { z } from 'zod';
 import { saleStaffFields } from '../booking/sale-staff';
 import { appointmentStatusSchema } from '../common/enums.schemas';
@@ -135,6 +136,7 @@ const marketOfferId = z
   .describe('Use instead of the salon product ID for Market checkout');
 
 const publicOffer = z.strictObject({
+  checkoutSeller,
   marketOfferId,
   ...variantFields,
   variantPhotoId: z.string().optional(),
@@ -169,6 +171,7 @@ export const publicSalonProductsSchema = responseSchema(
       .array(
         z.strictObject({
           inMarketplace: z.boolean().optional(),
+          checkoutSeller,
           marketOfferId,
           ...cardMedia,
           ...variantFields,
@@ -255,6 +258,12 @@ export const visitProductsSchema = responseSchema(
   'VisitProducts',
   z.strictObject({
     currency: z.string(),
+    plusTax: z
+      .literal(true)
+      .optional()
+      .describe(
+        'Salon in the USA, products not paid for yet: sales tax will be added to them when paying ("plus tax")',
+      ),
     canChange: z
       .boolean()
       .describe('The visit is still ahead and confirmed: products may be added or taken back'),
@@ -291,6 +300,7 @@ export const usedProductsSchema = responseSchema(
           photoId: z.string().nullable(),
           available: z.boolean().describe('false = none left to put aside right now'),
           description: z.string().optional(),
+          checkoutSeller,
           pickupStatus: z.enum(['reserved', 'handed']).optional(),
           reservedForNext: z
             .boolean()

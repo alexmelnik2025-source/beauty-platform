@@ -47,7 +47,13 @@ const isZloty = (currency: string) => currency.toUpperCase() === 'PLN';
  */
 export function formatMoney(hundredths: number, currency: string, localeTag: string): string {
   // A bare "pt" is Brazilian to Intl ("€ 45,00"); our Portuguese is European ("45,00 €").
-  const reader = localeTag === 'pt' ? 'pt-PT' : localeTag;
+  // Dollars belong to a salon in the USA, where "US$20.00" and "20,00 US$" are not written.
+  const reader =
+    localeTag === 'pt'
+      ? 'pt-PT'
+      : currency === 'USD' && /^(en|es)\b/.test(localeTag)
+        ? `${localeTag.slice(0, 2)}-US`
+        : localeTag;
   return new Intl.NumberFormat(isZloty(currency) ? 'pl-PL' : reader, {
     style: 'currency',
     currency,

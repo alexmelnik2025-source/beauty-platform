@@ -285,6 +285,8 @@ const staff: Specialist = {
   locationId: 'loc',
   userId: null,
   displayName: 'Ada',
+  handle: 'ada',
+  skills: [],
   bio: null,
   languages: [],
   specialties: [],

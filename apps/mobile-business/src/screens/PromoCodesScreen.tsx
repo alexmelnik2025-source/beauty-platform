@@ -1,6 +1,7 @@
+import { plainLocale } from '../american';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { currencySign } from '../money';
-import { BackHandler, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type PromoCodeList } from '../api';
 import { namesText } from '../happyHours';
 import { parseValidUntil } from '../vouchers';
@@ -23,6 +24,7 @@ import { useInlineError } from './SalonDraft';
 import type { SalonChoice } from './SalonsScreen';
 import { Toggle } from './ProductPurchase';
 import { VisitActionLayout } from './VisitActionLayout';
+import { themedStyles } from '../theme';
 
 type Props = {
   api: BusinessApi;
@@ -141,7 +143,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
   }
   const names = (ids: string[]) => namesText(ids, services, w.all, h.missingService);
   const date = (day: string) =>
-    new Intl.DateTimeFormat(locale, {
+    new Intl.DateTimeFormat(plainLocale(locale), {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -305,13 +307,13 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                             key={String(percent)}
                             accessibilityRole="button"
                             accessibilityState={{ selected: active }}
-                            style={[s.unit, active && { backgroundColor: colors.ink }]}
+                            style={[s.unit, active && { backgroundColor: colors.accent }]}
                             onPress={() => change({ percent })}
                           >
                             <Text
                               style={[
                                 s.text,
-                                { fontWeight: '700', color: active ? colors.card : colors.ink },
+                                { fontWeight: '700', color: active ? colors.onAccent : colors.ink },
                               ]}
                             >
                               {percent ? '%' : currencySign(currency)}
@@ -331,7 +333,9 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                     <Text style={s.text}>
                       {draft.serviceIds.length ? names(draft.serviceIds) : w.all}
                     </Text>
-                    <Text aria-hidden>›</Text>
+                    <Text style={{ color: colors.text }} aria-hidden>
+                      ›
+                    </Text>
                   </Pressable>
                   {pick === 'services' && (
                     <>
@@ -358,7 +362,9 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                               })
                             }
                           >
-                            <Text aria-hidden>{selected ? '☑' : '☐'}</Text>
+                            <Text style={{ color: colors.text }} aria-hidden>
+                              {selected ? '☑' : '☐'}
+                            </Text>
                             <Text style={s.text}>{name}</Text>
                           </Pressable>
                         );
@@ -399,7 +405,9 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
                             : draft.until
                           : w.forever}
                       </Text>
-                      <Text aria-hidden>›</Text>
+                      <Text style={{ color: colors.text }} aria-hidden>
+                        ›
+                      </Text>
                     </Pressable>
                   )}
                   <Toggle
@@ -447,7 +455,7 @@ export function PromoCodesScreen({ api, t, locale, salon, services, onBack }: Pr
     </VisitActionLayout>
   );
 }
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   body: { padding: 18, gap: 12, flexGrow: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   name: { fontSize: 18, fontWeight: '700', color: colors.ink },
@@ -483,4 +491,4 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-});
+}));

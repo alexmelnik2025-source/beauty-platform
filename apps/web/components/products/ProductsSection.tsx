@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import { api, ApiError, apiResponse } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { currencyLabel, formatPrice } from '@/lib/time';
 import { orderText, toOrderNames } from '@/lib/to-order';
 import { parseBarcode } from '@/lib/barcode';
 import type { Product, ProductList, StockHistory } from '@/lib/types';
-import { useSession } from '../Session';
+import { useSession, useClock, decimalMark, useSalonTag } from '../Session';
 import { ErrorBox, FieldError } from '../ui';
 import { parseTip as parseAmount } from '../calendar/TipField';
 import { DeliveryPanel } from './DeliveryPanel';
@@ -59,13 +59,15 @@ function newProductFieldOf(err: unknown): NewField | null {
   return byPath.find(([path]) => paths.includes(path))?.[1] ?? null;
 }
 
-const costInput = (n: number | null) => (n === null ? '' : amountInput(n));
+const costInput = (n: number | null, tag: string) => (n === null ? '' : amountInput(n, tag));
 
 /** 4500 → "45", 4550 → "45,50" — for the price field. */
-function amountInput(hundredths: number): string {
+function amountInput(hundredths: number, tag: string): string {
   const whole = Math.floor(hundredths / 100);
   const cents = hundredths % 100;
-  return cents === 0 ? String(whole) : `${whole},${String(cents).padStart(2, '0')}`;
+  return cents === 0
+    ? String(whole)
+    : `${whole}${decimalMark(tag)}${String(cents).padStart(2, '0')}`;
 }
 
 /**
@@ -92,6 +94,8 @@ function amountInput(hundredths: number): string {
  */
 export function useShopInventory(base: string) {
   const { t, locale } = useI18n();
+  const tag = useSalonTag();
+  const clock = useClock();
   const p = t.products;
   const { location, role } = useSession();
   const [products, setProducts] = useState<Product[] | null>(null);
@@ -176,8 +180,8 @@ export function useShopInventory(base: string) {
           x.id,
           {
             name: x.name,
-            price: amountInput(x.priceGrosze),
-            cost: costInput(x.purchasePriceGrosze),
+            price: amountInput(x.priceGrosze, tag),
+            cost: costInput(x.purchasePriceGrosze, tag),
             stock: stockInput(x.stockQuantity),
             low: stockInput(x.lowStockAt),
             supplier: x.supplier ?? '',
@@ -208,7 +212,7 @@ export function useShopInventory(base: string) {
     setDrafts((current) => {
       const draft = current[id];
       if (!draft || parseAmount(draft.price) !== product.priceGrosze) return current;
-      return { ...current, [id]: { ...draft, price: amountInput(priceGrosze) } };
+      return { ...current, [id]: { ...draft, price: amountInput(priceGrosze, tag) } };
     });
   };
 
@@ -506,8 +510,8 @@ export function useShopInventory(base: string) {
   const renderRow = (x: Product) => {
     const draft = drafts[x.id] ?? {
       name: x.name,
-      price: amountInput(x.priceGrosze),
-      cost: costInput(x.purchasePriceGrosze),
+      price: amountInput(x.priceGrosze, tag),
+      cost: costInput(x.purchasePriceGrosze, tag),
       stock: stockInput(x.stockQuantity),
       low: stockInput(x.lowStockAt),
       supplier: x.supplier ?? '',
@@ -837,7 +841,7 @@ export function useShopInventory(base: string) {
               <ul className="small" style={{ margin: 0, paddingLeft: '1.2rem' }}>
                 {historyOf.rows.map((r) => (
                   <li key={r.id}>
-                    {r.date} {r.time} · {p.historyKinds[r.kind]} ·{' '}
+                    {r.date} {clock(r.time)} · {p.historyKinds[r.kind]} ·{' '}
                     {p.historyRow
                       .replace('{change}', r.change > 0 ? `+${r.change}` : String(r.change))
                       .replace(
@@ -991,15 +995,12 @@ export function useShopInventory(base: string) {
           {counted.length > 0 ? (
             <p className="small" data-testid="products-stock-value">
               {p.stockValue
-                .replace(
-                  '{amount}',
-                  formatPrice(stockValue, location.currency, LOCALE_TAGS[locale]),
-                )
+                .replace('{amount}', formatPrice(stockValue, location.currency, tag))
                 .replace('{n}', String(stockPieces))}
               {stockCost !== null
                 ? ` ${p.stockCostValue.replace(
                     '{amount}',
-                    formatPrice(stockCost, location.currency, LOCALE_TAGS[locale]),
+                    formatPrice(stockCost, location.currency, tag),
                   )}`
                 : ''}
             </p>
@@ -1182,7 +1183,7 @@ export function useShopInventory(base: string) {
               {!vat
                 ? p.costNew
                 : costHasVat
-                  ? fill(p.costNewVat, { percent: `${vat.toLocaleString(LOCALE_TAGS[locale])}%` })
+                  ? fill(p.costNewVat, { percent: `${vat.toLocaleString(tag)}%` })
                   : p.costNewNet}{' '}
               ({currencyLabel(location.currency)})
             </span>
@@ -1252,7 +1253,7 @@ export function useShopInventory(base: string) {
         {vat && costHasVat && newCost != null ? (
           <p className="small" data-testid="purchase-net" role="status">
             {fill(p.costSaved, {
-              amount: formatPrice(newCost, location.currency, LOCALE_TAGS[locale]),
+              amount: formatPrice(newCost, location.currency, tag),
             })}
           </p>
         ) : null}

@@ -63,10 +63,17 @@ it.each([false, true])(
     const http = ctx.http;
     const loc = await http().get(base).set(owner.auth).expect(200);
     const phone = details ? '+48500100200' : null;
+    const brandColor = details ? '#A72B61' : null;
     await http()
       .patch(base)
       .set(owner.auth)
-      .send({ version: loc.body.version, onlineBookingEnabled: true, phone, ...LEGAL_TEXTS })
+      .send({
+        version: loc.body.version,
+        onlineBookingEnabled: true,
+        phone,
+        brandColor,
+        ...LEGAL_TEXTS,
+      })
       .expect(200);
     expect(await response(http().get(location + '/legal'), 'PublicLegalTexts')).toMatchObject(
       LEGAL_TEXTS,
@@ -75,6 +82,7 @@ it.each([false, true])(
       services: [],
       staff: [],
       phone,
+      brandColor,
     });
     expect(await response(http().get(location + '/free-today'), 'PublicFreeToday')).toMatchObject({
       staffIds: [],
@@ -208,7 +216,7 @@ it.each([false, true])(
     expect(appointment).toEqual(confirmed.appointment);
     expect(appointment).toMatchObject({
       id: holdId,
-      salon: { phone },
+      salon: { phone, brandColor },
       wishes: { note: details ? 'Quiet' : null },
     });
     await empty(

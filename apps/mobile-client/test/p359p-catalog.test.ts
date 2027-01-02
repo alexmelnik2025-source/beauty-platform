@@ -6,7 +6,7 @@ import { DICTIONARIES, fill } from '../src/i18n';
 import { CatalogScreen } from '../src/screens/CatalogScreen';
 
 const t = DICTIONARIES.pl;
-const field = { focus: vi.fn(), clear: vi.fn() };
+const field = { focus: vi.fn(), blur: vi.fn() };
 const sendAccessibilityEvent = vi.fn();
 type Search = {
   ref: Ref<typeof field>;
@@ -15,9 +15,10 @@ type Search = {
   onChangeText: (value: string) => void;
   onSubmitEditing: () => void;
   style: object[];
+  value: string;
 };
 type List = {
-  data: DirectorySalon[];
+  data: { salon: DirectorySalon }[];
   ListHeaderComponent: ReactNode;
   ListFooterComponent: ReactNode;
 };
@@ -61,6 +62,21 @@ vi.mock('react-native', () => ({
   },
   ActivityIndicator: () => null,
 }));
+vi.mock('../src/screens/search/parts', () => ({}));
+vi.mock('../src/screens/search/SalonResult', () => ({}));
+vi.mock('../src/screens/search/OfferCard', () => ({}));
+vi.mock('../src/screens/search/OfferMap', () => ({}));
+vi.mock('../src/screens/search/NobodyFits', () => ({}));
+vi.mock('../src/screens/search/Conditions', () => ({
+  ConditionSheet: () => null,
+  ConditionChips: () => null,
+}));
+vi.mock('../src/screens/search/SearchPanel', () => ({ SearchPanel: () => null }));
+vi.mock('../src/theme', () => ({
+  themedStyles: (styles: () => unknown) => styles(),
+  useTheme: vi.fn(),
+}));
+vi.mock('../src/favoriteSpecialists', () => ({ useFavoriteSpecialists: () => ({}) }));
 vi.mock('../src/screens/useLargeText', () => import('../src/screens/useLargeText.native'));
 vi.mock('../src/ui', () => ({
   colors: {},
@@ -68,6 +84,7 @@ vi.mock('../src/ui', () => ({
   Chip: action,
   Heading: () => null,
   ErrorText: () => null,
+  LoadingCards: () => null,
   Pressable: (props: typeof filters & { testID?: string }) => {
     if (props.testID === 'catalog-filters') filters = props;
     return null;
@@ -86,6 +103,7 @@ const empty: PublicSalonDirectory = {
   languageCounts: {},
   specialtyCounts: {},
   openNowCount: 0,
+  correctedQuery: null,
 };
 const result: PublicSalonDirectory = {
   ...empty,
@@ -98,6 +116,7 @@ const result: PublicSalonDirectory = {
       city: 'Warszawa',
       addressLine: 'Bema 1',
       postalCode: '01-233',
+      state: null,
       languages: [],
       todayHours: [],
       timezone: 'Europe/Warsaw',
@@ -107,6 +126,7 @@ const result: PublicSalonDirectory = {
       longitude: null,
       distanceKm: null,
       priceFromGrosze: null,
+      priceServiceName: null,
       staffSpeaking: null,
       photoUrl: null,
       rating: null,
@@ -115,6 +135,19 @@ const result: PublicSalonDirectory = {
   ],
 };
 const directory = vi.fn<ClientApi['directory']>();
+// The words are a salon's name: the salons themselves are listed.
+const searchOffers = vi.fn<ClientApi['searchOffers']>(async () => ({
+  items: [],
+  total: 0,
+  totalIsComplete: true,
+  page: 1,
+  pageSize: 20,
+  pageCount: 0,
+  searchedFor: 'salon',
+  correctedQuery: null,
+  understoodSkills: [],
+  alternatives: [],
+}));
 let root: ReturnType<typeof createRoot>;
 async function mount() {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -132,10 +165,16 @@ async function mount() {
   await act(async () =>
     root.render(
       createElement(CatalogScreen, {
-        api: { directory } as unknown as ClientApi,
+        api: { directory, searchOffers } as unknown as ClientApi,
         locale: 'pl',
         t,
         onOpen: vi.fn(),
+        onTime: vi.fn(),
+        onBook: vi.fn(),
+        history: [],
+        onSearched: vi.fn(),
+        onClearHistory: vi.fn(),
+        signedIn: false,
         onBack: vi.fn(),
         onLocale: vi.fn(),
       }),
@@ -172,9 +211,7 @@ it('links a permission refusal to the large search field and restores manual sea
   expect(alert).toMatchObject({ role: 'alert', nativeID: expect.any(String) });
   expect(input['aria-describedby']).toBe(alert!.nativeID);
   expect(input.accessibilityHint).toBe(t.catalog.locationFailed);
-  expect(input.style).toContainEqual(
-    expect.objectContaining({ alignSelf: 'stretch', minHeight: 64 }),
-  );
+  expect(input.style).toContainEqual(expect.objectContaining({ minHeight: 64 }));
   expect(messages.has(t.catalog.noMatch)).toBe(false);
   expect(directory).toHaveBeenCalledOnce();
   await press(t.catalog.searchGo);
@@ -188,7 +225,7 @@ it('links a permission refusal to the large search field and restores manual sea
   expect(messages.has(t.catalog.locationFailed)).toBe(false);
   expect(messages.get(t.catalog.noMatch)?.role).toBe('status');
   await press(t.catalog.clearLanguages);
-  expect(field.clear).toHaveBeenCalledOnce();
+  expect(input.value).toBe('');
   expect(messages.has(fill(t.catalog.found, { n: '0' }))).toBe(true);
   expect(actions.has(t.catalog.searchGo)).toBe(true);
 });

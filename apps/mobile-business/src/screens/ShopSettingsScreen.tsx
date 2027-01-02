@@ -196,7 +196,7 @@ export function ShopSettingsScreen({
         </Card>
       )}
       {!location && loading && (
-        <Text role="status" accessibilityLiveRegion="polite">
+        <Text style={{ color: colors.text }} role="status" accessibilityLiveRegion="polite">
           {t.loading}
         </Text>
       )}
@@ -242,7 +242,13 @@ export function ShopSettingsScreen({
     <>
       {content}
       {importing && canSeeBase(salon.role) && (
-        <Suspense fallback={<Text role="status">{t.loading}</Text>}>
+        <Suspense
+          fallback={
+            <Text style={{ color: colors.text }} role="status">
+              {t.loading}
+            </Text>
+          }
+        >
           <ProductImportScreen
             key={key}
             api={api}

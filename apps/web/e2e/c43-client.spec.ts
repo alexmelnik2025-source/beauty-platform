@@ -248,10 +248,11 @@ test('the history keeps the times and currencies of all three salons', async ({ 
   await tabs(page).nth(1).click();
   for (const item of items) {
     const row = page.locator('a[href="/en/c/' + item.id + '"]');
-    await expect(row).toContainText(item.time);
-    // Zloty reads "50,00 zł" in every language; other currencies keep the reader's format.
+    await expect(row).toContainText(item.currency === 'USD' ? '12:15 PM' : item.time);
+    // Zloty reads "50,00 zł" in every language and a salon in the USA "$50.00"; other
+    // currencies keep the reader's format.
     await expect(row).toContainText(
-      new Intl.NumberFormat(item.currency === 'PLN' ? 'pl-PL' : 'en-GB', {
+      new Intl.NumberFormat({ PLN: 'pl-PL', USD: 'en-US' }[item.currency] ?? 'en-GB', {
         style: 'currency',
         currency: item.currency,
       }).format(50),

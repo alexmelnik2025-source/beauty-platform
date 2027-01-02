@@ -1,5 +1,6 @@
+import { plainLocale } from '../american';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffStatement } from '../api';
 import { wrapAmount } from '../day';
 import { errorText } from '../errors';
@@ -8,6 +9,7 @@ import { reportMoney } from '../reports';
 import { Button, Card, colors } from '../ui';
 import { percentOf } from './dayNetWords';
 import { statementLabels } from './myStatementLabels';
+import { themedStyles } from '../theme';
 
 type Props = {
   api: BusinessApi;
@@ -27,7 +29,7 @@ export function MyStatementSection({ today, ...props }: Props & { today: string 
   const [month, setMonth] = useState(() => adjacentMonth(today.slice(0, 7), -1));
   const { t, locale } = props;
   const title = statementLabels[locale].title;
-  const monthLabel = new Intl.DateTimeFormat(locale, {
+  const monthLabel = new Intl.DateTimeFormat(plainLocale(locale), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
@@ -44,7 +46,7 @@ export function MyStatementSection({ today, ...props }: Props & { today: string 
           a11yLabel={`${title}, ${t.day.previousMonth}`}
           onPress={() => setMonth((current) => adjacentMonth(current, -1))}
         />
-        <Text accessibilityLiveRegion="polite" style={styles.month}>
+        <Text accessibilityLiveRegion="polite" style={[{ color: colors.text }, styles.month]}>
           {monthLabel}
         </Text>
         <Button
@@ -135,7 +137,7 @@ export function StatementResult({
   if (error || (row && !validStatement(row, month)))
     return (
       <View style={styles.feedback}>
-        <Text accessibilityRole="alert">
+        <Text style={{ color: colors.text }} accessibilityRole="alert">
           {error instanceof ApiError && error.status === 403
             ? labels.denied
             : error
@@ -150,12 +152,21 @@ export function StatementResult({
         />
       </View>
     );
-  if (!row) return <Text role="status">{t.loading}</Text>;
+  if (!row)
+    return (
+      <Text style={{ color: colors.text }} role="status">
+        {t.loading}
+      </Text>
+    );
   if (!row.visits && !row.productsGrosze && !row.payoutGrosze)
-    return <Text role="status">{labels.empty}</Text>;
+    return (
+      <Text style={{ color: colors.text }} role="status">
+        {labels.empty}
+      </Text>
+    );
   const money = reportMoney(row.currency, locale);
   const percentLabel = (label: string, percent: number, base: StaffStatement['commissionBase']) => {
-    if (!base) return fill(label, { percent: percent.toLocaleString(locale) });
+    if (!base) return fill(label, { percent: percent.toLocaleString(plainLocale(locale)) });
     const text = percentOf(percent, base, locale);
     return label.replace(' ({percent}%)', text ? ` (${text})` : '');
   };
@@ -197,14 +208,14 @@ export function StatementResult({
           style={styles.line}
         >
           <Text style={styles.label}>{label}</Text>
-          <Text style={styles.amount}>{wrapAmount(amount)}</Text>
+          <Text style={[{ color: colors.text }, styles.amount]}>{wrapAmount(amount)}</Text>
         </View>
       ))}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   title: { fontSize: 18, fontWeight: '700', color: colors.ink },
   navigation: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   month: { flex: 1, textAlign: 'center', fontWeight: '600' },
@@ -214,4 +225,4 @@ const styles = StyleSheet.create({
   amount: { maxWidth: '100%', flexShrink: 1 },
   label: { color: colors.muted, flexShrink: 1 },
   feedback: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
-});
+}));

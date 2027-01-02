@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import {
   ApiError,
   newRequestKey,
@@ -17,6 +17,8 @@ import { invalidateProductLists } from '../shop';
 import { Button, Chip, colors, ErrorText, Pressable } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { useLargeText } from './useLargeText';
+import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 /** Preserve the confirmed action and its key when the server may still apply it. */
 export function visitChangeRetry(cause: unknown): 'pending' | 'network' | null {
@@ -313,9 +315,9 @@ export function MoveVisit({ changes, visit, t, locale }: PanelProps) {
       slotsByDay(slots ?? [], { start: visit.start }).map((d) => ({
         ...d,
         chip: dayChip(d.date, locale),
-        label: formatDay(d.date, locale),
+        label: formatDay(d.date, locale, visit.timezone),
       })),
-    [slots, visit.start, locale],
+    [slots, visit.start, visit.timezone, locale],
   );
   const activeDay = days.find((d) => d.date === changes.pickedDay) ?? days[0];
   const dayButtons = days.map((d) => (
@@ -356,6 +358,7 @@ export function MoveVisit({ changes, visit, t, locale }: PanelProps) {
               <MoveTime
                 key={slot.start}
                 slot={slot}
+                time={clockText(slot.time, locale, visit.timezone)}
                 pressed={pending?.start === slot.start}
                 busy={busy}
                 select={changes.selectSlot}
@@ -367,7 +370,10 @@ export function MoveVisit({ changes, visit, t, locale }: PanelProps) {
       {pending ? (
         <Question
           label={v.move}
-          text={fill(v.moveAsk, { day: formatDay(pending.date, locale), time: pending.time })}
+          text={fill(v.moveAsk, {
+            day: formatDay(pending.date, locale, visit.timezone),
+            time: clockText(pending.time, locale, visit.timezone),
+          })}
           no={v.moveNo}
           yes={v.moveYes}
           style={styles.askMove}
@@ -389,8 +395,8 @@ export function CancelVisit({ changes, visit, t, locale }: PanelProps) {
     <Question
       label={v.cancel}
       text={fill(v.cancelAsk, {
-        day: formatDay(visit.date, locale),
-        time: visit.time?.trim() || '—',
+        day: formatDay(visit.date, locale, visit.timezone),
+        time: clockText(visit.time?.trim(), locale, visit.timezone) || '—',
       })}
       no={v.cancelNo}
       yes={v.cancelYes}
@@ -455,6 +461,7 @@ const MoveDay = memo(function MoveDay({
   busy: boolean;
   select: (date: string) => void;
 }) {
+  useTheme();
   const { chip } = d;
   return (
     <Pressable
@@ -474,19 +481,23 @@ const MoveDay = memo(function MoveDay({
 
 const MoveTime = memo(function MoveTime({
   slot,
+  time,
   pressed,
   busy,
   select,
 }: {
   slot: Slot;
+  /** As the salon's country writes it. */
+  time: string;
   pressed: boolean;
   busy: boolean;
   select: (slot: Slot) => void;
 }) {
-  return <Chip label={slot.time} pressed={pressed} disabled={busy} onPress={() => select(slot)} />;
+  useTheme();
+  return <Chip label={time} pressed={pressed} disabled={busy} onPress={() => select(slot)} />;
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   ask: {
     backgroundColor: colors.card,
@@ -520,9 +531,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.background,
   },
-  dayChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  dayChipOn: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
   dayWeek: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
   dayNumber: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  onText: { color: colors.card },
+  onText: { color: colors.onAccent },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-});
+}));

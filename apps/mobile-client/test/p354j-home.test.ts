@@ -131,6 +131,14 @@ it('keeps search and category navigation available to a first-time client with b
     [undefined, undefined],
     ['barber', undefined],
   ]);
+  // Nothing is rated yet: no heading above an empty place.
+  expect(controls(t.catalog.allKinds + ': ' + homeWords('pl').best)).toHaveLength(0);
+});
+
+it('shows "best rated" with its link only when a rated salon is under it', async () => {
+  const rated = { ...studio, rating: 4.9, reviewCount: 12 };
+  const screen = home(vi.fn(async () => ({ items: [rated], openNowCount: 0 })));
+  await screen.render();
   await press(t.catalog.allKinds + ': ' + homeWords('pl').best);
   expect(screen.onBestRated).toHaveBeenCalledTimes(1);
 });

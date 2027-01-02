@@ -1,7 +1,7 @@
 import { useFormDraft } from '../formDrafts';
 import { FormField } from '../formFields';
 import { memo, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type LoyaltyAccount } from '../api';
 import {
   checkAdjustment,
@@ -18,6 +18,7 @@ import { fill, type Dictionary } from '../i18n';
 import { accountIn, operationLine } from '../loyalty';
 import { Button, Card, colors, ErrorText } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 // Missing history cannot be treated as empty when verifying a pending adjustment.
 function usableAccount(account: LoyaltyAccount, customerId: string) {
@@ -491,7 +492,7 @@ export const ClientBonusSection = memo(function ClientBonusSection(props: {
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 8 },
   value: { fontSize: 16, color: colors.ink },
@@ -509,4 +510,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.ink,
   },
-});
+}));

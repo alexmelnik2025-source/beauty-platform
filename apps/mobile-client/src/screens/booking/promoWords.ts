@@ -2,6 +2,7 @@ import { ApiError, type Locale, type PromoQuote } from '../../api';
 import { errorText } from '../../errors';
 import { formatPercent, formatPrice } from '../../format';
 import { fill, type Dictionary } from '../../i18n';
+import { americanWords } from '../../us';
 
 const reasons = {
   PROMO_NOT_FOUND: 'notFound',
@@ -240,29 +241,33 @@ export const promoWords = {
     notForService: 'Ce code ne s’applique pas à cette prestation.',
     betterDiscount: 'Vous avez déjà une remise égale ou supérieure, elle est conservée.',
   },
-  es: {
-    title: 'Código promocional',
-    placeholder: 'Código',
-    apply: 'Aplicar',
-    remove: 'Quitar el código',
-    have: 'Tengo un código promocional',
-    discount: 'Descuento en el servicio: −{amount}',
-    percentDiscount: '−{percent} en el servicio: −{amount}',
-    newPrice: 'El precio ahora es {price}. Para confirmarlo, pulse «{button}».',
-    replaced: 'A esta hora el descuento es mayor que con el código. Podrá usar el código otra vez.',
-    notFound: 'Ese código no existe.',
-    expired: 'Este código ya no es válido.',
-    used: 'Ya ha usado este código.',
-    usedUp: 'Este código ha alcanzado su límite de usos.',
-    firstVisitOnly: 'Este código es solo para la primera cita.',
-    ownCode: 'Es su propio código: es para sus amigos.',
-    friendNote: 'Código de un amigo. Descuento en la primera cita en este salón.',
-    friendDiscount: 'Descuento por código de amigo',
-    servicePrice: 'Precio del servicio',
-    servicePay: 'Por el servicio en el salón',
-    notForService: 'Este código no sirve para este servicio.',
-    betterDiscount: 'Ya tiene un descuento igual o mayor, así que se mantiene.',
-  },
+  es: americanWords(
+    {
+      title: 'Código promocional',
+      placeholder: 'Código',
+      apply: 'Aplicar',
+      remove: 'Quitar el código',
+      have: 'Tengo un código promocional',
+      discount: 'Descuento en el servicio: −{amount}',
+      percentDiscount: '−{percent} en el servicio: −{amount}',
+      newPrice: 'El precio ahora es {price}. Para confirmarlo, pulse «{button}».',
+      replaced:
+        'A esta hora el descuento es mayor que con el código. Podrá usar el código otra vez.',
+      notFound: 'Ese código no existe.',
+      expired: 'Este código ya no es válido.',
+      used: 'Ya ha usado este código.',
+      usedUp: 'Este código ha alcanzado su límite de usos.',
+      firstVisitOnly: 'Este código es solo para la primera cita.',
+      ownCode: 'Es su propio código: es para sus amigos.',
+      friendNote: 'Código de un amigo. Descuento en la primera cita en este salón.',
+      friendDiscount: 'Descuento por código de amigo',
+      servicePrice: 'Precio del servicio',
+      servicePay: 'Por el servicio en el salón',
+      notForService: 'Este código no sirve para este servicio.',
+      betterDiscount: 'Ya tiene un descuento igual o mayor, así que se mantiene.',
+    },
+    { newPrice: 'El precio ahora es {price}. Para confirmarlo, toque «{button}».' },
+  ),
   it: {
     title: 'Codice promozionale',
     placeholder: 'Codice',

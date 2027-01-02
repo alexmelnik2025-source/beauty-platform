@@ -1,3 +1,5 @@
+import { usPhone } from './phone';
+import { clockText } from './american';
 import type { DayBlock } from './blocks';
 import type { DayVisit } from './day';
 
@@ -39,16 +41,20 @@ export function dayPlanText(
   lines.push('');
   if (plan.visits.length === 0) lines.push(labels.empty);
   for (const v of plan.visits) {
-    const client = [v.customer ?? labels.walkIn, v.phone].filter(Boolean).join(', ');
+    const client = [v.customer ?? labels.walkIn, v.phone && usPhone(v.phone)]
+      .filter(Boolean)
+      .join(', ');
     const waiting = v.waiting ? ` (${labels.awaitingApproval})` : '';
-    lines.push(`${v.start}–${v.end} · ${v.staff} · ${v.service} — ${client}${waiting}`);
+    lines.push(
+      `${clockText(`${v.start}–${v.end}`)} · ${v.staff} · ${v.service} — ${client}${waiting}`,
+    );
   }
   if (plan.blocks.length > 0) {
     lines.push('', `${labels.blocks}:`);
     for (const b of plan.blocks) {
       const reason = b.reason?.trim() ? ` — ${b.reason}` : '';
       const staff = b.staffId === null ? labels.wholeSalon : b.staff?.trim() || '?';
-      lines.push(`${b.start}–${b.end} · ${staff}${reason}`);
+      lines.push(`${clockText(`${b.start}–${b.end}`)} · ${staff}${reason}`);
     }
   }
   return lines.join('\n');

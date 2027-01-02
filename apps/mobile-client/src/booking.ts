@@ -2,6 +2,7 @@ import { SPOKEN_ORDER } from './staffLanguageCodes';
 import { ApiError, parseEmail, type BookingContact, type PublicLocation, type Slot } from './api';
 import { parseInstant } from './format';
 import { normalizePhone } from './phone';
+import type { VisitWishes } from './wishes';
 
 /**
  * Booking in the app (service → specialist → time → details → code), the same steps and rules
@@ -9,9 +10,15 @@ import { normalizePhone } from './phone';
  */
 
 /** Only the steps this client goes through: "Step 2 of 4" counts nothing they never see. */
-export function bookingSteps(shown: { staff: boolean; details: boolean; wishes: boolean }) {
+export function bookingSteps(shown: {
+  staff: boolean;
+  /** false: the time was chosen before the booking opened. */
+  time?: boolean;
+  details: boolean;
+  wishes: boolean;
+}) {
   const steps = ['staff', 'time', 'details', 'wishes', 'summary'] as const;
-  return steps.filter((key) => key === 'time' || key === 'summary' || shown[key]);
+  return steps.filter((key) => key === 'summary' || (shown[key] ?? true));
 }
 
 export type BookingStep = 'service' | 'staff' | 'time' | 'details' | 'code' | 'done';
@@ -151,6 +158,15 @@ export interface BookingPreset {
   productIds?: string[];
   /** A choice saved on the completed visit is transferred by the server on confirmation. */
   productsSavedForNext?: boolean;
+  /**
+   * A free time chosen before the booking opens (RebookTimes, the search): it is held at once and
+   * only the summary is left. Needs `serviceId` and `staffId`; otherwise the booking opens as usual.
+   */
+  at?: Slot;
+  /** With `at`, from the search: held for a guest too, who then gives their details. */
+  holdForGuest?: boolean;
+  /** With `at`: the wishes of the last visit, to be sent again unless the client changes them. */
+  wishes?: VisitWishes;
 }
 
 /**
@@ -194,6 +210,20 @@ export function bookingStart(
     };
   }
   return { step: 'staff', serviceId: preset.serviceId, ...(gone && { gone }) };
+}
+
+/**
+ * The time chosen in advance, if this client can go straight to the summary with it: signed in,
+ * and the same specialist still does the service. Anything else is booked the ordinary way.
+ */
+export function quickTime(
+  start: ReturnType<typeof bookingStart>,
+  preset: BookingPreset | undefined,
+  signedIn: boolean,
+): Slot | undefined {
+  const chosen =
+    signedIn && start.step === 'time' && !start.gone && start.staffId === preset?.staffId;
+  return chosen ? preset?.at : undefined;
 }
 
 /** Group the salon’s local slot times, omitting empty parts. */

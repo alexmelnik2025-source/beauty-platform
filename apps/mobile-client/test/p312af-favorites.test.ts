@@ -17,6 +17,7 @@ const salon: FavoriteSalon = {
   todayHours: [],
   addressLine: '',
   postalCode: '',
+  state: null,
   city: 'Warszawa',
   addedAt: '2026-12-28T10:00:00Z',
 };

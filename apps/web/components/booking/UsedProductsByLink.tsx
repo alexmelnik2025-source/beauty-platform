@@ -1,11 +1,14 @@
 'use client';
 
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from '../shop/CheckoutInfo';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ProductDelivery } from './ProductDelivery';
 import { api } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { formatDay, formatPrice } from '@/lib/time';
+import { clockText, salonTag } from '@/lib/us';
 import type { PublicSalonProducts, UsedProducts } from '@/lib/types';
 import { FieldError } from '../ui';
 
@@ -19,9 +22,18 @@ import { FieldError } from '../ui';
  * clients was used. Paid at the salon, at pick-up. "Kup" orders the product for pick-up at the salon
  * on this completed visit (PR #149).
  */
-export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug: string }) {
+export function UsedProductsByLink({
+  endpoint,
+  slug,
+  timeZone,
+}: {
+  endpoint: string;
+  slug: string;
+  /** The salon's: times and dates read the American way in the USA. */
+  timeZone: string;
+}) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = salonTag(locale, timeZone);
   const s = t.visitProducts;
   const [data, setData] = useState<UsedProducts | null>(null);
   const [buying, setBuying] = useState<string | null>(null);
@@ -81,7 +93,9 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
   if (data.products.length === 0) return null;
   const next = data.nextVisit;
   const money = (n: number) => formatPrice(n, data.currency, tag);
-  const when = next ? `${next.time} · ${formatDay(next.date, tag, { short: true })}` : '';
+  const when = next
+    ? `${clockText(next.time, tag)} · ${formatDay(next.date, tag, { short: true })}`
+    : '';
   // Without a next visit, `reservedForNext` is what the client chose to put aside on it.
   const toBring = next ? [] : data.products.filter((p) => p.reservedForNext).map((p) => p.id);
   const query = new URLSearchParams({
@@ -129,10 +143,18 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
       }),
     );
 
-  const pickupButton = (id: string) => (
-    <button type="button" className="btn" disabled={busy} onClick={() => void save(id, 'pickup')}>
-      {s.orderForPickup}
-    </button>
+  const pickupButton = (product: UsedProducts['products'][number]) => (
+    <>
+      <CheckoutInfo items={[product]} />
+      <button
+        type="button"
+        className="btn"
+        disabled={busy}
+        onClick={() => void save(product.id, 'pickup')}
+      >
+        {checkoutCopy[locale].order}
+      </button>
+    </>
   );
 
   return (
@@ -192,10 +214,10 @@ export function UsedProductsByLink({ endpoint, slug }: { endpoint: string; slug:
                 {buying === p.id &&
                   (catalog?.fulfillment.includes('shipping') ? (
                     <ProductDelivery slug={slug} catalog={catalog} product={p}>
-                      {pickupButton(p.id)}
+                      {pickupButton(p)}
                     </ProductDelivery>
                   ) : (
-                    pickupButton(p.id)
+                    pickupButton(p)
                   ))}
               </>
             ) : null}

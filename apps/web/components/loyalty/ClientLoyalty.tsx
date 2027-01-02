@@ -2,18 +2,18 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useSession } from '@/components/Session';
+import { useSession, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { api, newIdempotencyKey } from '@/lib/api';
-import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { errorText, fill, useI18n } from '@/lib/i18n';
 import { currencySymbol, formatPrice } from '@/lib/time';
 import type { LoyaltyAccount, LoyaltyProgram } from '@/lib/types';
 
 /** Salon bonuses, manual adjustments and existing coupons in the client card. */
 export function ClientLoyalty({ orgId, customerId }: { orgId: string; customerId: string }) {
   const { t, locale } = useI18n();
-  const tag = LOCALE_TAGS[locale];
+  const tag = useSalonTag();
   const { currency: salonCurrency, timezone } = useSession().location;
   const org = `/v1/organizations/${orgId}`;
   const [account, setAccount] = useState<LoyaltyAccount | null>(null);

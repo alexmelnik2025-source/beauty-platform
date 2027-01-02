@@ -66,7 +66,7 @@ const verifyEmail: Record<Locale, Template> = {
   pt: {
     subject: 'Confirme o seu e-mail',
     text: (name, link, token) =>
-      `Olá, ${name}!\n\nConfirme o seu e-mail abrindo este link (válido durante 24 horas):\n${link}\n\nCódigo: ${token}\n\nSe não criou uma conta, ignore este e-mail.`,
+      `Olá, ${name}!\n\nConfirme o seu e-mail abrindo esta ligação (válida durante 24 horas):\n${link}\n\nCódigo: ${token}\n\nSe não criou uma conta, ignore este e-mail.`,
   },
   lv: {
     subject: 'Apstipriniet e-pasta adresi',
@@ -179,7 +179,7 @@ const resetPassword: Record<Locale, Template> = {
   de: {
     subject: 'Passwort zurücksetzen',
     text: (name, link, token) =>
-      `Guten Tag ${name},\n\num ein neues Passwort festzulegen, öffnen Sie diesen Link (1 Stunde gültig):\n${link}\n\nCode: ${token}\n\nFalls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail — Ihr Passwort bleibt unverändert.`,
+      `Guten Tag ${name},\n\num ein neues Passwort festzulegen, öffnen Sie diesen Link (1 Stunde gültig):\n${link}\n\nCode: ${token}\n\nFalls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail – Ihr Passwort bleibt unverändert.`,
   },
   fr: {
     subject: 'Réinitialisation du mot de passe',
@@ -199,7 +199,7 @@ const resetPassword: Record<Locale, Template> = {
   pt: {
     subject: 'Repor a palavra-passe',
     text: (name, link, token) =>
-      `Olá, ${name}!\n\nPara definir uma nova palavra-passe, abra este link (válido durante 1 hora):\n${link}\n\nCódigo: ${token}\n\nSe não fez este pedido, ignore este e-mail — a sua palavra-passe não será alterada.`,
+      `Olá, ${name}!\n\nPara definir uma nova palavra-passe, abra esta ligação (válida durante 1 hora):\n${link}\n\nCódigo: ${token}\n\nSe não fez este pedido, ignore este e-mail — a sua palavra-passe não será alterada.`,
   },
   lv: {
     subject: 'Paroles atjaunošana',

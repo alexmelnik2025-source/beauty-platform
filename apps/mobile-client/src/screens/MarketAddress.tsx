@@ -1,6 +1,6 @@
 import { wrapText } from './profile/text';
 import { memo, useMemo, useContext, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale, MarketChoice, MarketCountry } from '../api';
 import { ClientMarketContext, type useClientMarket } from '../clientMarket';
 import { errorText, validationField } from '../errors';
@@ -8,6 +8,7 @@ import { LOCALE_TAGS } from '../format';
 import type { Dictionary } from '../i18n';
 import { addressWords } from '../locales/marketAddress';
 import { Button, Chip, colors, ErrorText, FieldInput, Pressable } from '../ui';
+import { themedStyles, useTheme } from '../theme';
 
 type Props = { t: Dictionary; locale: Locale };
 type Address = NonNullable<MarketChoice['address']>;
@@ -30,6 +31,7 @@ function countryName(c: MarketCountry, locale: Locale) {
 }
 
 export const MarketAddress = memo(function MarketAddress({ t, locale }: Props) {
+  useTheme();
   const market = useContext(ClientMarketContext);
   const [open, setOpen] = useState(false);
   if (!market) return null;
@@ -75,7 +77,7 @@ export const MarketAddress = memo(function MarketAddress({ t, locale }: Props) {
             <Button label={t.retry} kind="link" onPress={market.reload} />
           </View>
         ) : (
-          <Text>{t.loading}</Text>
+          <Text style={{ color: colors.plain }}>{t.loading}</Text>
         ))}
     </View>
   );
@@ -251,7 +253,7 @@ function Editor({
     </View>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   trigger: {
     minHeight: 44,
     flexDirection: 'row',
@@ -269,10 +271,10 @@ const styles = StyleSheet.create({
     padding: 10,
     borderWidth: 1,
     borderRadius: 10,
-    borderColor: colors.line,
+    borderColor: colors.field,
     color: colors.ink,
     backgroundColor: colors.card,
     fontSize: 16,
   },
   invalid: { borderWidth: 1, borderRadius: 10, borderColor: colors.danger, padding: 8 },
-});
+}));

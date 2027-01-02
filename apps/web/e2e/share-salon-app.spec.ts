@@ -8,6 +8,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 /**
  * Task 151: "Poleć salon" in the client app (web preview of apps/mobile-client). The browser has
@@ -101,7 +102,7 @@ test('the client recommends a salon: its booking link is copied (task 151)', asy
     const app = await phone.newPage();
     await app.goto(clientApp.url);
     await app.getByRole('button', { name: 'Szukaj salonów i usług', exact: true }).click();
-    await app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(NAME);
+    await searchFor(app.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), NAME);
     await app
       .getByRole('article', { name: NAME })
       .getByRole('button', { name: 'Zobacz salon' })

@@ -16,6 +16,7 @@ const empty: PublicSalonDirectory = {
   languageCounts: {},
   specialtyCounts: {},
   openNowCount: 0,
+  correctedQuery: null,
 };
 
 test.each(['success', 'failure'])(

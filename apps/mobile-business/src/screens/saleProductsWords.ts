@@ -1,3 +1,4 @@
+import { speakAmerican } from '../americanWords';
 import type { Locale } from '../api';
 
 export const saleProductsWords = {
@@ -292,3 +293,13 @@ export const saleProductsWords = {
 } satisfies Record<Locale, Record<string, string>>;
 
 export type SaleProductsWords = (typeof saleProductsWords)[Locale];
+
+speakAmerican(saleProductsWords, {
+  en: {
+    held: 'all set aside for clients',
+  },
+  es: {
+    addSum: 'Agregar · {amount}',
+    added: 'agregado: {n}',
+  },
+});

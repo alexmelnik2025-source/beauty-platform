@@ -5,7 +5,7 @@
  * from the network. Only a small offline page is stored, shown when there is no connection.
  * Push messages (new and cancelled appointments) are shown as system notifications.
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `gestalt-shell-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
 
@@ -47,7 +47,7 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'GESTALT';
+  const title = data.title || 'VIBNI';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',

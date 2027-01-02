@@ -25,7 +25,7 @@ const labels = {
   da: ['Zoom ind', 'Zoom ud', 'Vis, hvor jeg er', 'Du er her'],
   sv: ['Zooma in kartan', 'Zooma ut kartan', 'Visa var jag är', 'Du är här'],
   fi: ['Lähennä karttaa', 'Loitonna karttaa', 'Näytä sijaintini', 'Olet tässä'],
-  el: ['Μεγέθυνση χάρτη', 'Σμίκρυνση χάρτη', 'Δείξε πού είμαι', 'Είστε εδώ'],
+  el: ['Μεγέθυνση χάρτη', 'Σμίκρυνση χάρτη', 'Εμφάνιση θέσης μου', 'Είστε εδώ'],
   hu: ['Nagyítás', 'Kicsinyítés', 'Mutassa, hol vagyok', 'Ön itt van'],
 } satisfies Record<Locale, [string, string, string, string]>;
 

@@ -3,7 +3,7 @@ import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useRef, useState } from 'react';
-import { Image, StyleSheet, Switch, Text, View } from 'react-native';
+import { Image, Switch, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type StaffList } from '../api';
 import { useTeamRead, uncertainWrite } from '../team';
 import { sameSelection } from '../profile';
@@ -22,6 +22,7 @@ import { uploadErrorText } from '../salonPhotos';
 import { Button, Card, colors, ErrorText, Pressable, switchTouchTarget } from '../ui';
 import { useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type ProfileFields = Omit<StaffProfileForm, 'specialties' | 'serviceIds'>;
 type ChoiceEdit<T> = { id: T; selected: boolean };
@@ -570,7 +571,7 @@ export function StaffProfileSection(props: {
                     }
                     style={[styles.chip, on && styles.chipOn]}
                   >
-                    <Text style={[styles.chipText, on && { color: colors.card }]}>
+                    <Text style={[styles.chipText, on && { color: colors.onAccent }]}>
                       {p.names[code]}
                     </Text>
                   </Pressable>
@@ -686,7 +687,7 @@ function initials(name: string): string {
     .join('');
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   photoRow: { flexDirection: 'row', gap: 12, alignItems: 'center', flexWrap: 'wrap' },
   photo: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.soft },
   initials: {
@@ -728,21 +729,21 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 15, color: colors.ink },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   box: {
     minWidth: 24,
     minHeight: 24,
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tick: {
-    color: colors.card,
+    color: colors.onAccent,
     fontWeight: '700',
   },
-  boxOn: { backgroundColor: colors.ink },
-});
+  boxOn: { backgroundColor: colors.accent },
+}));

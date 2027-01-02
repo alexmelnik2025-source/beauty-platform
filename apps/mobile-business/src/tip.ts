@@ -1,14 +1,16 @@
+import { decimalText } from './american';
+
 /**
  * Task 229: the tip the client left on a visit that took place — only a note for the report
  * and "Kasa dnia", not part of the price. The field takes "15", "15,5", "15.50"; empty = none.
  */
 
-/** 1500 → "15", 1550 → "15,50", 0 → "" — for the field. */
+/** 1500 → "15", 1550 → "15,50" ("15.50" in the USA), 0 → "" — for the field. */
 export function tipInput(hundredths: number | null | undefined): string {
   if (hundredths == null || hundredths === 0) return '';
   const cents = hundredths % 100;
   const whole = (hundredths - cents) / 100;
-  return cents === 0 ? String(whole) : `${whole},${String(cents).padStart(2, '0')}`;
+  return cents === 0 ? String(whole) : decimalText(`${whole}.${String(cents).padStart(2, '0')}`);
 }
 
 /** Hundredths (an empty field = 0, no tip); null when it is not an amount the server takes. */

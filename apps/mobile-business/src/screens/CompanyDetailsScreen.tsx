@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { ApiError, type BusinessApi, type Organization } from '../api';
+import { Text, TextInput, View } from 'react-native';
+import { ApiError, type BusinessApi, type Locale, type Organization } from '../api';
 import { errorText } from '../errors';
 import { FormGroup, FormScrollView } from '../FormScrollView';
 import type { Dictionary } from '../i18n';
 import { Button, Card, colors, ErrorText, Heading } from '../ui';
+import { companyNumberFields } from './companyNumberFields';
 import { withNetworkTimeout } from './HistoryScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
+import { themedStyles } from '../theme';
 
 const keys = ['name', 'address', 'nip', 'registryNumber'] as const;
 type Key = (typeof keys)[number];
@@ -18,12 +20,15 @@ const formOf = (company: Organization): Form => ({
   nip: company.nip ?? '',
   registryNumber: company.registryNumber ?? '',
 });
-const digits = (text: string) => text.replace(/[\s-]/g, '');
 
-/** «Данные компании»: the details the base texts need. Only the owner changes them. */
+/**
+ * «Данные компании»: the details the base texts need. Only the owner changes them. The numbers
+ * follow the country the company is registered in, which can differ from the salon's.
+ */
 export function CompanyDetailsScreen(props: {
   api: BusinessApi;
   t: Dictionary;
+  locale: Locale;
   orgId: string;
   owner: boolean;
   company: Organization;
@@ -49,21 +54,30 @@ export function CompanyDetailsScreen(props: {
     };
   }, []);
 
-  const words: Record<Key, { label: string; problem: string }> = {
+  const polish = company.country === 'PL';
+  const numbers = companyNumberFields(company.country, props.locale, w);
+  const shown = keys.filter((key) => key !== 'registryNumber' || numbers.registryNumber);
+  const numberOf = (key: Key) =>
+    key === 'nip' || key === 'registryNumber' ? numbers[key] : undefined;
+  const checked = (key: Key) => numberOf(key)?.check(form[key]);
+  const isSsn = (key: Key) => {
+    const check = checked(key);
+    return !!check && 'problem' in check && check.problem === 'ssn';
+  };
+  const words: Partial<Record<Key, { label: string; problem: string; hint?: string }>> = {
     name: { label: w.name, problem: w.badName },
     address: { label: w.address, problem: w.badAddress },
-    nip: { label: w.nip, problem: w.badNip },
-    registryNumber: { label: w.krs, problem: w.badKrs },
+    ...numbers,
   };
 
   async function save(): Promise<boolean> {
     if (busy) return false;
     setError('');
-    // A field left empty stays as it is; one that was filled in cannot be emptied (except KRS).
+    // A field left empty stays as it is; one that was filled in cannot be emptied, except a
+    // number the country does not ask for.
     const bad = changed.filter((key) => {
-      const text = form[key].trim();
-      if (key === 'registryNumber') return !/^(\d{10})?$/.test(digits(text));
-      return key === 'nip' ? !/^\d{10}$/.test(digits(text)) : !text;
+      const check = checked(key);
+      return check ? 'problem' in check : !form[key].trim();
     });
     setWrong(bad);
     if (bad.length) return false;
@@ -73,10 +87,10 @@ export function CompanyDetailsScreen(props: {
         api.updateOrganization(
           props.orgId,
           Object.fromEntries(
-            changed.map((key) => [
-              key,
-              key === 'nip' || key === 'registryNumber' ? digits(form[key]) : form[key].trim(),
-            ]),
+            changed.map((key) => {
+              const check = checked(key);
+              return [key, check && 'value' in check ? (check.value ?? '') : form[key].trim()];
+            }),
           ),
         ),
       );
@@ -118,8 +132,10 @@ export function CompanyDetailsScreen(props: {
         <Heading>{w.company}</Heading>
         {props.owner ? null : <Text style={styles.hint}>{w.ownerOnly}</Text>}
         <Card>
-          {keys.map((key) => {
-            const { label, problem } = words[key];
+          {shown.map((key) => {
+            const { label, problem: usual, hint } = words[key]!;
+            // A Social Security number is refused with the hint itself.
+            const problem = hint && isSsn(key) ? hint : usual;
             const bad = wrong.includes(key);
             return (
               <FormGroup key={key} style={styles.field}>
@@ -127,13 +143,18 @@ export function CompanyDetailsScreen(props: {
                 {props.owner ? (
                   <TextInput
                     accessibilityLabel={label}
-                    accessibilityHint={bad ? problem : undefined}
+                    accessibilityHint={bad ? problem : hint}
+                    autoCapitalize={numberOf(key) && !polish ? 'characters' : undefined}
                     aria-invalid={bad}
                     aria-describedby={bad ? `company-${key}` : undefined}
                     editable={!busy}
-                    maxLength={key === 'address' ? 200 : key === 'name' ? 120 : 20}
+                    maxLength={key === 'address' ? 200 : key === 'name' ? 120 : polish ? 20 : 30}
                     keyboardType={
-                      key === 'nip' || key === 'registryNumber' ? 'number-pad' : undefined
+                      numberOf(key) && polish
+                        ? 'number-pad'
+                        : key === 'nip' && company.country === 'US'
+                          ? 'numbers-and-punctuation'
+                          : undefined
                     }
                     value={form[key]}
                     onChangeText={(text) => {
@@ -146,6 +167,9 @@ export function CompanyDetailsScreen(props: {
                 ) : (
                   <Text style={styles.value}>{form[key] || '—'}</Text>
                 )}
+                {hint && !(bad && problem === hint) ? (
+                  <Text style={styles.small}>{hint}</Text>
+                ) : null}
                 {bad ? <ErrorText nativeID={`company-${key}`}>! {problem}</ErrorText> : null}
               </FormGroup>
             );
@@ -161,11 +185,12 @@ export function CompanyDetailsScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 12 },
   hint: { fontSize: 15, color: colors.muted },
   field: { gap: 4, marginBottom: 10 },
   label: { fontSize: 14, color: colors.muted },
+  small: { fontSize: 13, color: colors.muted },
   value: { fontSize: 16, color: colors.ink },
   input: {
     minHeight: 50,
@@ -178,4 +203,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-});
+}));

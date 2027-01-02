@@ -1,6 +1,8 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from './market/CheckoutInfo';
 import { useLargeText } from './useLargeText';
 import { memo, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type Locale, type UsedProducts } from '../api';
 import type { BookingPreset } from '../booking';
 import { API_URL } from '../config';
@@ -14,6 +16,9 @@ import {
   useVisitProductList,
 } from './VisitProductsCard';
 import { Button, colors } from '../ui';
+import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
+import { usedLabels } from './usedLabels';
 
 /** Products marked by the specialist. Pickup orders use the completed visit;
  * only products selected for a future visit accompany a new booking. */
@@ -22,58 +27,13 @@ type Props = {
   t: Dictionary;
   locale: Locale;
   visitId: string;
+  /** The salon's: the next visit reads "3:30 PM" in the USA. */
+  timeZone?: string;
   onBookNext: (preset: BookingPreset) => void;
 };
 export function UsedProductsCard(props: Props) {
   return <UsedProductsContent key={props.visitId} {...props} />;
 }
-
-const usedLabels = {
-  pl: { title: 'Użyte podczas Twojej wizyty', reserve: 'Odłóż' },
-  uk: { title: 'Використано під час вашого візиту', reserve: 'Відкласти' },
-  en: { title: 'Used during your visit', reserve: 'Put aside' },
-  ru: { title: 'Использовано во время вашего визита', reserve: 'Отложить' },
-  tr: { title: 'Ziyaretinizde kullanılanlar', reserve: 'Ayırt' },
-  sq: { title: 'Përdorur gjatë vizitës suaj', reserve: 'Rezervo' },
-  lt: {
-    title: 'Naudota per Jūsų vizitą',
-    reserve: 'Atidėti',
-  },
-  de: {
-    title: 'Bei Ihrem Termin verwendet',
-    reserve: 'Zurücklegen',
-  },
-  fr: {
-    title: 'Utilisé pendant votre rendez-vous',
-    reserve: 'Mettre de côté',
-  },
-  es: {
-    title: 'Usado en su cita',
-    reserve: 'Apartar',
-  },
-  it: {
-    title: 'Usati durante l’appuntamento',
-    reserve: 'Metti da parte',
-  },
-  pt: {
-    title: 'Usado na sua visita',
-    reserve: 'Reservar',
-  },
-  lv: { title: 'Izmantots Jūsu vizītē', reserve: 'Atlikt' },
-  et: { title: 'Teie visiidil kasutati', reserve: 'Pane kõrvale' },
-  cs: { title: 'Použito při vaší návštěvě', reserve: 'Odložit' },
-  sk: { title: 'Použité pri vašej návšteve', reserve: 'Odložiť' },
-  nl: { title: 'Gebruikt bij je afspraak', reserve: 'Apart leggen' },
-  ro: { title: 'Folosite la programarea dvs.', reserve: 'Pune deoparte' },
-  bg: { title: 'Използвани при посещението Ви', reserve: 'Отделяне' },
-  hr: { title: 'Korišteno na vašem terminu', reserve: 'Odvoji' },
-  sl: { title: 'Uporabljeno na vašem terminu', reserve: 'Odloži' },
-  da: { title: 'Brugt ved dit besøg', reserve: 'Læg til side' },
-  sv: { title: 'Användes vid ditt besök', reserve: 'Lägg undan' },
-  fi: { title: 'Käynnilläsi käytetty', reserve: 'Varaa' },
-  el: { title: 'Χρησιμοποιήθηκαν στο ραντεβού σας', reserve: 'Κράτηση' },
-  hu: { title: 'A látogatásakor használtuk', reserve: 'Félretétel' },
-};
 
 function hasText(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
@@ -162,7 +122,7 @@ function UsedProductsContent(props: Props) {
   const next = data.nextVisit;
   const when =
     next && hasText(next.time) && hasText(next.date)
-      ? `${next.time} · ${formatDay(next.date, locale)}`
+      ? `${clockText(next.time, locale, props.timeZone)} · ${formatDay(next.date, locale, props.timeZone)}`
       : '';
   const hasChosenProducts = data.products.some((product) => product.reservedForNext);
 
@@ -204,15 +164,18 @@ function UsedProductsContent(props: Props) {
                 onPress={() => setBuying(buying === p.id ? null : p.id)}
               />
               {buying === p.id && (
-                <ProductActionButton
-                  lock={lock}
-                  refresh={refresh}
-                  t={t}
-                  api={api}
-                  label={s.orderForPickup}
-                  a11yLabel={`${s.orderForPickup}: ${p.name}`}
-                  action={productAction(p.id, 'orderPickup')}
-                />
+                <>
+                  <CheckoutInfo locale={locale} items={[p]} />
+                  <ProductActionButton
+                    lock={lock}
+                    refresh={refresh}
+                    t={t}
+                    api={api}
+                    label={checkoutCopy[locale].order}
+                    a11yLabel={`${checkoutCopy[locale].order}: ${p.name}`}
+                    action={productAction(p.id, 'orderPickup')}
+                  />
+                </>
               )}
             </>
           ) : null}
@@ -277,6 +240,7 @@ const ProductDetails = memo(function ProductDetails({
   locale: Locale;
   status: string;
 }) {
+  useTheme();
   const large = useLargeText();
   const mutedStyle = [styles.muted, large && { lineHeight: undefined }];
   const price = formatPrice(amount, currency, locale);
@@ -309,7 +273,7 @@ const ProductDetails = memo(function ProductDetails({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -327,4 +291,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   saved: { fontSize: 15, fontWeight: '600', color: colors.ink },
-});
+}));

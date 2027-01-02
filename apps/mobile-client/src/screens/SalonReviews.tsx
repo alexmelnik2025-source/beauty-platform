@@ -1,7 +1,7 @@
 import { useLargeText } from './useLargeText';
 import { useBatchedRows } from './useBatchedRows';
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ApiError, ClientApi, type Locale, type PublicReviews } from '../api';
 import { LOCALE_TAGS, parseInstant } from '../format';
 import { API_URL } from '../config';
@@ -21,6 +21,7 @@ import {
 } from '../salonReviews';
 import { Button, Card, colors, Pressable } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { themedStyles, useBranded, useTheme } from '../theme';
 
 /**
  * Task 212: "Opinie" on the salon page — the average, the specialists' averages as chips (tap —
@@ -44,6 +45,7 @@ type CachedReviews = {
 const recent = new Map<string, CachedReviews>();
 
 export const SalonReviews = memo(function SalonReviews(props: ReviewsProps) {
+  useTheme();
   return <ReviewsList key={props.slug} {...props} />;
 });
 
@@ -58,6 +60,7 @@ function ReviewFilter({
   selected: boolean;
   onPress: () => void;
 }) {
+  const styles = useBranded(sheet);
   const descriptionId = useId();
   return (
     <Pressable
@@ -96,6 +99,8 @@ export const ReviewRow = memo(function ReviewRow({
   t: Dictionary;
   divided: boolean;
 }) {
+  useTheme();
+  const styles = useBranded(sheet);
   const large = useLargeText();
   const created = new Date(parseInstant(review.createdAt));
   const days = Math.min(0, localDay(created) - localDay(new Date()));
@@ -156,6 +161,7 @@ const ReviewRows = memo(function ReviewRows({
   t: Dictionary;
   locale: Locale;
 }) {
+  useTheme();
   return useBatchedRows(items).map((review, i) => (
     <ReviewRow key={review.id} review={review} locale={locale} t={t} divided={i > 0} />
   ));
@@ -229,6 +235,7 @@ function sameStaff(a: PublicReviews['staff'], b: PublicReviews['staff']) {
 }
 
 function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
+  const styles = useBranded(sheet);
   const large = useLargeText();
   const r = t.salonReviews;
   const [all, setAll] = useState<(PublicReviews & { refreshSummary?: boolean }) | null>(null);
@@ -493,7 +500,7 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const sheet = themedStyles(() => ({
   box: { gap: 8 },
   section: { color: colors.ink, fontSize: 17, fontWeight: '700' },
   summary: { color: colors.ink, fontSize: 16, fontWeight: '600' },
@@ -511,14 +518,14 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accentEdge },
   chipText: { maxWidth: '100%', color: colors.ink, fontSize: 14 },
-  chipTextOn: { color: colors.card },
+  chipTextOn: { color: colors.onAccent },
   skeleton: { gap: 6, paddingVertical: 8 },
   skeletonLine: { height: 12, borderRadius: 6, backgroundColor: colors.soft },
   row: { paddingVertical: 8, gap: 4 },
   divider: { borderTopWidth: 1, borderTopColor: colors.line },
-  stars: { fontSize: 16, color: colors.accent, letterSpacing: 2 },
+  stars: { fontSize: 16, color: colors.ink, letterSpacing: 2 },
   text: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 13 },
   byline: { flexDirection: 'row', gap: 8, alignItems: 'center' },
@@ -540,4 +547,4 @@ const styles = StyleSheet.create({
     borderLeftColor: colors.ink,
   },
   replyTitle: { fontSize: 13, fontWeight: '700', color: colors.ink },
-});
+}));

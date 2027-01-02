@@ -11,6 +11,7 @@ import { Button, colors, ErrorText, Heading, LoadingCards, Pressable } from '../
 import { visitCount } from './calendarHeaderWords';
 import { ClientScreen } from './ClientScreen';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const PAGE = 30;
 type Row = MyClientList['items'][number];
@@ -196,7 +197,9 @@ function MyClientsList(props: Props) {
                       {visits} · {last}
                     </Text>
                   </View>
-                  <Text aria-hidden>›</Text>
+                  <Text style={{ color: colors.text }} aria-hidden>
+                    ›
+                  </Text>
                 </Pressable>
               );
             })}
@@ -226,7 +229,7 @@ function MyClientsList(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 16, gap: 12 },
   start: { flexDirection: 'row' },
   input: {
@@ -253,4 +256,4 @@ const styles = StyleSheet.create({
   person: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: 16, fontWeight: '600', color: colors.ink },
   muted: { fontSize: 15, color: colors.muted },
-});
+}));

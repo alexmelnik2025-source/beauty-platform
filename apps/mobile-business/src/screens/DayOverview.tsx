@@ -1,5 +1,6 @@
+import { clockText } from '../american';
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { serverNow } from '../serverClock';
 import type { Calendar, Locale, ServiceList } from '../api';
 import { clock } from '../calendarTouch';
@@ -10,6 +11,7 @@ import { BusinessNetworkContext, Button, Card, colors, Pressable } from '../ui';
 import { WaitlistSection, type DayWaitlistProps } from './WaitlistSection';
 import { screenRead, type BusinessNetwork } from '../network';
 import { dayRead } from './TillCloseSection';
+import { themedStyles } from '../theme';
 
 // Give reads whose API has no signal the same deadline and retry banner.
 export function boundedRead<T>(
@@ -58,7 +60,7 @@ function Tile(props: {
       style={{ ...styles.tile, flexBasis: 84 * fontScale }}
       onPress={props.onPress}
     >
-      <Text style={styles.tileNumber}>{props.count ?? '—'}</Text>
+      <Text style={[{ color: colors.text }, styles.tileNumber]}>{props.count ?? '—'}</Text>
       <Text style={styles.tileLabel}>{props.label}</Text>
     </Pressable>
   );
@@ -130,7 +132,7 @@ export function DayOverview(props: Props) {
       accessibilityLabel={label + ' (' + value + ')'}
       style={[styles.metric, typeof value === 'string' && { flexBasis: 144 }]}
     >
-      <Text style={styles.number}>{value}</Text>
+      <Text style={[{ color: colors.text }, styles.number]}>{value}</Text>
       <Text style={styles.caption}>{label}</Text>
     </View>
   );
@@ -179,14 +181,14 @@ export function DayOverview(props: Props) {
         {expanded === 'windows' &&
           (windows?.length ? (
             windows.map((w) => (
-              <Text key={w.staffId + w.start}>
-                {w.name} · {clock(w.start)}–{clock(w.end)}
+              <Text style={{ color: colors.text }} key={w.staffId + w.start}>
+                {w.name} · {clockText(clock(w.start))}–{clockText(clock(w.end))}
               </Text>
             ))
           ) : failed && !windows ? (
             <Button kind="secondary" label={t.retry} onPress={() => setRetry((n) => n + 1)} />
           ) : (
-            <Text>{windows ? t.day.noWindows : t.loading}</Text>
+            <Text style={{ color: colors.text }}>{windows ? t.day.noWindows : t.loading}</Text>
           ))}
         {expanded === 'waiting' && details}
       </Card>
@@ -194,7 +196,7 @@ export function DayOverview(props: Props) {
   );
   return waiting ? <WaitlistSection {...props} renderSummary={render} /> : render(null, null);
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   metric: { flexGrow: 1, flexShrink: 1, flexBasis: 64, minWidth: 0 },
   number: { fontSize: 18, fontWeight: '700' },
@@ -215,5 +217,5 @@ const styles = StyleSheet.create({
   tileNumber: { fontSize: 15, fontWeight: '700' },
   tileLabel: { fontSize: 11, color: colors.muted, textAlign: 'center' },
   track: { height: 5, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.soft },
-  fill: { height: 5, backgroundColor: colors.ink },
-});
+  fill: { height: 5, backgroundColor: colors.accent },
+}));

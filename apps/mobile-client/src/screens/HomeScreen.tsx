@@ -3,6 +3,7 @@ import { changeFavorite, favoriteFailure as favoriteErrorText } from './Favorite
 import {
   memo,
   type ComponentProps,
+  type ReactNode,
   useCallback,
   useMemo,
   useEffect,
@@ -11,13 +12,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { AppState, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, type ClientApi, type DirectorySalon, type Locale, type Specialty } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { nearestSalons } from '../location';
 import type { RecentSalon } from '../recent';
 import { Button, colors, ErrorText, Pressable } from '../ui';
+import { useVisitMemory } from '../useVisitMemory';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { HomeCategories } from './home/HomeCategories';
 import { HomeIcon } from './home/HomeIcon';
@@ -28,6 +30,7 @@ import { fallbackCity, hasPlaceName, placesFor } from './home/homePlaces';
 import { homePosition } from './home/homePosition';
 import { useRecentDetails } from './home/useRecentDetails';
 import { homeWords } from './homeWords';
+import { themedStyles, useTheme } from '../theme';
 
 function homeSalons(items: DirectorySalon[]) {
   if (!Array.isArray(items)) throw new Error('Missing salon list');
@@ -48,6 +51,7 @@ const SalonCard = memo(function SalonCard({
 }: ComponentProps<typeof HomeSalonCard> & {
   toggle?: (slug: string, saved: boolean) => void;
 }) {
+  useTheme();
   return <HomeSalonCard {...props} onFavorite={() => toggle?.(props.salon.slug, !!props.saved)} />;
 });
 
@@ -104,6 +108,8 @@ export function HomeScreen(props: {
   onBestRated: (query?: string) => void;
   visible: boolean;
   active: boolean;
+  /** The client's own card above the categories: the nearest visit. */
+  visit?: ReactNode;
 }) {
   const large = useLargeText();
   const { api, locale, t, recent, visible } = props;
@@ -126,6 +132,13 @@ export function HomeScreen(props: {
     : null;
   const [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // The connection is back: what it kept from loading is asked for again.
+  const { offline } = useVisitMemory(api);
+  const [wasOffline, setWasOffline] = useState(offline);
+  if (wasOffline !== offline) {
+    setWasOffline(offline);
+    if (!offline && failure) setAttempt(attempt + 1);
+  }
   const [favorites, setFavorites] = useState<string[] | null>(null);
   const pending = useRef(new Set<string>());
   const [saving, setSaving] = useState<string[]>([]);
@@ -151,6 +164,7 @@ export function HomeScreen(props: {
     return local.length ? local : recommended;
   }, [located, manual, recommended]);
   const hasRecommended = suggestions.length > 0;
+  const ranked = suggestions.filter((s) => s.rating != null && s.reviewCount > 0);
   useEffect(() => {
     const controller = new AbortController();
     setLoadedLocale(undefined);
@@ -358,6 +372,7 @@ export function HomeScreen(props: {
           onOpenChange={setPopup}
         />
       </View>
+      {props.visit}
       <HomeCategories t={t} onSearch={search} />
       {!manual && nearby.length > 0 && (
         <View style={styles.section}>
@@ -373,11 +388,11 @@ export function HomeScreen(props: {
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : loadedLocale !== locale ? (
-          <Text role="status" aria-live="polite">
+          <Text style={{ color: colors.plain }} role="status" aria-live="polite">
             {t.loading}
           </Text>
         ) : !hasRecommended ? (
-          <Text role="status" aria-live="polite">
+          <Text style={{ color: colors.plain }} role="status" aria-live="polite">
             {t.discovery.noRecommendations}
           </Text>
         ) : (
@@ -400,19 +415,18 @@ export function HomeScreen(props: {
           {cards(recent, 'recent')}
         </View>
       )}
-      <View style={styles.section}>
-        <SectionTitle
-          headingLabel={words.best}
-          actionLabel={`${t.catalog.allKinds}: ${words.best}`}
-          title={'★ ' + words.best}
-          action={t.catalog.allKinds + ' ›'}
-          onPress={() => props.onBestRated(city)}
-        />
-        {cards(
-          suggestions.filter((s) => s.rating != null && s.reviewCount > 0),
-          'ranked',
-        )}
-      </View>
+      {ranked.length > 0 && (
+        <View style={styles.section}>
+          <SectionTitle
+            headingLabel={words.best}
+            actionLabel={`${t.catalog.allKinds}: ${words.best}`}
+            title={'★ ' + words.best}
+            action={t.catalog.allKinds + ' ›'}
+            onPress={() => props.onBestRated(city)}
+          />
+          {cards(ranked, 'ranked')}
+        </View>
+      )}
       {openCount > 0 && (
         <Button
           kind="link"
@@ -423,7 +437,7 @@ export function HomeScreen(props: {
     </ScrollView>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 20 },
   section: { gap: 10 },
   row: { flexDirection: 'row', gap: 12 },
@@ -454,12 +468,12 @@ const styles = StyleSheet.create({
   searchButton: {
     flexShrink: 0,
     marginLeft: 'auto',
-    backgroundColor: colors.ink,
-    color: colors.card,
+    backgroundColor: colors.accent,
+    color: colors.onAccent,
     fontWeight: '700',
     borderRadius: 24,
     paddingHorizontal: 14,
     paddingVertical: 10,
     overflow: 'hidden',
   },
-});
+}));

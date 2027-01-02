@@ -155,6 +155,11 @@ export const loyaltyTiersSchema = responseSchema(
           name: z.string(),
           threshold: z.number().int().describe('Visits or hundredths of the currency'),
           discountPercent: z.number().int(),
+          bonusTenths: z
+            .number()
+            .int()
+            .optional()
+            .describe('More bonuses for a visit, in tenths: 10 = ×1, 15 = ×1.5, 30 = ×3'),
         }),
       )
       .describe('Lowest threshold first; empty = no tiers'),
@@ -206,7 +211,11 @@ export const loyaltyTierStatusSchema = responseSchema(
         .optional()
         .describe('basis spend: ISO 4217 of value, threshold and missing'),
       current: z
-        .strictObject({ name: z.string(), discountPercent: z.number().int() })
+        .strictObject({
+          name: z.string(),
+          discountPercent: z.number().int(),
+          bonusTenths: z.number().int().optional().describe('15 = ×1.5; 10 = no more than usual'),
+        })
         .nullable()
         .describe('null = below the lowest tier'),
       next: z

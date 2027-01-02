@@ -1,3 +1,5 @@
+import { stateWords } from '../stateWords';
+import { inUsa, US_STATE_OPTIONS, phoneExample, usState } from '../american';
 import { listGap } from '../listGap';
 import { OfflineError } from '../network';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
@@ -40,7 +42,7 @@ import { SalonCurrencyContext, useSalonCountries } from '../useSalonCountries';
 import { currencyName, matching, salonTimeZones } from '../country';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
-import { fill, type Dictionary } from '../i18n';
+import { addressWords, fill, type Dictionary } from '../i18n';
 import { LEGAL_KEYS, salonChanges, saveProblem, type SalonProblem } from '../salon';
 import {
   BusinessNetworkContext,
@@ -60,6 +62,8 @@ import { SalonLanguagesScreen } from './SalonLanguagesScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
 import { WhoSettlesSection } from './WhoSettlesSection';
+import { SalesTaxScreen } from './SalesTaxScreen';
+import { salesTaxWords } from './salesTaxWords';
 import { VatSettingsScreen } from './VatSettingsScreen';
 import { dayNetWords } from './dayNetWords';
 import {
@@ -77,6 +81,7 @@ import { SalonPlace } from './SalonPlace';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { locationCache } from './MessagesScreen';
 import { SafeAreaView, SafeAreaProvider } from 'react-native-safe-area-context';
+import { themedStyles } from '../theme';
 
 type SettingsSection =
   | 'accounting'
@@ -97,6 +102,7 @@ const sectionFields: Partial<Record<SettingsSection, readonly (keyof SalonEdits)
     'name',
     'addressLine',
     'city',
+    'state',
     'postalCode',
     'phone',
     'email',
@@ -136,6 +142,7 @@ const problemByField = {
   name: 'name',
   addressLine: 'address',
   city: 'city',
+  state: 'state',
   postalCode: 'postalCode',
   phone: 'phone',
   email: 'email',
@@ -177,7 +184,7 @@ function SettingsHeading({ children }: { children: string }) {
       {Platform.OS === 'web' && (
         <Text
           aria-hidden
-          style={styles.measure}
+          style={[{ color: colors.text }, styles.measure]}
           onLayout={({ nativeEvent }) => setLargeText(nativeEvent.layout.height > 28)}
         >
           M
@@ -567,12 +574,14 @@ export function SalonScreen(props: {
 
   // The server keeps what the ready legal texts need while clients book online.
   const [legalLoss, setLegalLoss] = useState<'contact' | 'country' | null>(null);
+  const place = addressWords(locale, form?.country ?? '');
   const problems: Record<FieldProblem, string> = {
     name: s.badName,
-    address: s.badAddress,
+    address: place.badAddress,
     city: s.badCity,
-    postalCode: s.badPostalCode,
-    phone: legalLoss === 'contact' ? t.settings.legal.keepContact : s.badPhone,
+    state: stateWords[locale].choose,
+    postalCode: place.badPostalCode,
+    phone: legalLoss === 'contact' ? t.settings.legal.keepContact : phoneExample(s.badPhone),
     email: legalLoss === 'contact' ? t.settings.legal.keepContact : t.clientCard.badEmail,
     lead: s.badLead,
     horizon: s.badHorizon,
@@ -674,7 +683,8 @@ export function SalonScreen(props: {
               confirmed ? draft.afterSave(previous.submitted, saved) : draft.afterConflict(saved),
             );
             if (saved.name !== location.name) onRenamed(saved.name);
-            if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
+            if (saved.currency !== location.currency)
+              updateCurrency?.(saved.id, saved.currency, saved.country);
             if (!confirmed) setError(s.changedMeanwhile);
             return false;
           }
@@ -796,7 +806,8 @@ export function SalonScreen(props: {
         setSentTo(null);
         setInfo(s.saved);
       }
-      if (saved.currency !== location.currency) updateCurrency?.(saved.id, saved.currency);
+      if (saved.currency !== location.currency)
+        updateCurrency?.(saved.id, saved.currency, saved.country);
       if (saved.name !== location.name) onRenamed(saved.name);
       return complete;
     } catch (e) {
@@ -942,11 +953,12 @@ export function SalonScreen(props: {
     },
     { key: 'photos', icon: '▧', title: s.photos, hint: s.photosHint },
   ];
+  const taxed = salon.country === 'US';
   const vat = {
     key: 'vat' as const,
     icon: '%',
-    title: dayNetWords[locale].settings,
-    hint: dayNetWords[locale].settingsHint,
+    title: taxed ? salesTaxWords[locale].title : dayNetWords[locale].settings,
+    hint: taxed ? salesTaxWords[locale].hint : dayNetWords[locale].settingsHint,
   };
   const menu = sections.flatMap((item) =>
     item.key === 'accounting' && salon.role === 'owner' ? [item, vat] : [item],
@@ -957,13 +969,28 @@ export function SalonScreen(props: {
   const zones = useMemo(
     () =>
       section === 'country'
-        ? salonTimeZones(locale, location?.timezone).map((z) => ({
+        ? salonTimeZones(
+            locale,
+            form?.country === location?.country ? location?.timezone : undefined,
+            form?.country,
+          ).map((z) => ({
             value: z.timeZone,
             label: z.label,
           }))
         : [],
-    [section, locale, location?.timezone],
+    [section, locale, location?.timezone, location?.country, form?.country],
   );
+  if (section === 'vat' && taxed)
+    return (
+      <SalesTaxScreen
+        api={api}
+        t={t}
+        locale={locale}
+        salon={salon}
+        backLabel={t.navigation.settings}
+        onBack={goBack}
+      />
+    );
   if (section === 'vat')
     return (
       <VatSettingsScreen
@@ -995,6 +1022,7 @@ export function SalonScreen(props: {
         <LegalScreen
           api={api}
           t={t}
+          locale={locale}
           salon={salon}
           location={location}
           draft={draft}
@@ -1117,7 +1145,7 @@ export function SalonScreen(props: {
                       height={105}
                     />
                     {i === 0 ? (
-                      <Text>{t.salonProfile.cover}</Text>
+                      <Text style={{ color: colors.text }}>{t.salonProfile.cover}</Text>
                     ) : (
                       <Button
                         kind="secondary"
@@ -1215,9 +1243,21 @@ export function SalonScreen(props: {
               details: () => (
                 <Card>
                   {field('name', s.name, { maxLength: 100 })}
-                  {field('addressLine', s.address, { maxLength: 200 })}
+                  {field('addressLine', place.address, { maxLength: 200 })}
                   {field('city', s.city, { maxLength: 100 })}
-                  {field('postalCode', s.postalCode, {
+                  {form.country === 'US' && (
+                    <StateField
+                      draft={draft}
+                      t={t}
+                      locale={locale}
+                      disabled={busy}
+                      problem={fieldProblem === 'state' ? problems.state : null}
+                      onChosen={() =>
+                        setFieldProblem((current) => (current === 'state' ? null : current))
+                      }
+                    />
+                  )}
+                  {field('postalCode', place.postalCode, {
                     maxLength: 12,
                   })}
                   {field('phone', s.phone, {
@@ -1255,7 +1295,7 @@ export function SalonScreen(props: {
                     maxLength: 60,
                     keyboardType: 'numbers-and-punctuation',
                     hint: s.mapHint,
-                    placeholder: '52.23251, 20.95634',
+                    placeholder: inUsa() ? '30.26720, -97.74310' : '52.23251, 20.95634',
                   })}
                 </Card>
               ),
@@ -1306,12 +1346,17 @@ export function SalonScreen(props: {
                     options={zones}
                     onChange={(timezone) => draft.change('timezone', timezone)}
                   />
-                  <Text accessibilityLabel={s.currency + ': ' + form.currency}>
+                  <Text
+                    style={{ color: colors.text }}
+                    accessibilityLabel={s.currency + ': ' + form.currency}
+                  >
                     {s.currency} · {currencyName(form.currency, locale)}
                   </Text>
                   <Text style={styles.small}>{s.currencyHint}</Text>
                   {form.timezone !== location?.timezone && (
-                    <Text>{s.phone + ' · +' + dialForTimeZone(form.timezone)}</Text>
+                    <Text style={{ color: colors.text }}>
+                      {s.phone + ' · +' + dialForTimeZone(form.timezone)}
+                    </Text>
                   )}
                 </Card>
               ),
@@ -1500,9 +1545,43 @@ export function ChoiceList<T extends string>(props: {
   );
 }
 
+/** The state of a salon in the USA. It also suggests the time zone, which can still be changed. */
+function StateField(props: {
+  draft: SalonDraft;
+  t: Dictionary;
+  locale: Locale;
+  disabled: boolean;
+  problem: string | null;
+  onChosen: () => void;
+}) {
+  const { draft, problem } = props;
+  const words = stateWords[props.locale];
+  const state = useSalonValue(draft, () => draft.values.state);
+  return (
+    <>
+      <ChoiceList
+        t={props.t}
+        label={words.state}
+        invalid={!!problem}
+        hint={words.hint}
+        value={state}
+        disabled={props.disabled}
+        options={US_STATE_OPTIONS}
+        onChange={(next) => {
+          draft.change('state', next);
+          const zone = usState(next)?.timeZone;
+          if (zone) draft.change('timezone', zone);
+          props.onChosen();
+        }}
+      />
+      {problem && <ErrorText>! {problem}</ErrorText>}
+    </>
+  );
+}
+
 const choiceGaps = listGap(2);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   invalid: { borderColor: colors.danger },
   measure: { position: 'absolute', opacity: 0, fontSize: 16 },
   settingsRow: {
@@ -1559,9 +1638,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { fontSize: 15, color: colors.ink },
   picker: { flex: 1, gap: 8, padding: 20, backgroundColor: colors.background },
   option: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10 },
   optionOn: { backgroundColor: colors.soft },
-});
+}));

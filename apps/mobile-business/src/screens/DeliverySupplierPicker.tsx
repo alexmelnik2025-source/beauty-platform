@@ -4,7 +4,6 @@ import {
   Platform,
   FlatList,
   Modal,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -12,6 +11,7 @@ import {
 import { matching } from '../country';
 import { fill, type Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 export function supplierOptions(suppliers: string[], all: string, query: string) {
   const names = Array.isArray(suppliers)
@@ -141,7 +141,7 @@ export function DeliverySupplierPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   field: { marginTop: 8 },
   trigger: {
     minHeight: 44,
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
   },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
     height: '85%',
     paddingBottom: 32,
@@ -181,4 +181,4 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: colors.line,
   },
-});
+}));

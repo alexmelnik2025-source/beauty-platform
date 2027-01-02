@@ -3,7 +3,8 @@ import type { Prisma } from '../generated/prisma/client';
 /**
  * Shop orders handed over or delivered in a period. They have no visit, and their sales credit no
  * specialist, so in every report they are products of the salon. Couriers also collect the
- * delivery fee: it is received money, but not a product.
+ * delivery fee: it is received money, but not a product. Sales tax (USA) of the orders collected at
+ * the salon is `taxGrosze`, in no other sum.
  */
 export async function deliveredOrders(
   db: Prisma.TransactionClient,
@@ -16,6 +17,7 @@ export async function deliveredOrders(
       id: true,
       pickupAt: true,
       totalGrosze: true,
+      productTaxGrosze: true,
       deliveredAt: true,
       items: {
         select: {
@@ -28,10 +30,11 @@ export async function deliveredOrders(
       },
     },
   });
-  const sum = { pickupsGrosze: 0, courierGrosze: 0, productsGrosze: 0 };
+  const sum = { pickupsGrosze: 0, courierGrosze: 0, productsGrosze: 0, taxGrosze: 0 };
   for (const order of orders) {
     if (order.pickupAt) sum.pickupsGrosze += order.totalGrosze;
     else sum.courierGrosze += order.totalGrosze;
+    sum.taxGrosze += order.productTaxGrosze;
     for (const item of order.items) sum.productsGrosze += item.quantity * item.unitPriceGrosze;
   }
   return { ...sum, orders };

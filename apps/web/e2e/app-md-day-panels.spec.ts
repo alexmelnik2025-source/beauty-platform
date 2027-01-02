@@ -325,6 +325,8 @@ test.describe('background refresh', () => {
     await cash.fill('34');
     await cash.focus();
     const input = await cash.elementHandle();
+    // The focused field first comes into view.
+    await page.clock.fastForward(1000);
     const before = await form.boundingBox();
 
     const next = await refresh();

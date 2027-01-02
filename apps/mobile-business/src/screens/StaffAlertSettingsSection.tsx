@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffAlertSettings } from '../api';
 import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
@@ -8,6 +8,7 @@ import { Button, Card, colors, ErrorText, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { businessSetupWords } from './businessSetupWords';
 import { alertSettingsWords } from './staffAlertSettingsWords';
+import { themedStyles } from '../theme';
 
 const switches = [
   'morningSummary',
@@ -213,7 +214,7 @@ export function StaffAlertSettingsSection({
         aria-describedby={invalid.includes(key) ? `alert-error-${key}` : undefined}
         style={[{ gap: 6 }, invalid.includes(key) && styles.invalid]}
       >
-        <Text>{label}</Text>
+        <Text style={{ color: colors.text }}>{label}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {Array.from(new Set([...values, selected])).map((value) => (
             <Button
@@ -282,7 +283,7 @@ export function StaffAlertSettingsSection({
                       invalid.includes(key) && styles.invalid,
                     ]}
                   >
-                    <Text style={{ flex: 1, minWidth: 0 }}>{words[key]}</Text>
+                    <Text style={{ color: colors.text, flex: 1, minWidth: 0 }}>{words[key]}</Text>
                     <View style={[styles.track, form[key] && styles.enabled]}>
                       <View style={styles.thumb} />
                     </View>
@@ -299,7 +300,9 @@ export function StaffAlertSettingsSection({
                       (v) => edit('awaitingApprovalHours', v),
                     )}
                   {key === 'noShowRebookOffer' && (
-                    <Text nativeID="rebook-offer-hint">{words.noShowRebookOfferHint}</Text>
+                    <Text style={{ color: colors.text }} nativeID="rebook-offer-hint">
+                      {words.noShowRebookOfferHint}
+                    </Text>
                   )}
                 </View>
               ))}
@@ -320,9 +323,14 @@ export function StaffAlertSettingsSection({
             </>
           )}
           {error ? <ErrorText>{error}</ErrorText> : null}
-          {!form && (busy ? <Text>{t.loading}</Text> : <Button label={t.retry} onPress={load} />)}
+          {!form &&
+            (busy ? (
+              <Text style={{ color: colors.text }}>{t.loading}</Text>
+            ) : (
+              <Button label={t.retry} onPress={load} />
+            ))}
           {saved && (
-            <Text accessibilityLiveRegion="polite" role="status">
+            <Text style={{ color: colors.text }} accessibilityLiveRegion="polite" role="status">
               {words.saved}
             </Text>
           )}
@@ -332,7 +340,7 @@ export function StaffAlertSettingsSection({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   invalid: { borderWidth: 1, borderColor: colors.danger, borderRadius: 12, padding: 4 },
   track: {
     flexShrink: 0,
@@ -345,4 +353,4 @@ const styles = StyleSheet.create({
   },
   enabled: { alignItems: 'flex-end', backgroundColor: colors.accent },
   thumb: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.card },
-});
+}));

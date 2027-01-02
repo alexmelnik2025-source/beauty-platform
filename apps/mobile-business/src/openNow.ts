@@ -1,3 +1,4 @@
+import { clockText } from './american';
 import { isScheduleDate, salonFormatter, weekdayName, type DayLocale } from './day';
 import { fill } from './i18n';
 
@@ -213,13 +214,13 @@ export function openStatusText(
     case 'open':
       return status.until === '24:00'
         ? t.openUntilMidnight
-        : fill(t.openUntil, { time: status.until });
+        : fill(t.openUntil, { time: clockText(status.until) });
     case 'opensToday':
-      return fill(t.opensToday, { time: status.at });
+      return fill(t.opensToday, { time: clockText(status.at) });
     case 'opensLater':
       return fill(t.opensLater, {
         day: status.inDays === 1 ? t.tomorrow : weekdayName(status.weekday, locale),
-        time: status.at,
+        time: clockText(status.at),
       });
     case 'unknown':
       return '—';
@@ -234,8 +235,9 @@ export function todayHoursText(salon: PublicHours, instant: number): string {
   if (!now) return '';
   const list = intervalsFor(salon, now.weekday, now.date);
   if (!list) return '';
-  return [...list]
+  const text = [...list]
     .sort((a, b) => clockMinutes(a.start) - clockMinutes(b.start))
     .map((i) => `${i.start}–${i.end}`)
     .join(', ');
+  return clockText(text);
 }

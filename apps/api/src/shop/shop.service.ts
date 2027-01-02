@@ -1,3 +1,4 @@
+import { checkoutOffer, checkoutCompany, sellerForCheckout } from './checkout-seller';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import { AppException, notFound } from '../common/app-exception';
@@ -87,6 +88,7 @@ const toCard = (c: CardWithPhoto) => ({
 
 type OfferRow = Prisma.ProductGetPayload<{
   include: {
+    sellerOffer: typeof checkoutOffer;
     location: {
       select: {
         slug: true;
@@ -112,6 +114,7 @@ const toOffer = (
 ): PublicShopProductResponse['offers'][number] => ({
   ...variantFields(p),
   ...(p.variantPhotoId ? { variantPhotoId: p.variantPhotoId } : {}),
+  checkoutSeller: sellerForCheckout(p.sellerOffer),
   productId: p.id,
   marketOfferId: p.marketOfferId,
   priceGrosze: p.priceGrosze,
@@ -412,6 +415,7 @@ export class ShopService {
       select: {
         id: true,
         onlineBookingEnabled: true,
+        organization: checkoutCompany,
         country: true,
         currency: true,
         shopPaused: true,
@@ -428,7 +432,10 @@ export class ShopService {
       market?.country === location.country && market.currency === location.currency
         ? await this.prisma.product.findMany({
             where: { ...offerWhere(market, 'salon'), locationId: location.id },
-            include: { catalogProduct: { include: { gallery, photo: { select: { id: true } } } } },
+            include: {
+              sellerOffer: checkoutOffer,
+              catalogProduct: { include: { gallery, photo: { select: { id: true } } } },
+            },
             orderBy: [{ name: 'asc' }, { id: 'asc' }],
           })
         : [];
@@ -462,6 +469,7 @@ export class ShopService {
         )
         .map((p) => ({
           ...variantFields(p),
+          checkoutSeller: sellerForCheckout(p.sellerOffer, location.organization),
           inMarketplace: published.has(p.id),
           ...(published.has(p.id) ? { marketOfferId: p.marketOfferId } : {}),
           ...(p.catalogProduct ? media(p.catalogProduct) : {}),
@@ -547,6 +555,7 @@ export class ShopService {
       offers: {
         where: offerWhere,
         include: {
+          sellerOffer: checkoutOffer,
           location: {
             select: {
               slug: true,

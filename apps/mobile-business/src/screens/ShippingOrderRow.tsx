@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { inUsa } from '../american';
 import { Text, View } from 'react-native';
 import {
   ApiError,
@@ -142,6 +143,8 @@ export function ShippingOrderRow({
   const s = t.shipping;
   const carriers = { inpost: 'InPost', dpd: 'DPD', poczta_polska: 'Poczta Polska', other: s.other };
   type Carrier = keyof typeof carriers;
+  // The named ones carry parcels in Poland.
+  const offered = inUsa() ? (['other'] as const) : (Object.keys(carriers) as Carrier[]);
   const client = cleanPart(order.name);
   const address = [order.street, order.postalCode, order.city, order.country]
     .map(cleanPart)
@@ -151,7 +154,7 @@ export function ShippingOrderRow({
   const carrierName = Object.hasOwn(carriers, code) ? carriers[code as Carrier] : code;
   const trackingNumber = cleanPart(order.trackingNumber);
   const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
-  const [carrier, setCarrier] = useState<Carrier>('inpost');
+  const [carrier, setCarrier] = useState<Carrier>(offered[0]!);
   const [tracking, setTracking] = useState('');
   const [error, setError] = useState<{ field?: string; text: string } | null>(null);
   const [saving, setBusy] = useState(false);
@@ -232,10 +235,15 @@ export function ShippingOrderRow({
           amount={formatPrice(order.totalGrosze, order.currency, locale)}
         />
         <Text style={{ color: colors.muted }}>{t.businessMenu.orders.shopPayment}</Text>
-        {address ? <Text accessibilityLabel={s.title + ' · ' + address}>{address}</Text> : null}
-        <Text>{s[order.status]}</Text>
+        {address ? (
+          <Text style={{ color: colors.text }} accessibilityLabel={s.title + ' · ' + address}>
+            {address}
+          </Text>
+        ) : null}
+        <Text style={{ color: colors.text }}>{s[order.status]}</Text>
         {trackingNumber ? (
           <Text
+            style={{ color: colors.text }}
             accessibilityLabel={[carrierName && s.carrier, carrierName, s.tracking, trackingNumber]
               .filter(Boolean)
               .join(' · ')}
@@ -268,8 +276,8 @@ export function ShippingOrderRow({
         {form === 'ship' && (
           <>
             <FieldGroup error={error?.field === 'carrier' ? error.text : undefined}>
-              <Text>{s.carrier}</Text>
-              {(Object.keys(carriers) as Carrier[]).map((key) => (
+              <Text style={{ color: colors.text }}>{s.carrier}</Text>
+              {offered.map((key) => (
                 <OrderButton
                   key={key}
                   disabled={busy}
@@ -283,7 +291,7 @@ export function ShippingOrderRow({
                 />
               ))}
             </FieldGroup>
-            <Text>{s.tracking}</Text>
+            <Text style={{ color: colors.text }}>{s.tracking}</Text>
             <TrackingField
               multiline={largeText}
               numberOfLines={largeText ? 3 : undefined}
@@ -316,7 +324,7 @@ export function ShippingOrderRow({
         )}
         {form === 'cancel' && (
           <>
-            <Text role="alert" accessibilityLiveRegion="polite">
+            <Text style={{ color: colors.text }} role="alert" accessibilityLiveRegion="polite">
               {s.confirm}
             </Text>
             <OrderButton

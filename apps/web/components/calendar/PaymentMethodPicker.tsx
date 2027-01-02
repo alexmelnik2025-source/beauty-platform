@@ -1,8 +1,9 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
-import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/types';
+import { offeredMethods, PAYMENT_METHODS, type PaymentMethod } from '@/lib/types';
+import { useSession } from '../Session';
 
 /**
  * Task 227: how the client paid — Gotówka / Karta / BLIK / Przelew / Inna. Only a mark for the
@@ -19,6 +20,9 @@ export function PaymentMethodPicker({
 }) {
   const { t } = useI18n();
   const labelId = useId();
+  const { country } = useSession().location;
+  // BLIK of an earlier payment stays while another way is tried.
+  const [first] = useState(value);
   return (
     <div className="stack" style={{ gap: 6 }}>
       <span className="small muted" id={labelId}>
@@ -31,7 +35,7 @@ export function PaymentMethodPicker({
         aria-labelledby={labelId}
         data-testid="payment-method"
       >
-        {PAYMENT_METHODS.map((method) => (
+        {offeredMethods(PAYMENT_METHODS, country, first, value).map((method) => (
           <button
             key={method}
             style={{ flexBasis: 'auto', overflowWrap: 'anywhere' }}

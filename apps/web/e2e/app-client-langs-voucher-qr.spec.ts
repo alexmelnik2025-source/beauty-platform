@@ -12,6 +12,7 @@ const salon = {
   slug: 'studio-nova',
   city: 'Warszawa',
   postalCode: '01-233',
+  state: null,
   addressLine: 'Bema 91',
   phone: null,
   currency: 'PLN',

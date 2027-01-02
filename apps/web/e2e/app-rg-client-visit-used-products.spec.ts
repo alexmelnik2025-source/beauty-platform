@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 const detail = '**/v1/client/appointments/visit';
@@ -52,6 +52,12 @@ for (const width of [320, 390]) {
       );
       const product = {
         id: 'cream',
+        checkoutSeller: {
+          legalName: 'Pracownia Próbna sp. z o.o.',
+          registrationCountry: 'PL',
+          registrationNumber: 'TEST-451',
+          legalAddress: 'Przykładowa 54, 00-001 Warszawa',
+        },
         name: 'Krem',
         photoId: 'photo',
         priceGrosze: 2500,
@@ -93,7 +99,19 @@ for (const width of [320, 390]) {
       await expect(price).toBeVisible();
       expect((await card.boundingBox())!.y).toBeLessThan((await price.boundingBox())!.y);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      await card.getByRole('button', { name: 'Odłóż do odbioru w salonie: Krem' }).click();
+      await putAside(card, product.name).click();
+      await expect(card.getByText(/Pracownia Próbna/)).toBeVisible();
+      await expect(card.getByText(/TEST-451/)).toBeVisible();
+      await expect(card.getByText(/Przykładowa 54/)).toBeVisible();
+      const returns = card.getByRole('button', { name: 'Zwrot w 14 dni' });
+      await returns.click();
+      await expect(returns).toHaveAttribute('aria-expanded', 'true');
+      await expect(card.getByText(/po zdjęciu plomby/)).toBeVisible();
+      await card.getByRole('button', { name: 'Regulamin Market' }).click();
+      await expect(card.getByText(/VIBNI pośredniczy/)).toBeVisible();
+      expect(orders).toHaveLength(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await card.getByRole('button', { name: 'Zamawiam i płacę przy odbiorze: Krem' }).click();
       await expect(card.getByRole('status')).toHaveText('Zamówiono. Odbiór i płatność w salonie.');
       expect(orders).toEqual([{ productId: product.id, quantity: 1 }]);
       empty = true;

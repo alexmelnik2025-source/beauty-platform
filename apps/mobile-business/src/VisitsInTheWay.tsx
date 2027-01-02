@@ -1,7 +1,8 @@
 import { useRef } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, Text, View } from 'react-native';
 import { fill, type Dictionary } from './i18n';
 import { Button, colors } from './ui';
+import { themedStyles } from './theme';
 
 /**
  * "There are visits here" before time is blocked over them (owner 26.12.2026). They stay as they
@@ -43,8 +44,8 @@ export function VisitsInTheWay(props: {
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+const styles = themedStyles(() => ({
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
   sheet: {
     maxHeight: '85%',
     backgroundColor: colors.card,
@@ -54,4 +55,4 @@ const styles = StyleSheet.create({
   content: { padding: 20, gap: 12 },
   title: { fontSize: 20, fontWeight: '700', color: colors.ink },
   text: { fontSize: 16, lineHeight: 22, color: colors.ink },
-});
+}));

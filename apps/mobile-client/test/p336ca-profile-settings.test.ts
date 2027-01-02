@@ -115,6 +115,8 @@ async function settings() {
         locale: 'pl',
         t: pl,
         onLocale: vi.fn(),
+        onAppearance: () => {},
+        onDeleteAccount: () => {},
         onSignOut: vi.fn(),
         onSessionEnded: ended,
         busy: new Set<string>(),

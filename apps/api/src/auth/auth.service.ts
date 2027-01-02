@@ -5,7 +5,7 @@ import { generateToken, hashToken } from '../common/crypto';
 import type { AuthContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { EmailTokenType, Locale, Prisma, User } from '../generated/prisma/client';
-import { MailService } from '../mail/mail.service';
+import { MailService, MailTimeoutError } from '../mail/mail.service';
 import { templates } from '../mail/templates';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_TOKEN_TTL_SECONDS, AccessTokenService } from './access-token.service';
@@ -345,6 +345,8 @@ export class AuthService {
         lang: locale,
       });
     } catch (error) {
+      // No answer in time: the letter may still come, so its link stays the only valid one.
+      if (error instanceof MailTimeoutError) throw error;
       // The link from the previous email works again, unless a newer one was made meanwhile.
       await this.prisma
         .$transaction(async (tx) => {

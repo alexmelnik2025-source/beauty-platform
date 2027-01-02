@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Seller, type SellerProfile } from '../api';
 import { errorText } from '../errors';
 import { FormField, FieldGroup } from '../formFields';
@@ -9,6 +9,7 @@ import { Button, colors, ErrorText, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import type { SalonChoice } from './SalonsScreen';
 import { fields, sellerFields, sellerSubmission, type Field } from './sellerProfile';
+import { themedStyles } from '../theme';
 
 type Props = { api: BusinessApi; salon: SalonChoice; t: Dictionary };
 
@@ -173,7 +174,9 @@ function Shops({ api, salon, t }: Props) {
           <Button label={t.retry} kind="link" onPress={reload} />
         </>
       ) : !shops || (id && !data) ? (
-        <Text role="status">{t.loading}</Text>
+        <Text style={{ color: colors.text }} role="status">
+          {t.loading}
+        </Text>
       ) : null}
       {data && data.seller.id === id && (
         <ProfileForm
@@ -267,10 +270,14 @@ function ProfileForm({
   return (
     <View style={styles.group}>
       <Text style={styles.heading}>{seller.name}</Text>
-      <Text role="status">{fill(s.status, { status: s.statuses[seller.status] })}</Text>
-      <Text>{fill(s.permits, { countries: permittedCountries.join(', ') || s.none })}</Text>
+      <Text style={{ color: colors.text }} role="status">
+        {fill(s.status, { status: s.statuses[seller.status] })}
+      </Text>
+      <Text style={{ color: colors.text }}>
+        {fill(s.permits, { countries: permittedCountries.join(', ') || s.none })}
+      </Text>
       {profile && (
-        <Text>
+        <Text style={{ color: colors.text }}>
           {fill(s.accepted, {
             version: profile.agreementVersion,
             date: profile.acceptedAt.slice(0, 10),
@@ -337,7 +344,7 @@ function ProfileForm({
       })}
       {!blocked && (
         <>
-          {seller.status === 'verified' && <Text>{s.warning}</Text>}
+          {seller.status === 'verified' && <Text style={{ color: colors.text }}>{s.warning}</Text>}
           <FieldGroup error={consentError}>
             <Pressable
               accessibilityRole="checkbox"
@@ -355,14 +362,14 @@ function ProfileForm({
               <Text aria-hidden style={styles.checkbox}>
                 {accepted ? '✓' : ''}
               </Text>
-              <Text style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, flex: 1 }}>
                 {fill(s.agreement, { version: data.agreementVersion })}
               </Text>
             </Pressable>
           </FieldGroup>
           {error ? <ErrorText>{error}</ErrorText> : null}
           {saved && (
-            <Text accessibilityLiveRegion="polite" role="status">
+            <Text style={{ color: colors.text }} accessibilityLiveRegion="polite" role="status">
               {s.saved}
             </Text>
           )}
@@ -380,7 +387,7 @@ function ProfileForm({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   group: { gap: 12, paddingTop: 10 },
   heading: { fontSize: 18, fontWeight: '700', color: colors.ink },
   label: { fontSize: 15, fontWeight: '600', color: colors.ink },
@@ -396,10 +403,10 @@ const styles = StyleSheet.create({
   checkbox: {
     borderWidth: 1,
     borderRadius: 4,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     minWidth: 22,
     minHeight: 22,
     textAlign: 'center',
     color: colors.ink,
   },
-});
+}));

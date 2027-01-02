@@ -1,3 +1,5 @@
+import { phoneExample } from '../american';
+import { usPhone } from '../phone';
 import {
   FormSection,
   FormButton,
@@ -5,7 +7,7 @@ import {
   FormScrollView as ScrollView,
 } from '../FormScrollView';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { useWindowDimensions, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useWindowDimensions, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   parseContact,
@@ -18,6 +20,7 @@ import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { LanguagePicker } from './LanguagePicker';
 import { Button, colors, Heading } from '../ui';
+import { themedStyles } from '../theme';
 
 type Challenge = { contact: Contact; channel: LoginCodeSent['channel'] };
 type SignInError = { logout: true } | { field: 'badContact' | 'badCode' } | { request: unknown };
@@ -25,7 +28,7 @@ type SignInError = { logout: true } | { field: 'badContact' | 'badCode' } | { re
 function deliveryMessage({ contact, channel }: Challenge, t: Dictionary) {
   if ('email' in contact) return fill(t.signIn.sentEmail, { to: contact.email });
   return channel === 'sms'
-    ? fill(t.signIn.sentSms, { to: contact.phone })
+    ? fill(t.signIn.sentSms, { to: usPhone(contact.phone) })
     : t.signIn.sentToInviteEmail;
 }
 
@@ -126,7 +129,7 @@ export function SignInScreen(props: {
   const message =
     error &&
     (invalid
-      ? t.signIn[error.field]
+      ? phoneExample(t.signIn[error.field])
       : 'logout' in error
         ? t.error.generic
         : errorText(error.request, t) || (props.offlineBanner ? '' : t.error.network));
@@ -245,7 +248,7 @@ export function SignInScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { flexGrow: 1, padding: 24, gap: 16, justifyContent: 'center', maxWidth: 480 },
   text: { color: colors.muted, fontSize: 16, lineHeight: 22 },
   links: {
@@ -272,4 +275,4 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 15 },
   invalid: { borderColor: colors.danger },
   code: { fontSize: 28, letterSpacing: 8, textAlign: 'center' },
-});
+}));

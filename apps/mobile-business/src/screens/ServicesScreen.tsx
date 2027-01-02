@@ -16,7 +16,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { BackHandler, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, FlatList, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -66,6 +66,7 @@ import { BusinessNetworkContext, Button, Card, colors, ErrorText, Heading, Press
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { SalonReadCache, useScreenLifetime } from './HistoryScreen';
 import { catalogServices, catalogStaff } from './HappyHoursScreen';
+import { themedStyles } from '../theme';
 
 const catalogCategories = new SalonReadCache<ServiceCategoryList>();
 const catalogRates = new SalonReadCache<StaffPrices>();
@@ -1767,7 +1768,7 @@ const ServiceCard = memo(function ServiceCard({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   serviceRow: {
     minHeight: 44,
     flexDirection: 'row',
@@ -1783,7 +1784,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
   muted: { color: colors.muted, fontSize: 15 },
   warn: { color: colors.danger, fontSize: 14 },
-  info: { color: '#2e7d32', fontSize: 15 },
+  info: { color: colors.success, fontSize: 15 },
   input: {
     minHeight: 44,
     backgroundColor: colors.card,
@@ -1802,13 +1803,13 @@ const styles = StyleSheet.create({
     minWidth: 24,
     minHeight: 24,
     borderWidth: 2,
-    borderColor: colors.ink,
+    borderColor: colors.accent,
     borderRadius: 6,
     textAlign: 'center',
-    color: '#fff',
+    color: colors.onAccent,
     fontWeight: '700',
   },
-  boxOn: { backgroundColor: colors.ink },
+  boxOn: { backgroundColor: colors.accent },
   chip: {
     ...chipStyles.button,
     minWidth: 44,
@@ -1819,7 +1820,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     backgroundColor: colors.card,
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { ...chipStyles.label, color: colors.ink, fontSize: 14 },
-  chipTextOn: { color: '#fff', fontWeight: '600' },
-});
+  chipTextOn: { color: colors.onAccent, fontWeight: '600' },
+}));

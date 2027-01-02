@@ -1,5 +1,6 @@
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { colors, Pressable } from '../ui';
+import { themedStyles } from '../theme';
 
 /** "‹ Sklep" at the top left of every screen inside the shop. */
 export function ShopBack({
@@ -23,7 +24,7 @@ export function ShopBack({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', maxWidth: '100%' },
   text: { fontWeight: '700', fontSize: 16, color: colors.ink },
-});
+}));

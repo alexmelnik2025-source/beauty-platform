@@ -2,7 +2,7 @@ import { keepPlans, readRates, type RateRule, type TeamRatesData } from '../rate
 import { useInlineError } from './SalonDraft';
 import { FormCard, FormButton, FormGroup } from '../FormScrollView';
 import { memo, useCallback, useContext, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type SalonReport } from '../api';
 import {
   commissionChanges,
@@ -22,6 +22,7 @@ import { BusinessNetworkContext, Button, colors, ErrorText } from '../ui';
 import { SalonReadCache, useScreenLifetime, withNetworkTimeout } from './HistoryScreen';
 import { readSalonCard } from './SetupCard';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type StaffEntry = TeamRatesData['staff'][number];
 function draftKey(id: string, field: keyof RateDraft) {
@@ -549,7 +550,7 @@ const CommissionField = memo(function CommissionField({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   section: { marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.muted, letterSpacing: 1 },
   muted: { color: colors.muted, fontSize: 15 },
   small: { color: colors.muted, fontSize: 13 },
@@ -571,4 +572,4 @@ const styles = StyleSheet.create({
     width: 100,
     minHeight: 44,
   },
-});
+}));

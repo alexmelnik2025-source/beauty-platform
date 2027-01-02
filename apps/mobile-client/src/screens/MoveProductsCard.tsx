@@ -1,6 +1,6 @@
 import { useLargeText } from './useLargeText';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import type { ClientApi, Locale, VisitProducts } from '../api';
 import type { BookingPreset } from '../booking';
 import { errorText } from '../errors';
@@ -10,6 +10,7 @@ import { visitProductLists } from '../shop';
 import { canMove, moveRows, productIdsForBooking } from '../shopTransfer';
 import { Button, colors, ErrorText } from '../ui';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { themedStyles } from '../theme';
 
 /**
  * Task Q3 in the app: "Przenieść produkty na nowy termin?" — the visit was cancelled while
@@ -166,7 +167,7 @@ function MoveProductsContent(props: MoveProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderRadius: 14,
@@ -181,4 +182,4 @@ const styles = StyleSheet.create({
   name: { maxWidth: '100%', flexShrink: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
   price: { maxWidth: '100%', fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14 },
-});
+}));

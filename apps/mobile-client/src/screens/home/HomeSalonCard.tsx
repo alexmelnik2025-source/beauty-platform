@@ -6,11 +6,12 @@ import type { DirectorySalon, Locale } from '../../api';
 import { API_URL } from '../../config';
 import type { Dictionary } from '../../i18n';
 import type { RecentSalon } from '../../recent';
-import { formatKm } from '../../format';
+import { salonAddress, distanceText } from '../../format';
 import { oneDecimal } from '../../salonReviews';
 import { colors, Pressable } from '../../ui';
 import { favoriteLabel } from '../clientAccessibility';
 import { reviewCount } from '../homeWords';
+import { themedStyles } from '../../theme';
 
 export function HomeSalonCard(props: {
   salon: RecentSalon;
@@ -51,15 +52,12 @@ export function HomeSalonCard(props: {
       : variant === 'ranked' && score
         ? [score, count].join(' · ')
         : '';
-  const address = [details?.addressLine, details?.city]
-    .map((part) => (typeof part === 'string' ? part.trim() : ''))
-    .filter(Boolean)
-    .join(', ');
+  const address = salonAddress(details);
   const location = [
     details?.distanceKm != null &&
       Number.isFinite(details.distanceKm) &&
       details.distanceKm >= 0 &&
-      formatKm(details.distanceKm, locale) + ' km',
+      distanceText('{km} km', details.distanceKm, locale, details.timezone),
     address,
   ]
     .filter(Boolean)
@@ -186,7 +184,7 @@ function SalonPhoto({ photo, children }: { photo: string; children: ReactNode })
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: { gap: 4, alignItems: 'stretch' },
   cover: {
     width: '100%',
@@ -250,4 +248,4 @@ const styles = StyleSheet.create({
   name: { flex: 1, minWidth: 0, fontWeight: '700', fontSize: 17, color: colors.ink },
   score: { fontWeight: '600', color: colors.ink },
   detail: { color: colors.muted, fontSize: 14 },
-});
+}));

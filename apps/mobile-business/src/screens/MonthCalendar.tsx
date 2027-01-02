@@ -1,10 +1,12 @@
+import { intlLocale, weekOrder } from '../american';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { Locale } from '../api';
-import { addDays, INTL_LOCALE, isScheduleDate, monthTitle, weekdayName } from '../day';
+import { addDays, isScheduleDate, monthTitle, weekdayName } from '../day';
 import type { Dictionary } from '../i18n';
 import { Button, colors, Pressable } from '../ui';
 import { monthStart, weekStart } from '../week';
+import { themedStyles } from '../theme';
 
 /** One month to pick a day or a period from; days before `min` cannot be picked. */
 export function MonthCalendar(props: {
@@ -21,7 +23,7 @@ export function MonthCalendar(props: {
 }) {
   const { month, from, to, min, locale, t } = props;
   const next = monthStart(month, 1);
-  const dayLabel = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const dayLabel = new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
@@ -33,6 +35,7 @@ export function MonthCalendar(props: {
     weeks.push(monday);
   }
   const days = [0, 1, 2, 3, 4, 5, 6];
+  const weekdays = weekOrder();
   function renderDay(date: string, i: number, list: boolean) {
     if (date < month || date >= next) return list ? null : <View key={date} style={styles.day} />;
     const on = from !== null && to !== null && date >= from && date <= to;
@@ -60,7 +63,7 @@ export function MonthCalendar(props: {
           style={[styles.number, past && styles.past, on && styles.numberOn]}
         >
           {list
-            ? `${Number(date.slice(-2))} · ${weekdayName(i + 1, locale)}`
+            ? `${Number(date.slice(-2))} · ${weekdayName(weekdays[i]!, locale)}`
             : Number(date.slice(-2))}
         </Text>
       </Pressable>
@@ -95,7 +98,7 @@ export function MonthCalendar(props: {
       <View aria-hidden style={styles.week}>
         {days.map((i) => (
           <Text key={i} adjustsFontSizeToFit numberOfLines={1} style={styles.weekday}>
-            {weekdayName(i + 1, locale, 'short')}
+            {weekdayName(weekdays[i]!, locale, 'short')}
           </Text>
         ))}
       </View>
@@ -139,7 +142,7 @@ function CalendarLayout({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   title: {
     flex: 1,
@@ -166,10 +169,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  on: { backgroundColor: colors.ink },
+  on: { backgroundColor: colors.accent },
   first: { borderTopLeftRadius: 12, borderBottomLeftRadius: 12 },
   last: { borderTopRightRadius: 12, borderBottomRightRadius: 12 },
   number: { maxWidth: '100%', fontSize: 16, color: colors.ink },
-  numberOn: { color: colors.card, fontWeight: '700' },
+  numberOn: { color: colors.onAccent, fontWeight: '700' },
   past: { color: colors.muted, opacity: 0.5 },
-});
+}));

@@ -36,12 +36,14 @@ import {
 } from '../organizations/membership.guard';
 import { CSV_LOCALES } from '../reports/visits-csv';
 import {
+  cashOutGiftVoucherSchema,
   createGiftVoucherSchema,
   giftVoucherCodeSchema,
   giftVoucherDetailsSchema,
   giftVoucherListSchema,
   giftVoucherSchema,
   redeemGiftVoucherSchema,
+  type CashOutGiftVoucherInput,
   type CreateGiftVoucherInput,
   type GiftVoucherDetailsResponse,
   type GiftVoucherListResponse,
@@ -200,6 +202,28 @@ export class VouchersController {
     @Body(new ZodValidationPipe(redeemGiftVoucherSchema)) body: RedeemGiftVoucherInput,
   ): Promise<GiftVoucherDetailsResponse> {
     return this.vouchers.redeem(m, auth.userId, locationId, voucherId, body);
+  }
+
+  @Post(':voucherId/cash-out')
+  @UseGuards(voucherLocationGuard)
+  @RequireRoles('owner', 'manager')
+  @Idempotent()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'USA: give the small rest of a voucher to the client in cash',
+    description:
+      'Owners and managers. Always the whole rest (`cashOutGrosze` of the voucher), which then is used up; the cash leaves the till of today. Another balance than `amountGrosze` → 409 VOUCHER_BALANCE_CHANGED; not a small rest, or not a salon in the USA → 409 VOUCHER_CASH_OUT_LIMIT; cancelled → 409 VOUCHER_CANCELLED. A mistake is undone like a payment: the rest goes back to the voucher and the cash to the till.',
+  })
+  @ApiZodBody(cashOutGiftVoucherSchema)
+  @ApiZodResponse(giftVoucherDetailsSchema)
+  cashOut(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('voucherId', uuid('Gift voucher')) voucherId: string,
+    @Body(new ZodValidationPipe(cashOutGiftVoucherSchema)) body: CashOutGiftVoucherInput,
+  ): Promise<GiftVoucherDetailsResponse> {
+    return this.vouchers.cashOut(m, auth.userId, locationId, voucherId, body);
   }
 
   @Post(':voucherId/uses/:useId/undo')

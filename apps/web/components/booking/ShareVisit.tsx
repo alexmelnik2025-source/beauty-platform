@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
+import { fill, useI18n } from '@/lib/i18n';
 import { formatDay } from '@/lib/time';
 import type { PublicAppointment } from '@/lib/types';
+import { addressText, clockText, salonTag } from '@/lib/us';
 import { directionsLink } from './SalonProfile';
 
 /**
@@ -24,13 +25,14 @@ export function ShareVisit({
 
   async function share() {
     const url = directionsLink(visit.salon);
+    const tag = salonTag(locale, visit.timezone);
     const text = fill(t.booking.shareVisitText, {
       service: visit.service.name,
       staff: visit.staff.displayName,
-      day: formatDay(visit.date, LOCALE_TAGS[locale]),
-      time: visit.time,
+      day: formatDay(visit.date, tag),
+      time: clockText(visit.time, tag),
       salon: visit.salon.name,
-      address: `${visit.salon.addressLine}, ${visit.salon.city}`,
+      address: addressText(visit.salon, { short: true }),
       url,
     });
     try {

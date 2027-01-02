@@ -1,6 +1,14 @@
-import { expect, request as playwrightRequest, test, type APIResponse } from '@playwright/test';
+import {
+  expect,
+  request as playwrightRequest,
+  test,
+  type APIResponse,
+  type Page,
+} from '@playwright/test';
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
+import { mockSiteBooking, SITE_SALON } from './site-booking-fixture';
+import { pl } from '../lib/i18n/pl';
 
 /**
  * Task 234: the client's pages work with a screen reader — like the cabinet (task 230): on the
@@ -271,4 +279,235 @@ test('a 390 px phone: no sideways scrolling, every field has a name (task 599)',
   await phoneCheck(page, 'visit link, Zmień termin');
   await page.screenshot({ path: 'e2e/screenshots/599-phone-visit-reschedule.png', fullPage: true });
   await context.close();
+});
+
+// ── A keyboard and a screen reader through the whole booking (WCAG 2.2 AA) ──
+
+/** What live regions say from now on, in the order it is said. */
+async function listen(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    new MutationObserver((changes) => {
+      for (const { target, addedNodes } of changes) {
+        for (const node of [target, ...addedNodes]) {
+          const element = node instanceof Element ? node : node.parentElement;
+          const regions = '[aria-live], [role="alert"], [role="status"]';
+          const live = element?.closest(regions) ?? element?.querySelector(regions);
+          const text = live?.textContent?.trim();
+          // A whole new screen is not news by itself: only what a live region says.
+          if (text && said.at(-1) !== text) said.push(text);
+        }
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+}
+
+/** Opens the salon page and goes to the contact details with the keyboard only. */
+async function openDetails(page: Page) {
+  await page.goto(`/pl/b/${SITE_SALON}`);
+  await page.getByRole('button', { name: /^Strzyżenie/ }).press('Enter');
+  await page.getByRole('button', { name: /^Ola/ }).press('Enter');
+  await page.getByRole('button', { name: /^11:00/ }).press('Enter');
+  await expect(page.getByLabel(pl.booking.name)).toBeVisible();
+}
+
+test('the focus goes to the new heading after every step of the booking', async ({ page }) => {
+  await mockSiteBooking(page);
+  await page.goto(`/pl/b/${SITE_SALON}`);
+  const service = page.getByRole('button', { name: /^Strzyżenie/ });
+  await expect(service).toBeVisible();
+  // The first screen takes no focus: the page starts from its top.
+  await expect(page.locator('body')).toBeFocused();
+  await service.press('Enter');
+  const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+  await expect(heading('Strzyżenie')).toBeFocused();
+  await expect(heading('Strzyżenie')).toHaveAccessibleDescription(pl.booking.stepStaff);
+  await page.getByRole('button', { name: /^Ola/ }).press('Enter');
+  await expect(heading('Strzyżenie')).toBeFocused();
+  await expect(heading('Strzyżenie')).toHaveAccessibleDescription(pl.booking.stepTime);
+  // A day with no free time says so, not only with its colour.
+  await expect(page.locator('.day-strip button.full').first()).toHaveAccessibleDescription(
+    pl.booking.noSlotsDay,
+  );
+  await page.getByRole('button', { name: /^11:00/ }).press('Enter');
+  await expect(heading(pl.booking.yourDetails)).toBeFocused();
+  await page.getByLabel(pl.booking.name).fill('Anna Kowalska');
+  await page.locator('input[type="tel"]').fill('+48 600 100 200');
+  await page.locator('input[type="email"]').fill('anna@example.com');
+  await page.locator('#booking-terms').press('Space');
+  await page.getByRole('button', { name: pl.booking.sendCode }).press('Enter');
+  await expect(heading(pl.booking.codeTitle)).toBeFocused();
+  await page.locator('#booking-code').fill('123456');
+  await page.locator('#booking-code').press('Enter');
+  await expect(heading(pl.booking.doneTitle)).toBeFocused();
+});
+
+test('the held time is not said every second: 2 minutes, 30 seconds and the end', async ({
+  page,
+}) => {
+  await mockSiteBooking(page);
+  await openDetails(page);
+  const said = await listen(page);
+  await page.clock.runFor(60_000);
+  await expect(page.locator('.timer')).toContainText(/(8:5\d|9:00)/);
+  expect(await said()).toEqual([]);
+  await page.clock.runFor(7 * 60_000 + 5_000);
+  await expect.poll(said).toHaveLength(1);
+  expect((await said())[0]).toContain('2 minuty');
+  await page.clock.runFor(60_000);
+  expect(await said()).toHaveLength(1);
+  await page.clock.runFor(30_000);
+  await expect.poll(said).toHaveLength(2);
+  expect((await said())[1]).toContain('30 sekund');
+  await page.clock.runFor(40_000);
+  await expect.poll(said).toContain(pl.errors.HOLD_EXPIRED);
+});
+
+test('"2 minutes left. Extend?": one button, the focus and the typed name stay', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const salon = await mockSiteBooking(page);
+  await openDetails(page);
+  const name = page.getByLabel(pl.booking.name);
+  await name.fill('Anna');
+  const said = await listen(page);
+  const extend = page.getByRole('button', { name: pl.booking.extendHold, exact: true });
+  await page.clock.runFor(7 * 60_000);
+  await expect(extend).toHaveCount(0);
+  await page.clock.runFor(65_000);
+  await expect(extend).toBeInViewport({ ratio: 1 });
+  await expect(extend).toHaveAccessibleDescription(pl.booking.extendAsk);
+  // The client is not taken away from the field, and is told once.
+  await expect(name).toBeFocused();
+  await page.clock.runFor(70_000);
+  await expect(page.locator('.hold-extend')).toContainText(pl.booking.extendAskLess);
+  expect(await said()).toEqual([pl.booking.extendAsk]);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await extend.focus();
+  await page.keyboard.press('Enter');
+  await expect(extend).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('Anna');
+  await expect(page.locator('.timer')).toContainText(/(9:5\d|10:00)/);
+  await expect.poll(async () => (await said()).at(-1)).toContain('10 minut');
+  expect(salon.extended).toBe(1);
+  // The old end passes, and the question comes back before the new one. A mouse click works too.
+  await page.clock.runFor(8 * 60_000 + 5_000);
+  await extend.click();
+  await expect(extend).toHaveCount(0);
+  await expect(name).toBeFocused();
+  expect(salon.extended).toBe(2);
+});
+
+test('a time that cannot be held longer says so and ends as before', async ({ page }) => {
+  await mockSiteBooking(page, { extend: 'refused' });
+  await openDetails(page);
+  const name = page.getByLabel(pl.booking.name);
+  await name.fill('Anna');
+  const said = await listen(page);
+  await page.clock.runFor(8 * 60_000 + 5_000);
+  const extend = page.getByRole('button', { name: pl.booking.extendHold, exact: true });
+  await extend.press('Enter');
+  await expect(page.locator('.hold-extend')).toContainText(pl.booking.extendRefused);
+  await expect(extend).toHaveCount(0);
+  await expect(name).toBeFocused();
+  await expect.poll(said).toContain(pl.booking.extendRefused);
+  await page.clock.runFor(2 * 60_000);
+  await expect.poll(said).toContain(pl.errors.HOLD_EXPIRED);
+  await expect(name).toHaveCount(0);
+});
+
+test('after the last extension the time is not offered again', async ({ page }) => {
+  await mockSiteBooking(page, { extend: 'last' });
+  await openDetails(page);
+  await page.clock.runFor(8 * 60_000 + 5_000);
+  const extend = page.getByRole('button', { name: pl.booking.extendHold, exact: true });
+  await extend.click();
+  await expect(extend).toHaveCount(0);
+  const said = await listen(page);
+  await page.clock.runFor(8 * 60_000 + 5_000);
+  await expect.poll(async () => (await said()).at(-1)).toContain('2 minuty');
+  expect(await said()).not.toContain(pl.booking.extendAsk);
+  await expect(extend).toHaveCount(0);
+});
+
+test('the same time that cannot be held anew stays held, and the client is told', async ({
+  page,
+}) => {
+  await mockSiteBooking(page, { again: 'refused' });
+  await openDetails(page);
+  await page.getByRole('button', { name: pl.booking.changeTime, exact: true }).click();
+  await page.getByRole('button', { name: /^11:00/ }).click();
+  await expect(page.getByRole('alert').filter({ hasText: pl.booking.extendRefused })).toBeVisible();
+  await expect(page.getByLabel(pl.booking.name)).toBeVisible();
+  await expect(page.locator('.timer')).toBeVisible();
+});
+
+test('Tab stays inside an opened photo of the salon', async ({ page }) => {
+  await mockSiteBooking(page);
+  await page.goto(`/pl/b/${SITE_SALON}`);
+  const photo = page.locator('.salon-photos button').first();
+  await page
+    .locator('details', { has: page.locator('.salon-photos') })
+    .locator('summary')
+    .first()
+    .press('Enter');
+  await photo.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const seen = new Set<string>();
+  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    const focused = dialog.locator('button:focus');
+    await expect(focused).toHaveCount(1);
+    seen.add((await focused.getAttribute('aria-label')) ?? '');
+  }
+  expect(seen.size).toBe(3);
+  await page.keyboard.press('Escape');
+  await expect(photo).toBeFocused();
+});
+
+test('every page of the client has its own title in the tab', async ({ page }) => {
+  await mockSiteBooking(page);
+  const titles: [string, string][] = [
+    ['', pl.clientNav.homeTitle],
+    ['/login', pl.auth.loginTitle],
+    ['/register', pl.auth.registerTitle],
+    ['/forgot-password', pl.auth.forgotTitle],
+    ['/reset-password?token=x', pl.auth.resetTitle],
+    ['/verify-email?token=x', pl.auth.confirmEmail],
+    ['/m/x', pl.manage.title],
+    ['/order/x', pl.delivery.orders],
+    ['/w/x', pl.waitlist.title],
+    ['/wo/x', pl.waitlist.offerTitle],
+    ['/u/x', pl.unsubscribe.title],
+    ['/invite/x', pl.invite.title],
+    [`/b/${SITE_SALON}/regulamin`, pl.legal.terms],
+    [`/b/${SITE_SALON}/privacy`, pl.legal.privacy],
+  ];
+  for (const [path, title] of titles) {
+    await page.goto(`/pl${path}`);
+    await expect
+      .soft(page, path)
+      .toHaveTitle(new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+});
+
+test('the focus goes to the code field on both sign-in pages', async ({ page }) => {
+  await mockSiteBooking(page);
+  await page.goto('/pl/c');
+  await page.locator('input[type="email"]').fill('anna@example.com');
+  await page.locator('input[type="email"]').press('Enter');
+  const code = page.locator('input[autocomplete="one-time-code"]');
+  await expect(code).toBeFocused();
+  await expect(code).toHaveAccessibleDescription(/anna@example\.com/);
+  await page.goto('/pl/login?via=code');
+  await page.locator('input[name="email"]').fill('anna@example.com');
+  await page.locator('input[name="email"]').press('Enter');
+  await expect(page.locator('input[name="code"]')).toBeFocused();
 });

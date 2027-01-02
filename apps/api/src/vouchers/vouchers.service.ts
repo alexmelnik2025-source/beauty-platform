@@ -1,17 +1,21 @@
 import { randomBytes } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppointmentsService } from '../booking/appointments.service';
-import { checkoutLines } from '../booking/checkout';
+import { checkoutLines, taxForBill } from '../booking/checkout';
 import { AppException, notFound } from '../common/app-exception';
+import { sumTax } from '../reports/sales-tax';
 import type { MembershipContext } from '../common/request-context';
 import type { GiftVoucher, Location, PaymentMethod, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CsvLocale } from '../reports/visits-csv';
 import { addDays, instantToLocal, localToday } from '../scheduling/time';
+import { retryDeadlock } from '../common/serializable';
 import { linkVoucherToVisitClient } from './voucher-owner';
+import { cashOutBelowGrosze, neverExpires } from './us-gift-cards';
 import { voucherUsesCsv, vouchersCsv } from './vouchers-csv';
 import type {
+  CashOutGiftVoucherInput,
   CreateGiftVoucherInput,
   GiftVoucherDetailsResponse,
   GiftVoucherListResponse,
@@ -84,6 +88,7 @@ export class VouchersService {
     names: Map<string, string>,
     today = localToday(Date.now(), location.timezone),
   ): GiftVoucherResponse {
+    const status = statusOf(v, today);
     return {
       id: v.id,
       code: v.code,
@@ -92,11 +97,14 @@ export class VouchersService {
       validUntil: v.validUntil ? dateString(v.validUntil) : null,
       recipient: v.recipient,
       note: v.note,
-      status: statusOf(v, today),
+      status,
       soldDate: instantToLocal(v.createdAt.getTime(), location.timezone).date,
       soldByName: (v.createdByUserId && names.get(v.createdByUserId)) || null,
       paymentMethod: v.paymentMethod,
       cancelledAt: v.cancelledAt ? v.cancelledAt.toISOString() : null,
+      ...(neverExpires(location) && { neverExpires: true as const }),
+      ...(status === 'active' &&
+        v.balanceGrosze < cashOutBelowGrosze(location) && { cashOutGrosze: v.balanceGrosze }),
     };
   }
 
@@ -149,6 +157,7 @@ export class VouchersService {
         amountGrosze: v.amountGrosze,
         balanceGrosze: v.balanceGrosze,
         validUntil: v.validUntil,
+        neverExpires: v.neverExpires,
         status: v.status,
         note: v.note,
         paymentMethod: v.paymentMethod,
@@ -192,6 +201,7 @@ export class VouchersService {
         recipient: u.voucher.recipient,
         amountGrosze: u.amountGrosze,
         note: u.note,
+        cashOut: u.cashOut,
         by: (u.createdByUserId && names.get(u.createdByUserId)) || '',
         undoneDate: u.undoneAt
           ? instantToLocal(u.undoneAt.getTime(), location.timezone).date
@@ -212,6 +222,8 @@ export class VouchersService {
     input: CreateGiftVoucherInput,
   ): Promise<GiftVoucherResponse> {
     const location = await this.access.writable(m, locationId, 'sellVouchers');
+    // USA: a date from an older app is left out, and the answer says there is no end.
+    if (neverExpires(location)) input = { ...input, validUntil: null };
     if (input.validUntil && input.validUntil < localToday(Date.now(), location.timezone)) {
       throw new AppException(
         HttpStatus.BAD_REQUEST,
@@ -302,6 +314,7 @@ export class VouchersService {
             : null,
           undoneByName: (u.undoneByUserId && names.get(u.undoneByUserId)) || null,
           appointmentId: u.appointmentId,
+          ...(u.cashOut && { cashOut: true as const }),
         };
       }),
     };
@@ -400,6 +413,7 @@ export class VouchersService {
       balanceGrosze: voucher.balanceGrosze,
       currency: location.currency,
       validUntil: voucher.validUntil ? dateString(voucher.validUntil) : null,
+      ...(neverExpires(location) && { neverExpires: true as const }),
       status: statusOf(voucher, localToday(Date.now(), location.timezone)),
     };
   }
@@ -436,13 +450,11 @@ export class VouchersService {
     const visit = input.appointmentId
       ? await this.appointments.changeable(m, userId, locationId, input.appointmentId)
       : null;
-    const after = await this.prisma.$transaction(async (tx) => {
+    const after = await retryDeadlock(this.prisma, async (tx) => {
       let { amountGrosze } = input;
       if (visit) {
-        const [current] = await tx.$queryRaw<
-          { status: string; locked: boolean; netGrosze: number }[]
-        >`
-          SELECT status, price_grosze - discount_grosze AS "netGrosze", (bonus_service_grosze > 0 OR bonus_product_grosze > 0
+        const [current] = await tx.$queryRaw<{ status: string; locked: boolean }[]>`
+          SELECT status, (bonus_service_grosze > 0 OR bonus_product_grosze > 0
             OR reserved_bonus_grosze > 0
             OR checkout_method IS NOT NULL) AS locked
           FROM appointment
@@ -465,7 +477,15 @@ export class VouchersService {
           );
         // What is more than the bill stays on the voucher: the visit could not be settled with it.
         const { productsGrosze, voucherGrosze } = await checkoutLines(tx, visit.id);
-        amountGrosze = Math.min(amountGrosze, current.netGrosze + productsGrosze - voucherGrosze);
+        const bill = await tx.appointment.findUniqueOrThrow({ where: { id: visit.id } });
+        // In the USA the sales tax is a part of the bill: what was taken, or what will be.
+        const taxGrosze = bill.paidAt
+          ? sumTax(bill)
+          : sumTax(await taxForBill(tx, { ...bill, location }, bill, productsGrosze));
+        amountGrosze = Math.min(
+          amountGrosze,
+          bill.priceGrosze - bill.discountGrosze + productsGrosze + taxGrosze - voucherGrosze,
+        );
       }
       // A wait for either lock can cross midnight in the salon.
       const [voucher] = await tx.$queryRaw<
@@ -522,10 +542,83 @@ export class VouchersService {
   }
 
   /**
+   * USA: the whole small rest in cash, by whoever handles the till (owners and managers). The
+   * voucher is used up, and the cash leaves the till of today: no revenue and nobody's percent.
+   * The voucher's row is held like for a payment, so the rest is either paid with or given, once.
+   */
+  async cashOut(
+    m: MembershipContext,
+    userId: string,
+    locationId: string,
+    voucherId: string,
+    { amountGrosze }: CashOutGiftVoucherInput,
+  ): Promise<GiftVoucherDetailsResponse> {
+    const location = await this.access.writable(m, locationId);
+    const after = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM gift_voucher WHERE id = ${voucherId}::uuid FOR UPDATE`;
+      const voucher = await tx.giftVoucher.findFirst({ where: { id: voucherId, locationId } });
+      if (!voucher) throw notFound('Gift voucher');
+      if (voucher.cancelledAt)
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VOUCHER_CANCELLED',
+          'The voucher was cancelled',
+        );
+      if (voucher.balanceGrosze !== amountGrosze)
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VOUCHER_BALANCE_CHANGED',
+          'The voucher has another balance than the one shown',
+        );
+      if (amountGrosze >= cashOutBelowGrosze(location))
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'VOUCHER_CASH_OUT_LIMIT',
+          'This much cannot be given in cash',
+        );
+      const use = await tx.giftVoucherUse.create({
+        data: { voucherId, amountGrosze, cashOut: true, createdByUserId: userId },
+      });
+      await this.cashMovement(tx, location, userId, 'out', voucher.code, use);
+      return tx.giftVoucher.update({ where: { id: voucherId }, data: { balanceGrosze: 0 } });
+    });
+    return this.details(after, location);
+  }
+
+  /** The rest of a voucher leaves the till of today, or comes back to it when that was a mistake. */
+  private async cashMovement(
+    tx: Prisma.TransactionClient,
+    location: Location,
+    userId: string,
+    kind: 'in' | 'out',
+    code: string,
+    use: { id: string; amountGrosze: number },
+  ): Promise<void> {
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { name: true },
+    });
+    await tx.tillMovement.create({
+      data: {
+        locationId: location.id,
+        date: new Date(localToday(Date.now(), location.timezone)),
+        kind,
+        amountGrosze: use.amountGrosze,
+        note: `Gift card ${code}`,
+        voucherUseId: use.id,
+        voucherCode: code,
+        createdByUserId: userId,
+        createdByName: user.name ?? '',
+      },
+    });
+  }
+
+  /**
    * Task 530: "Cofnij płatność" — owners and managers undo a payment noted by mistake (wrong amount,
    * wrong voucher): what it took goes back to the voucher in one step, and the payment stays in the
    * list marked as undone (who and when). Undoing it again changes nothing. A cancelled voucher →
    * 409 VOUCHER_CANCELLED. An expired one gets the amount back too (the owner may give it more time).
+   * A rest given in cash (USA) comes back to the till of today as well.
    */
   async undoUse(
     m: MembershipContext,
@@ -584,6 +677,7 @@ export class VouchersService {
           'The voucher was cancelled',
         );
       }
+      if (use.cashOut) await this.cashMovement(tx, location, userId, 'in', voucher.code, use);
     });
     const after = await this.prisma.giftVoucher.findUniqueOrThrow({ where: { id: voucherId } });
     return this.details(after, location);
@@ -600,6 +694,7 @@ export class VouchersService {
     input: UpdateGiftVoucherInput,
   ): Promise<GiftVoucherResponse> {
     const location = await this.access.writable(m, locationId);
+    if (neverExpires(location)) input = { ...input, validUntil: undefined };
     const voucher = await this.prisma.giftVoucher.findFirst({
       where: { id: voucherId, locationId },
     });
@@ -641,10 +736,24 @@ export class VouchersService {
     if (!voucher) throw notFound('Gift voucher');
     const updated = voucher.cancelledAt
       ? voucher
-      : await this.prisma.giftVoucher.update({
-          where: { id: voucherId },
-          data: { cancelledAt: new Date() },
+      : await this.prisma.$transaction(async (tx) => {
+          if (neverExpires(location)) await this.refuseCashedOut(tx, voucherId);
+          return tx.giftVoucher.update({
+            where: { id: voucherId },
+            data: { cancelledAt: new Date() },
+          });
         });
     return this.toVoucher(updated, location, await this.names([updated.createdByUserId]));
+  }
+
+  /** The sale's cash leaves the till with a cancelled voucher: the rest must not leave it twice. */
+  private async refuseCashedOut(tx: Prisma.TransactionClient, voucherId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM gift_voucher WHERE id = ${voucherId}::uuid FOR UPDATE`;
+    if (await tx.giftVoucherUse.count({ where: { voucherId, cashOut: true, undoneAt: null } }))
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'VOUCHER_CASHED_OUT',
+        'The rest of the voucher was given in cash: undo that first',
+      );
   }
 }

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
-  StyleSheet,
   Switch,
   Text,
   useWindowDimensions,
@@ -37,7 +36,9 @@ import {
   type OrderWords,
   type SellingForm,
 } from '../voucherOrders';
+import { offeredMethods } from '../payment';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 /** "Bony czekają na zapłatę": every card says that it is a gift voucher. */
 export function WaitingOrders(props: {
@@ -188,7 +189,7 @@ export function VoucherPayment(props: {
         accessibilityRole="radiogroup"
         accessibilityLabel={w.method}
       >
-        {ORDER_METHODS.map((value) => (
+        {offeredMethods(ORDER_METHODS).map((value) => (
           <Pressable
             key={value}
             accessibilityRole="radio"
@@ -202,7 +203,7 @@ export function VoucherPayment(props: {
             }}
             style={[styles.method, !stack && styles.grow, method === value && styles.methodOn]}
           >
-            <Text style={[styles.bold, method === value && { color: colors.card }]}>
+            <Text style={[styles.bold, method === value && { color: colors.onAccent }]}>
               {t.visit.paymentMethods[value]}
             </Text>
           </Pressable>
@@ -343,8 +344,8 @@ export function VoucherSelling(props: {
             value={settings.enabled}
             disabled={busy}
             trackColor={{ false: colors.line, true: colors.ink }}
-            thumbColor={colors.card}
-            {...{ activeThumbColor: colors.card }}
+            thumbColor={settings.enabled ? colors.onAccent : colors.knob}
+            {...{ activeThumbColor: colors.onAccent }}
             onValueChange={() => void save({ ...settings, enabled: !settings.enabled })}
           />
         </View>
@@ -413,7 +414,7 @@ export function VoucherSelling(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 14 },
   list: { gap: 10 },
   back: { alignItems: 'flex-start', marginLeft: -8, marginBottom: -8 },
@@ -437,7 +438,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.card,
   },
-  methodOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  methodOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   grow: { flex: 1, minWidth: 0 },
   note: { backgroundColor: colors.soft, borderRadius: 12, padding: 14 },
   field: { gap: 4 },
@@ -465,4 +466,4 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' && ({ whiteSpace: 'normal' } as TextStyle)),
   },
   shrink: { flexShrink: 1, minWidth: 0 },
-});
+}));

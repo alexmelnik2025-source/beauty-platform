@@ -1,3 +1,5 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
+import { CheckoutInfo } from './market/CheckoutInfo';
 import { memo, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -14,6 +16,9 @@ import {
 } from 'react-native';
 import { useSalonMarket } from '../clientMarket';
 import { useLargeText } from './useLargeText';
+import { SoftButton } from './booking/SoftButton';
+import { PreviousProducts, usePreviousProducts } from './PreviousProducts';
+import { usedLabels } from './usedLabels';
 import { MarketAddress } from './MarketAddress';
 import { productCount } from './marketWords';
 import { ProductPhoto } from './market/ProductCard';
@@ -30,6 +35,7 @@ import {
 } from '../api';
 import { API_URL } from '../config';
 import { errorText } from '../errors';
+import { withTax } from '../clientTax';
 import { formatDay, formatPrice } from '../format';
 import { fill, type Dictionary } from '../i18n';
 import {
@@ -48,6 +54,8 @@ import {
   type VisitProductsApi,
 } from '../visitQuantity';
 import { withNetworkTimeout } from '../withNetworkTimeout';
+import { clockText } from '../us';
+import { themedStyles, useTheme } from '../theme';
 
 // Keep the last successful list on screen if a refresh fails.
 export function useVisitProductList<T>(
@@ -115,7 +123,8 @@ type ActionProps = {
   t: Dictionary;
   label: string;
   a11yLabel: string;
-  kind?: 'link' | 'secondary';
+  /** soft: a quiet button, for a choice among several. */
+  kind?: 'link' | 'secondary' | 'soft';
   disabled?: boolean;
   action: ProductAction;
   refresh?: () => Promise<void>;
@@ -144,16 +153,20 @@ function useProductAction(props: ActionProps) {
 export function ProductActionButton(props: ActionProps) {
   const { lock, t } = props;
   const { failure, press } = useProductAction(props);
+  const button = {
+    label: failure ? t.retry : props.label,
+    a11yLabel: failure ? `${t.retry}: ${props.a11yLabel}` : props.a11yLabel,
+    disabled: lock.busy || props.disabled,
+    onPress: () => void press(),
+  };
   return (
     <>
       {failure ? <ErrorText>{failure.message}</ErrorText> : null}
-      <Button
-        kind={props.kind}
-        label={failure ? t.retry : props.label}
-        a11yLabel={failure ? `${t.retry}: ${props.a11yLabel}` : props.a11yLabel}
-        disabled={lock.busy || props.disabled}
-        onPress={() => void press()}
-      />
+      {props.kind === 'soft' ? (
+        <SoftButton outline {...button} />
+      ) : (
+        <Button kind={props.kind} {...button} />
+      )}
     </>
   );
 }
@@ -225,13 +238,16 @@ type Props = {
   t: Dictionary;
   locale: Locale;
   visitId: string;
+  /** The salon of a visit ahead: what it used last time is offered first. */
+  salonSlug?: string;
   completed: boolean;
   showEmpty?: boolean;
   summaryOnly?: boolean;
   /** What the products put aside cost, for the visit's sum. */
-  onTotal?: (grosze: number) => void;
+  onTotal?: (grosze: number, taxed?: boolean) => void;
 };
 export const VisitProductsCard = memo(function VisitProductsCard(props: Props) {
+  useTheme();
   return <VisitProductsContent key={props.visitId} {...props} />;
 });
 
@@ -247,10 +263,14 @@ function VisitProductsContent(props: Props) {
     readVisitProducts,
   );
   const quantity = useVisitQuantity({ client: api, api, t, visitId, data, setData });
+  const previous = usePreviousProducts(api, props.completed ? undefined : props.salonSlug, data);
   const total = data?.totalGrosze;
+  const taxed = !!data?.plusTax;
   useEffect(() => {
-    if (total !== undefined) onTotal?.(total);
-  }, [total, onTotal]);
+    if (total === undefined) return;
+    if (taxed) onTotal?.(total, true);
+    else onTotal?.(total);
+  }, [total, taxed, onTotal]);
   const { lock } = quantity;
   if (props.summaryOnly)
     return (
@@ -262,7 +282,12 @@ function VisitProductsContent(props: Props) {
           </Text>
         )) ?? null
     );
-  if (!data && !feedback && props.showEmpty) return <Text role="status">{t.loading}</Text>;
+  if (!data && !feedback && props.showEmpty)
+    return (
+      <Text style={{ color: colors.plain }} role="status">
+        {t.loading}
+      </Text>
+    );
   if (!data)
     return (
       feedback && (
@@ -276,7 +301,11 @@ function VisitProductsContent(props: Props) {
     );
   const reserved = visitRows(data.reservations);
   if (reserved.length === 0 && (!data.canChange || data.available.length === 0))
-    return props.showEmpty ? <Text role="status">{visitProductsWords[locale].empty}</Text> : null;
+    return props.showEmpty ? (
+      <Text style={{ color: colors.plain }} role="status">
+        {visitProductsWords[locale].empty}
+      </Text>
+    ) : null;
   const reservedStatus = props.completed ? s.statusPickup : s.statusReserved;
   const money = (n: number) => formatPrice(n, data.currency, locale);
 
@@ -324,10 +353,19 @@ function VisitProductsContent(props: Props) {
         </View>
       ))}
       {reserved.length > 0 ? (
-        <Text style={styles.muted}>{fill(s.total, { amount: money(data.totalGrosze) })}</Text>
+        <Text style={styles.muted}>
+          {fill(s.total, { amount: withTax(money(data.totalGrosze), data.plusTax, locale) })}
+        </Text>
       ) : null}
       {data.canChange && data.available.length > 0 ? (
         <>
+          <PreviousProducts
+            products={previous}
+            currency={data.currency}
+            quantity={quantity}
+            t={t}
+            locale={locale}
+          />
           <Button kind="secondary" label={s.add} expanded={open} onPress={() => setOpen(!open)} />
           {open && (
             <VisitProductPicker
@@ -427,7 +465,7 @@ export function VisitProductPicker({
         <ProductTile
           product={p}
           singleColumn={singleColumn}
-          price={formatPrice(p.priceGrosze, data.currency, locale)}
+          price={withTax(formatPrice(p.priceGrosze, data.currency, locale), data.plusTax, locale)}
           quantity={quantity}
           removable={removable}
           t={t}
@@ -498,7 +536,11 @@ function ProductPicker({
       <Text style={styles.muted}>{fill(words.count, { n: productCount(locale, count) })}</Text>
       <Text style={styles.name}>
         {fill(words.payment, {
-          amount: formatPrice(data.totalGrosze, data.currency, locale),
+          amount: withTax(
+            formatPrice(data.totalGrosze, data.currency, locale),
+            data.plusTax,
+            locale,
+          ),
         })}
       </Text>
     </View>
@@ -701,10 +743,13 @@ export function CompletedVisitProducts({
   t,
   onBookNext,
   salon,
+  timeZone,
   onDelivery,
 }: Pick<Props, 'api' | 'visitId' | 'locale' | 't'> & {
   onBookNext: (preset: BookingPreset) => void;
   salon: ShopOffer['salon'];
+  /** The salon's: the next visit reads "3:30 PM" in the USA. */
+  timeZone?: string;
   onDelivery: (offer: ShopOffer, productName: string) => void;
 }) {
   const { data, setData, feedback, refresh } = useVisitProductList(
@@ -716,6 +761,9 @@ export function CompletedVisitProducts({
   );
   const lock = useProductLock();
   const [order] = useState(() => usedProductOrder(api, visitId));
+  /** The product whose ways of getting it are shown. */
+  const [choosing, setChoosing] = useState('');
+  const large = useLargeText();
   const words = visitProductsWords[locale];
   const [shop, setShop] = useState<Awaited<ReturnType<ClientApi['salonProducts']>>>();
   const hasAvailable = data?.products.some((p) => p.available);
@@ -737,7 +785,7 @@ export function CompletedVisitProducts({
     return (
       feedback && (
         <View role="region" aria-label={s.usedTitle} style={styles.card}>
-          <Text role="heading" aria-level={2} style={styles.usedTitle}>
+          <Text role="heading" aria-level={2} style={styles.title}>
             {words.title}
           </Text>
           {feedback}
@@ -764,7 +812,7 @@ export function CompletedVisitProducts({
   }
   return (
     <View role="region" aria-label={s.usedTitle} style={styles.card} testID="used-products">
-      <Text role="heading" aria-level={2} style={styles.usedTitle}>
+      <Text role="heading" aria-level={2} style={styles.title}>
         {words.title}
       </Text>
       {feedback}
@@ -773,9 +821,12 @@ export function CompletedVisitProducts({
         const item = shop?.products.find((item) => item.id === p.id && item.available);
         const delivery =
           shop && item && p.available ? salonShopProduct(salon, shop, item).offers[0] : undefined;
+        const open = choosing === p.id;
+        // Collected now, it can still be put aside for next time as well.
+        const left = p.available && !p.reservedForNext;
         return (
           <View key={p.id} style={styles.item}>
-            <View style={styles.row}>
+            <View style={[styles.row, large ? styles.stackedRow : { flexWrap: 'nowrap' }]}>
               <ProductDetails
                 name={p.name}
                 photoId={p.photoId}
@@ -783,65 +834,91 @@ export function CompletedVisitProducts({
                 amount={p.priceGrosze}
                 currency={data.currency}
                 locale={locale}
-                featured
                 available={p.available || !!p.pickupStatus || p.reservedForNext}
                 status={s.unavailable}
               />
+              {left ? (
+                <View>
+                  <SoftButton
+                    label={usedLabels[locale].reserve}
+                    a11yLabel={`${usedLabels[locale].reserve}: ${p.name}`}
+                    expanded={open}
+                    disabled={lock.busy}
+                    onPress={() => setChoosing(open ? '' : p.id)}
+                  />
+                </View>
+              ) : null}
             </View>
-            {p.description ? <Text style={styles.muted}>{p.description}</Text> : null}
             {p.pickupStatus ? (
-              <Text role="status">
+              <Text role="status" style={styles.saved}>
                 {p.pickupStatus === 'handed' ? s.statusHanded : s.pickupOrdered}
               </Text>
-            ) : (
-              <ProductActionButton
-                lock={lock}
-                api={api}
-                t={t}
-                refresh={refresh}
-                disabled={!p.available}
-                label={words.pickup}
-                a11yLabel={`${words.pickup}: ${p.name}`}
-                action={() => update(p.id, order(p.id, 'orderPickup'))}
-              />
-            )}
+            ) : null}
             {p.reservedForNext ? (
-              <Text role="status">
+              <Text role="status" style={styles.saved}>
                 {next
-                  ? fill(s.savedForNext, { when: `${next.time} · ${formatDay(next.date, locale)}` })
+                  ? fill(s.savedForNext, {
+                      when: `${clockText(next.time, locale, timeZone)} · ${formatDay(next.date, locale, timeZone)}`,
+                    })
                   : s.chosenForNext}
               </Text>
-            ) : (
-              <ProductActionButton
-                kind="link"
-                lock={lock}
-                api={api}
-                t={t}
-                refresh={refresh}
-                disabled={!p.available}
-                label={s.saveForNext}
-                a11yLabel={`${s.saveForNext}: ${p.name}`}
-                action={() => update(p.id, order(p.id, 'reserveForNext'))}
-              />
-            )}
-            {delivery && (
-              <Button
-                kind="secondary"
-                label={bookingProductsWords[locale].delivery}
-                a11yLabel={`${bookingProductsWords[locale].delivery}: ${p.name}`}
-                disabled={lock.busy}
-                onPress={() => onDelivery(delivery, p.name)}
-              />
-            )}
+            ) : null}
+            {open && left ? (
+              <View style={styles.choices}>
+                {p.description ? <Text style={styles.muted}>{p.description}</Text> : null}
+                {p.pickupStatus ? null : (
+                  <>
+                    <CheckoutInfo locale={locale} items={[p]} />
+                    <ProductActionButton
+                      kind="soft"
+                      lock={lock}
+                      api={api}
+                      t={t}
+                      refresh={refresh}
+                      label={checkoutCopy[locale].order}
+                      a11yLabel={`${checkoutCopy[locale].order}: ${p.name}`}
+                      action={async () => {
+                        await update(p.id, order(p.id, 'orderPickup'));
+                        setChoosing('');
+                      }}
+                    />
+                  </>
+                )}
+                {p.reservedForNext ? null : (
+                  <ProductActionButton
+                    kind="soft"
+                    lock={lock}
+                    api={api}
+                    t={t}
+                    refresh={refresh}
+                    label={s.saveForNext}
+                    a11yLabel={`${s.saveForNext}: ${p.name}`}
+                    action={async () => {
+                      await update(p.id, order(p.id, 'reserveForNext'));
+                      setChoosing('');
+                    }}
+                  />
+                )}
+                {delivery && (
+                  <SoftButton
+                    outline
+                    label={bookingProductsWords[locale].delivery}
+                    a11yLabel={`${bookingProductsWords[locale].delivery}: ${p.name}`}
+                    disabled={lock.busy}
+                    onPress={() => onDelivery(delivery, p.name)}
+                  />
+                )}
+              </View>
+            ) : null}
           </View>
         );
       })}
       <Text style={styles.muted}>{s.payAtPickup}</Text>
-      {!next && (
+      {/* Booking again is a card of its own; here it is only for what waits for the next visit. */}
+      {!next && data.products.some((p) => p.reservedForNext) && (
         <>
           <Text style={styles.muted}>
-            {s.noNext}
-            {data.products.some((p) => p.reservedForNext) ? ` ${s.bookNextHint}` : ''}
+            {s.noNext} {s.bookNextHint}
           </Text>
           <Button
             kind="link"
@@ -851,7 +928,7 @@ export function CompletedVisitProducts({
               onBookNext({
                 serviceId: data.rebook.serviceId,
                 staffId: data.rebook.staffId,
-                productsSavedForNext: data.products.some((p) => p.reservedForNext),
+                productsSavedForNext: true,
               })
             }
           />
@@ -865,7 +942,6 @@ const ProductDetails = memo(function ProductDetails({
   name,
   photoId,
   quantity,
-  featured,
   brand,
   amount,
   currency,
@@ -876,7 +952,6 @@ const ProductDetails = memo(function ProductDetails({
   name: string;
   photoId: string | null;
   quantity?: number;
-  featured?: boolean;
   brand?: string | null;
   amount: number;
   currency: string;
@@ -884,6 +959,7 @@ const ProductDetails = memo(function ProductDetails({
   available?: boolean;
   status: string;
 }) {
+  useTheme();
   const large = useLargeText();
   const price = formatPrice(amount, currency, locale);
   return (
@@ -894,11 +970,11 @@ const ProductDetails = memo(function ProductDetails({
           accessibilityLabel={name}
           resizeMethod="resize"
           source={{ uri: `${API_URL}/v1/public/photos/${photoId}` }}
-          style={featured ? styles.usedPhoto : styles.photo}
+          style={styles.photo}
         />
       ) : null}
       <View style={[styles.grow, large && { flexBasis: '100%' }]}>
-        <Text style={featured ? styles.usedName : styles.name}>
+        <Text style={styles.name}>
           {quantity && quantity > 1 ? `${name} × ${quantity}` : name}
           {brand ? <Text style={styles.muted}> · {brand}</Text> : null}
         </Text>
@@ -908,7 +984,7 @@ const ProductDetails = memo(function ProductDetails({
             <Text style={styles.muted}>{status}</Text>
           </>
         ) : (
-          <Text role={featured && !available ? 'status' : undefined} style={styles.muted}>
+          <Text role={!available ? 'status' : undefined} style={styles.muted}>
             {price}
             {!available ? ` · ${status}` : ''}
           </Text>
@@ -918,7 +994,7 @@ const ProductDetails = memo(function ProductDetails({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.38)' },
   sheet: {
     height: '93%',
@@ -942,6 +1018,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     width: 32,
     lineHeight: 32,
+    color: colors.plain,
     fontSize: 19,
     backgroundColor: colors.background,
     borderRadius: 16,
@@ -991,7 +1068,7 @@ const styles = StyleSheet.create({
   },
   image: {
     height: 112,
-    backgroundColor: colors.card,
+    backgroundColor: colors.photoSurface,
     borderRadius: 12,
     overflow: 'hidden',
     marginBottom: 4,
@@ -1004,12 +1081,18 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: colors.background,
   },
-  selected: { backgroundColor: colors.ink },
+  selected: { backgroundColor: colors.accent },
   full: { flex: 1 },
   dim: { opacity: 0.45 },
-  sign: { fontSize: 22, color: colors.card },
+  sign: { fontSize: 22, color: colors.onAccent },
   dark: { color: colors.ink },
-  quantity: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.card },
+  quantity: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.onAccent,
+  },
   tileName: { fontSize: 14, fontWeight: '600', color: colors.ink },
   details: { fontSize: 13, color: colors.muted },
   tilePrice: { fontSize: 16, fontWeight: '700', color: colors.ink, marginTop: 'auto' },
@@ -1047,12 +1130,13 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   grow: { flexGrow: 1, flexShrink: 1, gap: 2, flexBasis: 140, minWidth: 0 },
-  item: { gap: 8 },
+  item: { gap: 6 },
+  stackedRow: { flexDirection: 'column', alignItems: 'stretch', flexWrap: 'nowrap' },
+  choices: { gap: 8, paddingBottom: 6 },
+  saved: { fontSize: 14, fontWeight: '600', color: colors.success },
   usedTitle: { fontSize: 22, fontWeight: '700', color: colors.ink },
-  usedName: { fontSize: 18, fontWeight: '600', color: colors.ink },
-  usedPhoto: { width: 80, height: 80, borderRadius: 12 },
   photo: { width: 48, height: 48, borderRadius: 8 },
   name: { fontSize: 15, fontWeight: '600', color: colors.ink },
   price: { fontSize: 15, color: colors.ink },
   muted: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-});
+}));

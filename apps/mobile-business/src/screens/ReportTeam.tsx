@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale, SalonReport, StaffList } from '../api';
 import { fill, type Dictionary } from '../i18n';
 import { reportAmounts } from '../reports';
@@ -7,6 +7,7 @@ import { Button, Card, colors, Pressable } from '../ui';
 import { percentOf } from './dayNetWords';
 import { reportCount, reportLabels } from './reportLabels';
 import { ReportRows } from './ReportList';
+import { themedStyles } from '../theme';
 
 type Props = {
   report: SalonReport;
@@ -263,7 +264,7 @@ export const ReportTeam = memo(function ReportTeam({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -279,9 +280,9 @@ const styles = StyleSheet.create({
   detail: { paddingEnd: 8, color: colors.ink },
   bar: {
     height: 8,
-    backgroundColor: colors.tabActive,
+    backgroundColor: colors.chart,
     borderTopRightRadius: 4,
     borderBottomRightRadius: 4,
     marginVertical: 8,
   },
-});
+}));

@@ -1,8 +1,10 @@
+import { cityLine } from './american';
 export type SalonAddress = {
   addressLine: string;
   city: string;
   postalCode: string;
   country?: string | null;
+  state?: string | null;
 };
 export type FoundPlace = { latitude: number; longitude: number } | null;
 
@@ -16,7 +18,7 @@ function addressPart(value: unknown): string {
  */
 export function addressQueries(address: SalonAddress | null | undefined): string[] {
   if (!address) return [];
-  const { addressLine, city, postalCode, country } = address;
+  const { addressLine, city, postalCode, country, state } = address;
   const street = addressPart(addressLine);
   const locality = addressPart(city);
   if (street.toLowerCase() === locality.toLowerCase()) return [];
@@ -24,8 +26,9 @@ export function addressQueries(address: SalonAddress | null | undefined): string
   const house = street
     .replace(/(\d+\p{L}?)[\s,]+(lok|m|apt|кв|оф)\.?\s*\p{L}?\d.*$/iu, '$1')
     .replace(/(\d+\p{L}?)\s*\/\s*[\p{L}\d]+$/u, '$1');
-  const rest = [`${addressPart(postalCode)} ${locality}`.trim(), addressPart(country)].filter(
-    Boolean,
-  );
+  const rest = [
+    cityLine({ city: locality, postalCode: addressPart(postalCode), state }).trim(),
+    addressPart(country),
+  ].filter(Boolean);
   return [...new Set([street, house])].map((line) => [line, ...rest].join(', '));
 }

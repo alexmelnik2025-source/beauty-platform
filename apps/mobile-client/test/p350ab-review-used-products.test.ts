@@ -1,3 +1,4 @@
+import { checkoutCopy } from '@beauty/api-client/checkout';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -228,9 +229,9 @@ it('retries a blank product name once and identifies the expanded pickup action 
   await act(async () => buy.onPress());
   expect(
     buttons()
-      .filter((p) => p.label === s.orderForPickup)
+      .filter((p) => p.label === checkoutCopy.uk.order)
       .map((p) => p.a11yLabel),
-  ).toEqual([s.orderForPickup + ': ' + gel.name]);
+  ).toEqual([checkoutCopy.uk.order + ': ' + gel.name]);
   expect(
     buttons()
       .filter((p) => p.expanded)

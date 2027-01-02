@@ -1,4 +1,4 @@
-import { openClientTab } from './client-tabs';
+import { openClientTab, putAside } from './client-tabs';
 import {
   recentMarketSalons,
   openSalonProductFromMarket,
@@ -227,14 +227,18 @@ test('used products distinguish a sellout from a lost pickup confirmation', asyn
   const card = page.getByRole('region', { name: labels.usedTitle });
   await enlargeText(card.getByRole('heading', { name: 'Czym Cię stylizowaliśmy' }));
   const pickup = (name: string) =>
-    card.getByRole('button', { name: 'Odłóż do odbioru w salonie: ' + name, exact: true });
+    card.getByRole('button', { name: 'Zamawiam i płacę przy odbiorze: ' + name, exact: true });
+  await putAside(card, serum.name).click();
   await expect(pickup(serum.name)).toBeEnabled();
   await pickup(serum.name).click();
   await expect(card.getByRole('status')).toHaveText(/12,99\s*zł · chwilowo niedostępny/);
-  await expect(pickup(serum.name)).toBeDisabled();
+  // Sold out: there is nothing left to put aside.
+  await expect(putAside(card, serum.name)).toHaveCount(0);
+  await expect(pickup(serum.name)).toHaveCount(0);
   await expect(
     card.getByRole('button', { name: labels.saveForNext + ': ' + serum.name }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
+  await putAside(card, oil.name).click();
   await expectFits(pickup(oil.name));
   await pickup(oil.name).click();
   await expect(card.getByText(labels.pickupOrdered, { exact: true })).toBeVisible();

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Dictionary } from '../i18n';
 import { colors, Pressable } from '../ui';
 import { ClientFiltersSheet, FilterChip } from './ClientFiltersSheet';
+import { themedStyles } from '../theme';
 
 /** A specialist's switch: everyone's columns or only the own one (day, week and month). */
 export function CalendarScope({
@@ -59,7 +60,7 @@ export function CalendarScope({
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   row: { flexDirection: 'row' },
   button: {
     minHeight: 44,
@@ -72,4 +73,4 @@ const s = StyleSheet.create({
     backgroundColor: colors.card,
   },
   label: { color: colors.ink, fontSize: 14, fontWeight: '700' },
-});
+}));

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { responseSchema } from '../common/openapi';
+import { neverExpires } from './us-gift-cards';
 
 /**
  * Owner 27.12.2026: a client orders a gift voucher in the app and pays for it at the salon. Until
@@ -111,17 +112,27 @@ export const voucherOfferSchema = z.strictObject({
   presetsGrosze: z.array(money('An amount offered as a button')),
   minGrosze: money('The smallest amount to type'),
   maxGrosze: money('The largest amount to type'),
-  validMonths: z.number().int().describe('How long the voucher may be used, from the payment'),
+  validMonths: z
+    .number()
+    .int()
+    .nullable()
+    .describe('How long the voucher may be used, from the payment; null = no end (USA)'),
 });
 export type VoucherOffer = z.infer<typeof voucherOfferSchema>;
 
 /** What clients are offered; null while the salon does not sell vouchers in the app. */
 export function voucherOffer(
   settings: VoucherSettingsResponse | null | undefined,
+  salon: { country: string },
 ): VoucherOffer | null {
   if (!settings?.enabled) return null;
   const { presetsGrosze, minGrosze, maxGrosze } = settings;
-  return { presetsGrosze, minGrosze, maxGrosze, validMonths: VALID_MONTHS };
+  return {
+    presetsGrosze,
+    minGrosze,
+    maxGrosze,
+    validMonths: neverExpires(salon) ? null : VALID_MONTHS,
+  };
 }
 
 export const voucherSalonListSchema = responseSchema(

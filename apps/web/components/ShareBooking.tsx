@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
+import { artistShortLink } from '@/lib/artist';
 import { fill, useI18n } from '@/lib/i18n';
 import { encodeQr, qrSvg, type QrCode } from '@/lib/qr';
 import type { Staff } from '@/lib/types';
 import { useSession } from './Session';
+import { FieldError } from './ui';
 
 /** Short link (Instagram bio, business card), QR code and the booking button for the salon's own site. */
 export function ShareBooking({ slug, name }: { slug: string; name: string }) {
@@ -82,6 +84,53 @@ export function CopyField({
         {copied ? t.actions.copied : t.actions.copy}
       </button>
     </div>
+  );
+}
+
+/**
+ * "Mój link" (owner 02.01.2027): a specialist's own page for Instagram, TikTok and a business
+ * card. The owner has everyone's codes in the settings (StaffQr).
+ */
+export function MyLink({ staff }: { staff: Staff }) {
+  const { t } = useI18n();
+  const { location } = useSession();
+  const [failed, setFailed] = useState(false);
+  const words = t.myLink;
+  const link = `${window.location.origin}${artistShortLink(location.slug, staff)}`;
+  const canShare = typeof navigator.share === 'function';
+  return (
+    <section className="section" aria-labelledby="my-link" data-testid="my-link">
+      <h2 id="my-link">{words.title}</h2>
+      <p className="small muted">{words.lead}</p>
+      <CopyField value={link} labelledBy="my-link" />
+      {canShare ? (
+        <button
+          type="button"
+          className="btn btn--small"
+          aria-describedby={failed ? 'my-link-error' : undefined}
+          onClick={() => {
+            setFailed(false);
+            navigator
+              .share({ title: `${staff.displayName} · ${location.name}`, url: link })
+              // Closing the menu is not a failure.
+              .catch((err: unknown) =>
+                setFailed(!(err instanceof DOMException && err.name === 'AbortError')),
+              );
+          }}
+        >
+          {words.share}
+        </button>
+      ) : null}
+      <FieldError id="my-link-error" text={failed ? words.failed : ''} />
+      <SalonQr
+        id="my-link-qr"
+        link={link}
+        slug={location.slug}
+        name={location.name}
+        staffName={staff.displayName}
+      />
+      <p className="note">{fill(words.note, { salon: location.name })}</p>
+    </section>
   );
 }
 

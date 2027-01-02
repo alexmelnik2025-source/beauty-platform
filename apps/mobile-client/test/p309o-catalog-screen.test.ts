@@ -11,6 +11,7 @@ const salon = {
   city: 'Warszawa',
   addressLine: 'Bema 1',
   postalCode: '01-233',
+  state: null,
   languages: [],
   todayHours: [],
   timezone: 'Europe/Warsaw',
@@ -20,6 +21,7 @@ const salon = {
   longitude: null,
   distanceKm: null,
   priceFromGrosze: null,
+  priceServiceName: null,
   staffSpeaking: null,
   photoUrl: null,
   rating: null,
@@ -35,6 +37,7 @@ const page: PublicSalonDirectory = {
   languageCounts: {},
   specialtyCounts: {},
   openNowCount: 0,
+  correctedQuery: null,
 };
 
 it.each([

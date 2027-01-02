@@ -1,3 +1,4 @@
+import { CheckoutInfo } from './market/CheckoutInfo';
 import { missingOrderEmail } from './orderWords';
 import {
   useEffect,
@@ -11,7 +12,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   type TextInput,
   View,
@@ -49,6 +49,7 @@ import { CourierField, FieldPair } from './market/CourierField';
 import { OrderSummary, type CartCheckout } from './market/OrderSummary';
 import { orderFreshMs } from './ShippingOrders';
 import { useProductLock } from './VisitProductsCard';
+import { themedStyles } from '../theme';
 
 type DeliveryAttempt = {
   payload: string;
@@ -368,10 +369,10 @@ export function ShippingCheckout({
     return (
       <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
         <Heading>{t.shipping.done}</Heading>
-        <Text>
+        <Text style={{ color: colors.plain }}>
           {productName} · {formatPrice(order.totalGrosze, order.currency, locale)}
         </Text>
-        {!signedIn && <Text>{t.shipping.emailStatus}</Text>}
+        {!signedIn && <Text style={{ color: colors.plain }}>{t.shipping.emailStatus}</Text>}
         <Button label={doneLabel ?? t.shop.backToShop} onPress={onDone} />
       </ScrollView>
     );
@@ -417,7 +418,11 @@ export function ShippingCheckout({
     };
     return (
       <KeyboardSafe key={field} style={{ gap: 4 }}>
-        {field === 'code' && <Text>{fill(t.book.codeLead, { email: form.email })}</Text>}
+        {field === 'code' && (
+          <Text style={{ color: colors.plain }}>
+            {fill(t.book.codeLead, { email: form.email })}
+          </Text>
+        )}
         {cart ? (
           <CourierField
             {...props}
@@ -427,7 +432,7 @@ export function ShippingCheckout({
           />
         ) : (
           <>
-            <Text>{labels[field]}</Text>
+            <Text style={{ color: colors.plain }}>{labels[field]}</Text>
             <FieldInput
               {...props}
               {...{ ref: inputRef }}
@@ -453,8 +458,10 @@ export function ShippingCheckout({
     (addressOpen && (!!missing || fields.some((field) => field !== 'code' && errors[field])));
   const method = (
     <>
-      <Text>{fill(t.shipping.courier, { price: shippingPrice })}</Text>
-      {!!offer.shippingNote && <Text>{offer.shippingNote}</Text>}
+      <Text style={{ color: colors.plain }}>
+        {fill(t.shipping.courier, { price: shippingPrice })}
+      </Text>
+      {!!offer.shippingNote && <Text style={{ color: colors.plain }}>{offer.shippingNote}</Text>}
     </>
   );
   const content = (
@@ -467,7 +474,7 @@ export function ShippingCheckout({
             <Button label={t.retry} onPress={() => setAttempt((n) => n + 1)} />
           </>
         ) : (
-          <Text>{t.loading}</Text>
+          <Text style={{ color: colors.plain }}>{t.loading}</Text>
         )
       ) : (
         <>
@@ -493,7 +500,9 @@ export function ShippingCheckout({
                   <Text style={styles.knownText}>
                     {[form.name, form.street, form.phone].filter((part) => part.trim()).join(', ')}
                   </Text>
-                  <Text style={{ fontWeight: '700' }}>{addressOpen ? '⌃' : '›'}</Text>
+                  <Text style={{ color: colors.plain, fontWeight: '700' }}>
+                    {addressOpen ? '⌃' : '›'}
+                  </Text>
                 </Pressable>
               )}
               {addressOpen && (
@@ -514,19 +523,23 @@ export function ShippingCheckout({
           ) : (
             <>
               {fields.filter((field) => field !== 'code' || sent).map(input)}
-              <Text>{t.shipping.country}</Text>
+              <Text style={{ color: colors.plain }}>{t.shipping.country}</Text>
             </>
           )}
           {!cart && (
             <Disclosure label={summary.details}>
-              <Text>
+              <Text style={{ color: colors.plain }}>
                 {fill(t.shipping.total, {
                   product: productPrice,
                   fee: shippingPrice,
                   total,
                 })}
               </Text>
-              {threshold != null && <Text>{fill(t.shipping.free, { price: threshold })}</Text>}
+              {threshold != null && (
+                <Text style={{ color: colors.plain }}>
+                  {fill(t.shipping.free, { price: threshold })}
+                </Text>
+              )}
             </Disclosure>
           )}
           {/* Bind retry to the current basket, including any quantity edits after the error. */}
@@ -593,12 +606,18 @@ export function ShippingCheckout({
       >
         <Button kind="link" label={t.salon.back} disabled={busy} onPress={onBack} />
         <Heading>{productName}</Heading>
-        <Text>{offer.salon.name}</Text>
+        <Text style={{ color: colors.plain }}>{offer.salon.name}</Text>
         {content}
+        <CheckoutInfo
+          locale={locale}
+          items={[{ name: productName ?? '', checkoutSeller: offer.checkoutSeller }]}
+        />
       </ScrollView>
       {!loading && (
         <View style={{ paddingHorizontal: 20, paddingVertical: 12, gap: 8 }}>
-          <Text style={{ fontWeight: '700' }}>{fill(summary.total, { price: total })}</Text>
+          <Text style={{ color: colors.plain, fontWeight: '700' }}>
+            {fill(summary.total, { price: total })}
+          </Text>
           <Button
             label={signedIn || sent ? t.shipping.submit : t.signIn.sendCode}
             busy={busy}
@@ -611,12 +630,12 @@ export function ShippingCheckout({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   known: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#f1f1ef',
+    backgroundColor: colors.quiet,
     borderRadius: 12,
     paddingHorizontal: 13,
     paddingVertical: 8,
@@ -627,9 +646,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
     color: colors.ink,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.field,
     borderRadius: 8,
     padding: 12,
     fontSize: 16,
   },
-});
+}));

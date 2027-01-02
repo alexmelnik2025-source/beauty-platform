@@ -29,7 +29,7 @@ export type WaitlistJoinedResponse = z.infer<typeof waitlistJoinedSchema>;
 export const publicWaitlistEntrySchema = responseSchema(
   'PublicWaitlistEntry',
   z.strictObject({
-    salon: z.strictObject({ name: z.string(), slug: z.string() }),
+    salon: z.strictObject({ name: z.string(), slug: z.string(), timezone: z.string() }),
     serviceId: z.string(),
     serviceName: z.string(),
     staffId: z.string().nullable(),
@@ -154,7 +154,7 @@ export type ClientWaitlistResponse = z.infer<typeof clientWaitlistSchema>;
 export const waitlistOfferSchema = responseSchema(
   'WaitlistOffer',
   z.strictObject({
-    salon: z.strictObject({ name: z.string(), slug: z.string() }),
+    salon: z.strictObject({ name: z.string(), slug: z.string(), timezone: z.string() }),
     serviceId: z.string(),
     serviceName: z.string(),
     staffName: z.string().nullable().describe('The specialist of the held time'),

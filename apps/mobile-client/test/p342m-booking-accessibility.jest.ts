@@ -174,6 +174,7 @@ it.each(['pl', 'ru'] as const)(
       priceGrosze: 8000,
       listPriceGrosze: 10000,
       happyHourPercent: 20,
+      changeableUntil: '2027-01-11T10:30:00Z',
       currency: 'PLN',
     });
     const onOpen = jest.fn();

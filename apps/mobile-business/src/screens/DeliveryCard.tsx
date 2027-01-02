@@ -4,7 +4,6 @@ import {
   Platform,
   type LayoutChangeEvent,
   useWindowDimensions,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -29,6 +28,7 @@ import { withNetworkTimeout } from './HistoryScreen';
 import { DeliverySupplierPicker } from './DeliverySupplierPicker';
 import { invalidateSaleStock } from './ProductSalesSection';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 const EMPTY_DELIVERY: { supplier: string; pieces: Record<string, string> } = {
   supplier: '',
@@ -422,7 +422,7 @@ const DeliveryRow = memo(function DeliveryRow({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   title: { fontSize: 16, fontWeight: '700', color: colors.ink },
   filter: {
     minHeight: 44,
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderColor: colors.line,
   },
-  activeFilter: { backgroundColor: colors.ink, borderColor: colors.ink },
+  activeFilter: { backgroundColor: colors.accent, borderColor: colors.accent },
   filterText: {
     maxWidth: '100%',
     color: colors.ink,
@@ -443,7 +443,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  activeText: { color: colors.card },
+  activeText: { color: colors.onAccent },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 },
   fullWidth: { flexBasis: '100%', width: '100%' },
@@ -464,4 +464,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'right',
   },
-});
+}));

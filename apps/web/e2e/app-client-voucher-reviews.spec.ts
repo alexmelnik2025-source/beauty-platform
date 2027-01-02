@@ -9,6 +9,7 @@ import {
 import { freshAddress } from './addresses';
 import { waitForEmail } from './mailpit';
 import { serveApp } from './mobile-app';
+import { searchFor } from './salon-search';
 
 const PASSWORD = 'e2e-password-123';
 const run = Date.now().toString(36);
@@ -171,7 +172,7 @@ test('client app checks voucher balance and browses salon reviews in Polish at 3
         timeout: 3000,
       });
     }).toPass({ timeout: 20000 });
-    await phone.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica').fill(SALON);
+    await searchFor(phone.getByLabel('Czego szukasz? Usługa, salon, miasto lub ulica'), SALON);
     await phone
       .getByRole('article', { name: SALON })
       .getByRole('button', { name: 'Zobacz salon' })

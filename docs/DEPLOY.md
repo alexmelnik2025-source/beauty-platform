@@ -25,7 +25,7 @@
 
 4. **Почта.** Впишите в `/opt/beauty-platform/.env` (команда `sudo -u beauty nano /opt/beauty-platform/.env`):
    - `SMTP_URL` — адрес SMTP-сервера с логином и паролем (`smtp://login:hasło@smtp.dostawca.pl:587`);
-   - `MAIL_FROM` — отправитель, например `"GESTALT <rezerwacje@hairgestalt.pl>"` (адрес должен быть разрешён
+   - `MAIL_FROM` — отправитель, например `"VIBNI <rezerwacje@hairgestalt.pl>"` (адрес должен быть разрешён
      этим SMTP-сервером, иначе письма уйдут в спам или не уйдут вовсе);
    - `PLATFORM_ADMIN_EMAILS` — ваш e-mail (доступ к очереди писем в кабинете).
 5. **Первый запуск:** `sudo -u beauty /opt/beauty-platform/scripts/start.sh` — соберёт приложение, применит

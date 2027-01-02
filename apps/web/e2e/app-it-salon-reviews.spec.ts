@@ -146,7 +146,7 @@ test('service details fit and overlapping review pages stop at an earlier cursor
   expect(cursors).toEqual([null, 'A', 'B', 'B']);
 });
 
-test('moves focus to a missing rating and retries the same draft once', async ({ page }) => {
+test('sends only with a rating and retries the same draft once', async ({ page }) => {
   const visit = {
     id: 'visit-it',
     salon,
@@ -191,19 +191,22 @@ test('moves focus to a missing rating and retries the same draft once', async ({
     .getByRole('button', { name: visit.time + ' ' + service.name + ', ' + salon.name })
     .click();
   const card = page.getByRole('region', { name: pl.review.title });
-  await enlargeText(card.getByRole('heading'));
+  await enlargeText(
+    page.getByRole('heading', {
+      name: new RegExp(`^(Jak oceniasz wizytę u Ola\\?|${service.name})$`),
+    }),
+  );
   const send = card.getByRole('button', { name: pl.review.send });
   const stars = card.getByRole('radiogroup', { name: pl.review.rating });
   const text = card.getByRole('textbox', { name: pl.review.text });
   const draft = 'Bardzo dokładne cięcie';
-  await text.fill(draft);
-  await send.click();
-  await expect(stars).toHaveAccessibleDescription('! ' + pl.review.badRating);
+  await expect(send).toHaveCount(0);
   const firstStar = stars.getByRole('radio').first();
-  await expect(firstStar).toBeFocused();
+  await firstStar.focus();
   await firstStar.press('ArrowLeft');
   const five = stars.getByRole('radio').last();
   await expect(five).toBeChecked();
+  await text.fill(draft);
   await send.evaluate((el) => {
     (el as HTMLElement).click();
     (el as HTMLElement).click();

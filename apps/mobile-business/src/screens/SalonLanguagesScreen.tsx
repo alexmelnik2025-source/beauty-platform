@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import type { BusinessApi, Locale, StaffList } from '../api';
 import { errorText } from '../errors';
 import { FormScrollView } from '../FormScrollView';
@@ -17,6 +17,7 @@ import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { withNetworkTimeout } from './HistoryScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import type { SalonChoice } from './SalonsScreen';
+import { themedStyles } from '../theme';
 
 type Page = { kind: 'list' } | { kind: 'add' } | { kind: 'language'; code: SpokenLanguage };
 
@@ -318,7 +319,7 @@ function LanguageRow(props: {
         props.arrow && styles.under,
       ]}
     >
-      <Text aria-hidden style={styles.flag}>
+      <Text aria-hidden style={[{ color: colors.text }, styles.flag]}>
         {props.flag}
       </Text>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -334,7 +335,7 @@ function LanguageRow(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   page: { flex: 1 },
   screen: { padding: 20, gap: 12 },
   back: { flexDirection: 'row' },
@@ -376,6 +377,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boxOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  tick: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: colors.card },
-});
+  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  tick: { fontSize: 15, lineHeight: 20, fontWeight: '700', color: colors.onAccent },
+}));

@@ -1,3 +1,4 @@
+import { clockOptions, decimalText, intlLocale } from './american';
 import type { EarnRows, EarnService } from './earnRules';
 import { moneyLocale } from './money';
 import type {
@@ -17,33 +18,6 @@ import { fill, type Dictionary } from './i18n';
  * operations. The detailed rules (points per amount, expiry, tiers, bonus rules) stay in the
  * cabinet. No React Native here — tested in Vitest (test/loyalty.test.ts).
  */
-
-const INTL_LOCALE = {
-  pl: 'pl-PL',
-  uk: 'uk-UA',
-  ru: 'ru-RU',
-  en: 'en-GB',
-  lt: 'lt-LT',
-  de: 'de-DE',
-  fr: 'fr-FR',
-  es: 'es-ES',
-  it: 'it-IT',
-  pt: 'pt-PT',
-  lv: 'lv-LV',
-  et: 'et-EE',
-  cs: 'cs-CZ',
-  sk: 'sk-SK',
-  nl: 'nl-NL',
-  ro: 'ro-RO',
-  bg: 'bg-BG',
-  hr: 'hr-HR',
-  sl: 'sl-SI',
-  da: 'da-DK',
-  sv: 'sv-SE',
-  fi: 'fi-FI',
-  el: 'el-GR',
-  hu: 'hu-HU',
-} as const;
 
 /** Owners and managers only (the API says the same: staff never create stamps or points). */
 export function mayManageLoyalty(role: 'owner' | 'manager' | 'staff'): boolean {
@@ -182,13 +156,12 @@ export function operationLine(
   if (entry.createdAt && timeZone) {
     try {
       parts.push(
-        new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+        new Intl.DateTimeFormat(intlLocale(locale), {
           timeZone,
           day: 'numeric',
           month: 'short',
           year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
+          ...clockOptions(locale),
         }).format(new Date(entry.createdAt)),
       );
     } catch (error) {
@@ -223,7 +196,7 @@ export type RulesProblem =
 
 /** "12,50" for a form field; whole amounts stay short. */
 export const money = (grosze: number) =>
-  grosze % 100 === 0 ? String(grosze / 100) : (grosze / 100).toFixed(2).replace('.', ',');
+  grosze % 100 === 0 ? String(grosze / 100) : decimalText((grosze / 100).toFixed(2));
 
 export function rulesForm(program: LoyaltyProgram): RulesForm {
   return {
@@ -373,7 +346,7 @@ export function replaceEarnGroup(
 }
 
 function loyaltyFormatter(currency: string, locale: DayLocale, minimumFractionDigits: number) {
-  return new Intl.NumberFormat(moneyLocale(currency, INTL_LOCALE[locale]), {
+  return new Intl.NumberFormat(moneyLocale(currency, intlLocale(locale)), {
     style: 'currency',
     currency,
     minimumFractionDigits,

@@ -117,7 +117,7 @@ async function openScreen(
   const location = { country: 'PL', version: 1, ...fields } as Location;
   const api = {
     legalTemplates: jest.fn(async () => ({ ...templates, missing })),
-    organization: jest.fn(async () => ({ name: salon.orgName })),
+    organization: jest.fn(async () => ({ name: salon.orgName, country: 'PL' })),
   };
   if (failure) api[failure].mockRejectedValueOnce(new Error('offline'));
   await act(async () => {
@@ -127,6 +127,7 @@ async function openScreen(
         salon,
         location,
         t: t,
+        locale: 'pl',
         draft: new SalonDraft(settingsForm(location)),
         busy: false,
         blocked: true,

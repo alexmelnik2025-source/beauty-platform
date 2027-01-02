@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MailTimeoutError } from '../src/mail/mail.service';
 import { ShippingMail } from '../src/shop/shipping-mail';
 import { at, CLIENT, dayAhead, setUpSalon, type Salon } from './audit-notif-helpers';
 import {
@@ -10,7 +11,10 @@ import {
   type TestContext,
 } from './helpers';
 
-/** A code or a link that was not delivered must not take away the one the person already has. */
+/**
+ * A code or a link the provider refused must not take away the one the person already has. One
+ * nobody confirmed in time may still arrive, so it stays, and the previous one is over.
+ */
 
 let ctx: TestContext;
 
@@ -26,6 +30,13 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+/** The next letter reaches the person, but the provider's answer does not come in time. */
+const lateLetter = () =>
+  vi.spyOn(ctx.mail, 'sendWithDeadline').mockImplementationOnce(async (message) => {
+    await ctx.mail.send(message);
+    throw new MailTimeoutError('Email send timed out');
+  });
 
 const lastCode = (to: string) => ctx.mail.lastTo(to)!.text.match(/\b(\d{6})\b/)![1]!;
 
@@ -99,14 +110,41 @@ describe('the booking code', () => {
     expectError((await send().expect(429)).body, 'TOO_MANY_CODES');
   });
 
-  it('answers 503 when the SMS gateway is silent', async () => {
-    vi.spyOn(ctx.sms, 'send').mockImplementationOnce(() => new Promise<void>(() => {}));
+  it('answers 503 when the SMS gateway is silent; the code of a late SMS works', async () => {
+    const real = ctx.sms.send.bind(ctx.sms);
+    vi.spyOn(ctx.sms, 'send').mockImplementationOnce(async (message) => {
+      await real(message);
+      return new Promise<void>(() => {});
+    });
     expectError(
       (await send({ codeChannel: 'sms' }).timeout(6000).expect(503)).body,
       'SMS_UNAVAILABLE',
     );
-    expect((await stored()).verificationCode).toBeNull();
+    expect((await stored()).verificationCode).toMatchObject({ attempts: 0, sendCount: 1 });
+    await confirm(ctx.sms.sent.at(-1)!.text.match(/\b(\d{6})\b/)![1]!).expect(200);
   }, 10_000);
+
+  it('a late letter: its code works, the previous one does not, and the send counts', async () => {
+    await send().expect(202);
+    const previous = lastCode(CLIENT.email);
+    lateLetter();
+    expectError((await send({ name: 'Anna Nowa' }).expect(503)).body, 'EMAIL_UNAVAILABLE');
+    const code = lastCode(CLIENT.email);
+    expect(await stored()).toMatchObject({
+      holdContact: { name: 'Anna Nowa' },
+      verificationCode: { attempts: 0, sendCount: 2 },
+    });
+    if (previous !== code) await confirm(previous).expect(400);
+    await confirm(code).expect(200);
+  });
+
+  it('late letters do not give sends back', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      lateLetter();
+      await send().expect(503);
+    }
+    expectError((await send().expect(429)).body, 'TOO_MANY_CODES');
+  });
 
   it('a late failure leaves a newer code alone; no transaction is open while sending', async () => {
     const real = ctx.mail.send.bind(ctx.mail);
@@ -151,6 +189,22 @@ describe('sign-in and registration', () => {
     await ctx.http().post(verify).send({ email, code, clientType: 'mobile' }).expect(200);
   });
 
+  it.each([
+    ['staff', '/v1/auth/code', '/v1/auth/code/verify', 202],
+    ['client', '/v1/client/auth/code', '/v1/client/auth/verify', 503],
+  ])('%s: only the code of a late letter works', async (who, request, verify, status) => {
+    if (who === 'staff') await signUp(ctx, email);
+    await ctx.http().post(request).send({ email }).expect(202);
+    const previous = lastCode(email);
+    lateLetter();
+    await ctx.http().post(request).send({ email }).expect(status);
+    const code = lastCode(email);
+    const enter = (value: string) =>
+      ctx.http().post(verify).send({ email, code: value, clientType: 'mobile' });
+    if (previous !== code) await enter(previous).expect(400);
+    await enter(code).expect(200);
+  });
+
   it('staff: the SMS is sent after the transaction; a newer code survives a late failure', async () => {
     const phone = '+48600100200';
     await ctx.prisma.user.create({ data: { phone, email, name: 'Kasia', passwordHash: 'unused' } });
@@ -189,8 +243,23 @@ describe('sign-in and registration', () => {
       ctx.mail.failNext(1);
       await ctx.http().post(path).send({ email }).expect(500);
       expect(await live()).toEqual(before);
+      lateLetter();
+      await ctx.http().post(path).send({ email }).expect(500);
+      // The link of the late letter works instead of the previous one, never both.
+      const after = await live();
+      expect(after).toHaveLength(before.length);
+      expect(before).not.toContainEqual(after.at(-1));
     },
   );
+
+  it('registration can be repeated after a timeout', async () => {
+    const body = { email, password: 'correct horse battery', name: 'Kasia', locale: 'pl' };
+    lateLetter();
+    await ctx.http().post('/v1/auth/register').send(body).expect(500);
+    expect(await ctx.prisma.user.count({ where: { email } })).toBe(0);
+    await ctx.http().post('/v1/auth/register').send(body).expect(202);
+    expect(ctx.mail.allTo(email)).toHaveLength(2);
+  });
 });
 
 describe('the shop', () => {
@@ -221,6 +290,11 @@ describe('the shop', () => {
     ctx.mail.failNext(1);
     await send().expect(503);
     expect(await ctx.prisma.shopOrderCode.findMany()).toEqual(before);
+    lateLetter();
+    await send().expect(503);
+    const [late, ...others] = await ctx.prisma.shopOrderCode.findMany();
+    expect(others).toEqual([]);
+    expect(late!.digest).not.toBe(before[0]!.digest);
   });
 
   it('stops repeating an order letter nobody accepted for five days', async () => {

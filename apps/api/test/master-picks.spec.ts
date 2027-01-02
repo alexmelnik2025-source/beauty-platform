@@ -482,3 +482,23 @@ it('refuses another salon’s visit and drops queued mail after erasure', async 
   await ctx.app.get(OutboxService).drain();
   expect(ctx.mail.lastTo(email)).toBeFalsy();
 });
+
+it('shows the same seller before pickup from a recommendation and from the completed visit', async () => {
+  await ctx.prisma.visitUsedProduct.create({
+    data: { appointmentId: visitId, productId: product.id },
+  });
+  await share().expect(201);
+  const expected = {
+    legalName: 'Example Studio',
+    registrationNumber: '12345',
+    registrationCountry: 'PL',
+    legalAddress: 'Polna 5, 00-001 Warszawa',
+  };
+  expect((await read()).items[0].checkoutSeller).toEqual(expected);
+  const path = '/v1/client/appointments/' + visitId + '/products/used';
+  expect(
+    (await ctx.http().get(path).set(client).expect(200)).body.products[0].checkoutSeller,
+  ).toEqual(expected);
+  const stranger = await login('another@example.test');
+  await ctx.http().get(path).set(stranger).expect(404);
+});

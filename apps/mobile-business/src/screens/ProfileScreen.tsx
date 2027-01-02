@@ -5,7 +5,7 @@ import { ActionError } from './BookingLinkScreen';
 import { RateProgress } from './RateSteps';
 import { Portfolio } from './ProfilePhotos';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ApiError, type BusinessApi, type Locale, type StaffList } from '../api';
 import { errorText } from '../errors';
 import { useFormDraft } from '../formDrafts';
@@ -24,6 +24,7 @@ import { salonChoiceName } from './salonChoiceDetails';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { LanguageChecklist } from './LanguageChecklist';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
+import { themedStyles } from '../theme';
 
 const profiles = new SalonReadCache<StaffList[number]>();
 const noEdits: LanguageEdits = {};
@@ -289,7 +290,7 @@ function StaffProfile(props: ProfileProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   screen: { padding: 20, gap: 10 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
   name: { fontSize: 18, fontWeight: '700', color: colors.ink },
@@ -307,4 +308,4 @@ const styles = StyleSheet.create({
   fieldError: { color: colors.danger, fontSize: 15 },
   summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   summaryText: { textAlign: 'left', color: colors.muted, fontSize: 14 },
-});
+}));

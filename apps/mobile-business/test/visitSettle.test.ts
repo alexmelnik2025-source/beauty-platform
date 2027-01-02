@@ -127,3 +127,28 @@ it('groups a Polish number and leaves the others as saved', () => {
   expect(displayPhone('+48600100200')).toBe('+48 600 100 200');
   expect(displayPhone('+380501234567')).toBe('+380501234567');
 });
+
+it('asks the server to refuse a plain payment of another sum with sales tax (USA)', async () => {
+  const salesTax = {
+    servicePercent: 10,
+    productPercent: 0,
+    serviceTaxGrosze: 1600,
+    productTaxGrosze: 0,
+  };
+  const taxed = { ...came, salesTax } as AppointmentDetail;
+  const transfer: Settlement = {
+    dueGrosze: 17600,
+    taxedDueGrosze: 17600,
+    method: 'transfer',
+    tipGrosze: 0,
+  };
+  api.appointment.mockResolvedValue(taxed);
+  api.setPaid.mockResolvedValue(taxed);
+  await settle(taxed, transfer);
+  expect(api.setPaid.mock.calls[0]!.at(-1)).toBe(17600);
+  // The owner changed the percent meanwhile.
+  api.setPaid.mockClear();
+  api.appointment.mockResolvedValue({ ...taxed, salesTax: { ...salesTax, servicePercent: 8 } });
+  await expect(settle(taxed, transfer)).rejects.toBeInstanceOf(VisitAmountChanged);
+  expect(api.setPaid).not.toHaveBeenCalled();
+});

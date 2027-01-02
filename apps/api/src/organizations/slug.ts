@@ -47,17 +47,56 @@ const MAP: Record<string, string> = {
   э: 'e',
   ю: 'yu',
   я: 'ya',
+  // Greek
+  α: 'a',
+  β: 'v',
+  γ: 'g',
+  δ: 'd',
+  ε: 'e',
+  ζ: 'z',
+  η: 'i',
+  θ: 'th',
+  ι: 'i',
+  κ: 'k',
+  λ: 'l',
+  μ: 'm',
+  ν: 'n',
+  ξ: 'x',
+  ο: 'o',
+  π: 'p',
+  ρ: 'r',
+  σ: 's',
+  ς: 's',
+  τ: 't',
+  υ: 'y',
+  φ: 'f',
+  χ: 'ch',
+  ψ: 'ps',
+  ω: 'o',
+  // Latin letters that are not "a letter and a mark"
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  ø: 'o',
+  đ: 'd',
+  ð: 'd',
+  þ: 'th',
+  ı: 'i',
 };
+const mapped = (text: string) => [...text].map((ch) => MAP[ch] ?? ch).join('');
+
+/** Small Latin letters, digits and single dashes; empty when nothing of the text can be written so. */
+export function latinSlug(text: string, max: number): string {
+  // Accents left by NFKD are dropped; a letter that had one is looked up again ("ί" → "ι" → "i").
+  return mapped(mapped(text.toLowerCase()).normalize('NFKD').replace(/\p{M}/gu, ''))
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+/, '')
+    .slice(0, max)
+    .replace(/-+$/, '');
+}
 
 /** "Barber Mokotów" → "barber-mokotow"; never shorter than 3 characters. */
 export function slugify(text: string): string {
-  const latin = [...text.toLowerCase()].map((ch) => MAP[ch] ?? ch).join('');
-  const slug = latin
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '') // drop accents left by NFKD
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 50)
-    .replace(/-+$/g, '');
+  const slug = latinSlug(text, 50);
   return slug.length >= 3 ? slug : `salon-${slug || 'new'}`;
 }

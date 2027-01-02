@@ -1,10 +1,11 @@
+import { clockText } from '../american';
 import { SalonReadCache, withNetworkTimeout } from './HistoryScreen';
 import { SaveBar, useBackButton, useLeaveCheck } from './SaveBar';
 import { FormScrollView as ScrollView } from '../FormScrollView';
 import { FormField } from '../formFields';
 import { useFormDraft } from '../formDrafts';
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import {
   ApiError,
   type BusinessApi,
@@ -43,6 +44,7 @@ import { BreakForm, HoursRow } from './HoursRow';
 import { MonthCalendar } from './MonthCalendar';
 import { salonSelectionKey, type SalonChoice } from './SalonsScreen';
 import { StaffProfileSection } from './StaffProfileSection';
+import { themedStyles } from '../theme';
 
 const scheduleReads = {
   hours: new SalonReadCache<WorkingHours>(),
@@ -631,7 +633,7 @@ export function ScheduleScreen(props: {
                 }}
                 style={[styles.tab, page === key && styles.tabOn]}
               >
-                <Text style={[styles.tabText, page === key && { color: colors.card }]}>
+                <Text style={[styles.tabText, page === key && { color: colors.onAccent }]}>
                   {label}
                 </Text>
               </Pressable>
@@ -883,7 +885,7 @@ export function ScheduleScreen(props: {
                     <View style={styles.dayRow}>
                       <Text style={styles.dayName}>{title}</Text>
                       <Text style={o.intervals.length ? styles.value : styles.muted}>
-                        {o.intervals.length ? hoursInput(o.intervals) : s.dayOff}
+                        {o.intervals.length ? clockText(hoursInput(o.intervals)) : s.dayOff}
                       </Text>
                     </View>
                     {/* Task 335: the date gets the usual weekly hours back. */}
@@ -1038,7 +1040,7 @@ export function ScheduleScreen(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   page: { flex: 1 },
   footer: { padding: 12, backgroundColor: colors.card },
   weekCard: {
@@ -1064,7 +1066,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: 10,
   },
-  tabOn: { backgroundColor: colors.ink },
+  tabOn: { backgroundColor: colors.accent },
   tabText: { fontSize: 15, fontWeight: '600', textAlign: 'center', color: colors.ink },
   calendar: {
     padding: 8,
@@ -1102,4 +1104,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     color: colors.ink,
   },
-});
+}));

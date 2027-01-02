@@ -1,7 +1,7 @@
 {
   "ios": {
-    "NSLocationWhenInUseUsageDescription": "L'application trouve le salon sur la carte grâce à son adresse.",
+    "NSLocationWhenInUseUsageDescription": "L’application trouve le salon sur la carte grâce à son adresse.",
     "NSCameraUsageDescription": "Scannez les codes-barres des produits et les codes QR lors du retrait des commandes.",
-    "NSPhotoLibraryUsageDescription": "Choisissez des photos pour la page de réservation, les profils de l'équipe, les portfolios, les prestations, les produits et la carte des boissons."
+    "NSPhotoLibraryUsageDescription": "Choisissez des photos pour la page de réservation, les profils de l’équipe, les portfolios, les prestations, les produits et la carte des boissons."
   }
 }

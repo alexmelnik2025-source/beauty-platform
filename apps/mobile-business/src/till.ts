@@ -31,7 +31,8 @@ function closingPayments(
   )
     return null;
   const rows: TillPayment[] = [];
-  const cash = close.visitsCashGrosze + close.vouchersCashGrosze;
+  // Sales tax (USA) is in the drawer but is not the salon's money.
+  const cash = close.visitsCashGrosze + close.vouchersCashGrosze - (close.salesTaxCashGrosze ?? 0);
   if (cash > 0 || payments.some((row) => row.method === 'cash')) {
     rows.push({ method: 'cash', revenueGrosze: cash });
   }
@@ -41,7 +42,10 @@ function closingPayments(
       !['card', 'blik', 'transfer', 'other'].includes(row.method)
     )
       return null;
-    rows.push({ method: row.method, revenueGrosze: row.totalGrosze });
+    rows.push({
+      method: row.method,
+      revenueGrosze: row.totalGrosze - (row.salesTaxGrosze ?? 0),
+    });
   }
   rows.sort((a, b) => b.revenueGrosze - a.revenueGrosze);
   const unknown = payments.find((row) => row.method === 'unknown');

@@ -1,6 +1,6 @@
 import { validRatePlan, type TeamRatesData, type RatePlan } from '../rateStepsApi';
 import { currencySign, moneyLocale } from '../money';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale } from '../api';
 import { percentText, stepExample, type StepDraft } from '../commissions';
 import { amountDigits } from '../day';
@@ -8,6 +8,7 @@ import { FormField } from '../formFields';
 import { fill } from '../i18n';
 import { Card, colors, Pressable } from '../ui';
 import { rateStepWords } from './rateStepWords';
+import { themedStyles } from '../theme';
 
 type Display = { locale: Locale; currency: string };
 export function money(amount: number, { locale, currency }: Display) {
@@ -194,7 +195,7 @@ export function RateSteps(
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   amounts: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 },
   label: { fontSize: 15, color: colors.ink, flexShrink: 1 },
@@ -202,7 +203,7 @@ const s = StyleSheet.create({
   hint: { fontSize: 14, color: colors.muted, flexShrink: 1 },
   current: { fontSize: 34, fontWeight: '800', color: colors.ink },
   track: { height: 10, borderRadius: 5, backgroundColor: colors.soft, marginTop: 8 },
-  fill: { height: 10, borderRadius: 5, backgroundColor: colors.ink },
+  fill: { height: 10, borderRadius: 5, backgroundColor: colors.accent },
   input: {
     minHeight: 46,
     borderColor: colors.line,
@@ -250,7 +251,7 @@ const s = StyleSheet.create({
     borderColor: colors.line,
   },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line },
-  checked: { borderColor: colors.ink, borderWidth: 7 },
+  checked: { borderColor: colors.accent, borderWidth: 7 },
   example: {
     backgroundColor: colors.background,
     padding: 12,
@@ -258,4 +259,4 @@ const s = StyleSheet.create({
     fontSize: 15,
     color: colors.ink,
   },
-});
+}));

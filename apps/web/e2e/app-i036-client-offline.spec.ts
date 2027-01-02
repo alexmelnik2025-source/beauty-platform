@@ -31,6 +31,7 @@ test('one connection alert for two unavailable visit photos, with independent re
         addressLine: 'Testowa 1',
         city: 'Warszawa',
         postalCode: '00-001',
+        state: null,
         phone: null,
       },
       changeableUntil: date + 'T09:00:00Z',

@@ -1,10 +1,12 @@
+import { CheckoutInfo } from './CheckoutInfo';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import type { Locale, MarketBasket } from '../../api';
 import { useMarketPrice } from '../../clientMarket';
 import { fill, type Dictionary } from '../../i18n';
 import { acceptedText, basketParts } from '../../locales/basketParts';
 import { basketWords } from '../../locales/basketWords';
+import { salonAddress } from '../../format';
 import { baseName, cartText, marketText } from '../../shop';
 import { Button, colors, Pressable } from '../../ui';
 import { PickupPicker } from '../PickupTime';
@@ -12,6 +14,7 @@ import { useLargeText } from '../useLargeText';
 import { pickupMoment, TimeRow } from './BasketFooter';
 import { ProductPhoto } from './ProductCard';
 import type { SharedBasketView } from './useSharedBasket';
+import { themedStyles } from '../../theme';
 
 type Copy = { locale: Locale; t: Dictionary };
 type Reason = MarketBasket['unavailable'][number]['reason'];
@@ -211,7 +214,7 @@ export function SharedParts({
           key={part.salon.slug}
           locale={locale}
           salon={part.salon.name}
-          address={[part.salon.addressLine, part.salon.city].filter(Boolean).join(', ')}
+          address={salonAddress(part.salon)}
           busy={ordering}
           due={single ? undefined : price(part.subtotalGrosze)}
           lines={part.items.map((item) => ({
@@ -235,6 +238,7 @@ export function SharedParts({
           }))}
         >
           <Pickup part={part} shared={shared} locale={locale} t={t} />
+          <CheckoutInfo locale={locale} items={part.items} />
         </PartCard>
       ))}
       {basket.unavailable.length > 0 && (
@@ -331,8 +335,7 @@ export function AcceptedOrder({
   );
 }
 
-const quiet = '#f1f1ef';
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   card: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -346,11 +349,11 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  letter: { color: colors.card, fontWeight: '700', fontSize: 15 },
+  letter: { color: colors.onAccent, fontWeight: '700', fontSize: 15 },
   name: { fontSize: 15.5, fontWeight: '700', color: colors.ink },
   small: { fontSize: 13, color: colors.muted },
   line: {
@@ -372,7 +375,7 @@ const styles = StyleSheet.create({
     top: 4,
     bottom: 4,
     borderRadius: 18,
-    backgroundColor: quiet,
+    backgroundColor: colors.quiet,
   },
   step: { justifyContent: 'center', alignItems: 'center' },
   symbol: { fontSize: 19, color: colors.ink },
@@ -389,4 +392,4 @@ const styles = StyleSheet.create({
   label: { flexShrink: 1, fontSize: 15, color: colors.muted },
   value: { fontSize: 15, fontWeight: '700', color: colors.ink },
   divider: { borderTopWidth: 1, borderColor: colors.soft, marginTop: 12 },
-});
+}));

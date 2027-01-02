@@ -3,7 +3,7 @@ import type { BusinessApi, LocationCountry, Locale } from './api';
 import { byCountryName, countryName } from './country';
 
 export const SalonCurrencyContext = createContext<
-  ((locationId: string, currency: string) => void) | null
+  ((locationId: string, currency: string, country?: string) => void) | null
 >(null);
 
 // Dropping a broken row could make the form auto-select the only remaining country.

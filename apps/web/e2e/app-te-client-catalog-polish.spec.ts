@@ -4,6 +4,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const empty = {
   items: [],
@@ -37,6 +38,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => app?.server.close());
 test.beforeEach(async ({ page }) => {
+  await mockSalonNames(page);
   await page.route('**/v1/public/shop/products?*', (route) => route.fulfill({ json: empty }));
   await page.route('**/v1/public/locations/te/free-today', (route) =>
     route.fulfill({ json: { staffIds: [] } }),
@@ -83,7 +85,7 @@ for (const locale of ['pl', 'ru'] as const) {
         const field = page.getByRole('searchbox', { name: t.catalog.search });
         await checkControl(field);
         await checkControl(button(catalogFilters[locale].filters));
-        await field.fill('xyz');
+        await searchFor(field, 'xyz');
         const clear = button(t.catalog.clearLanguages);
         await checkControl(clear);
         await expect(page.getByText(t.catalog.noMatch, { exact: true })).toBeVisible();
@@ -94,7 +96,7 @@ for (const locale of ['pl', 'ru'] as const) {
         await expect(field).toBeFocused();
         await page.setViewportSize({ width, height: 350 });
         await expect(field).toBeInViewport({ ratio: 1 });
-        await field.fill('Magnolia');
+        await searchFor(field, 'Magnolia');
         await expect(page.getByRole('alert')).toHaveText(t.error.network);
         await checkControl(button(t.retry));
         await button(t.retry).click();

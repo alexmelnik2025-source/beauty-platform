@@ -180,6 +180,7 @@ export function dayReport(day: {
     payments: payments(lines),
     servicesGrosze: of('service'),
     productsGrosze: of('product'),
+    ...(summary.salesTaxGrosze !== undefined ? { salesTaxGrosze: summary.salesTaxGrosze } : {}),
     commissionGrosze: total(staff.map((person) => person.commissionGrosze)),
     staff,
     sale: nobody.length

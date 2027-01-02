@@ -1,9 +1,10 @@
 import { useContext, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import type { BusinessApi } from '../api';
 import { colors, Pressable } from '../ui';
 import { OrdersBusy } from './ShippingOrderRow';
 import { OrderPhoto } from './OrderSheet';
+import { themedStyles } from '../theme';
 
 export function OrderTab({
   label,
@@ -236,7 +237,7 @@ export function OrderCard({
     </View>
   );
 }
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   tab: {
     flex: 1,
     minHeight: 44,
@@ -291,7 +292,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     maxWidth: '100%',
     justifyContent: 'center',
-    backgroundColor: colors.ink,
+    backgroundColor: colors.accent,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -300,7 +301,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     fontSize: 16,
     fontWeight: '700',
-    color: colors.card,
+    color: colors.onAccent,
     textAlign: 'center',
   },
-});
+}));

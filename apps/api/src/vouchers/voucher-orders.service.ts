@@ -1,3 +1,5 @@
+import { notSignedIn } from '../client/client-session';
+import { retryDeadlock } from '../common/serializable';
 import { randomInt } from 'node:crypto';
 import { safeError } from '../common/safe-error';
 import {
@@ -34,6 +36,7 @@ import {
   type VoucherSalonListResponse,
   type VoucherSettingsResponse,
 } from './voucher-orders.schemas';
+import { neverExpires } from './us-gift-cards';
 import { VouchersService } from './vouchers.service';
 
 type Tx = Prisma.TransactionClient;
@@ -181,7 +184,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
   ): Promise<VoucherOrderResponse> {
     const location = await this.access.writable(m, locationId, 'sellVouchers');
     const paid = await this.vouchers.withNewCode((code) =>
-      this.prisma.$transaction(async (tx) => {
+      retryDeadlock(this.prisma, async (tx) => {
         await this.lock(tx, { id: orderId, locationId });
         const order = await tx.giftVoucherOrder.findUniqueOrThrow({ where: { id: orderId } });
         // The wait for the lock may have crossed midnight or the last moment of the order.
@@ -196,7 +199,9 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
           locationId,
           userId,
           amountGrosze: order.amountGrosze,
-          validUntil: validThrough(localToday(now.getTime(), location.timezone)),
+          validUntil: neverExpires(location)
+            ? null
+            : validThrough(localToday(now.getTime(), location.timezone)),
           recipient: order.buyerName,
           paymentMethod: input.paymentMethod,
           personId: order.personId,
@@ -221,6 +226,8 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
             amountGrosze: paid.amountGrosze,
             currency: location.currency,
             gift: paid.gift,
+            timeZone: location.timezone,
+            neverExpires: neverExpires(location),
           }),
       });
     }
@@ -262,6 +269,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
           name: true,
           city: true,
           currency: true,
+          country: true,
           giftVoucherSettings: true,
           reviewSettings: { select: { enabled: true } },
         },
@@ -280,7 +288,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
     const starsOf = new Map(stars.map((row) => [row.locationId, row._avg.rating]));
     const beenTo = new Set(been.map((l) => l.id));
     return {
-      items: rows.map(({ id, slug, name, city, currency, giftVoucherSettings }) => {
+      items: rows.map(({ id, slug, name, city, currency, country, giftVoucherSettings }) => {
         const rating = starsOf.get(id);
         return {
           slug,
@@ -289,7 +297,7 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
           currency,
           visited: beenTo.has(id),
           rating: rating == null ? null : Math.round(rating * 10) / 10,
-          offer: voucherOffer(giftVoucherSettings)!,
+          offer: voucherOffer(giftVoucherSettings, { country })!,
         };
       }),
     };
@@ -301,12 +309,15 @@ export class VoucherOrdersService implements OnModuleInit, OnModuleDestroy {
   ): Promise<ClientVoucherOrderResponse> {
     const order = await this.prisma.$transaction(async (tx) => {
       // One order of this client at a time, so the limit below cannot be passed by two at once.
-      await tx.$queryRaw`SELECT id FROM person WHERE id = ${client.personId}::uuid FOR UPDATE`;
+      const account = await tx.$queryRaw<unknown[]>`
+        SELECT id FROM person WHERE id = ${client.personId}::uuid FOR UPDATE`;
+      // Deleted after the request was let in.
+      if (!account.length) throw notSignedIn();
       const location = await tx.location.findFirst({
         where: { slug: input.slug.toLowerCase(), onlineBookingEnabled: true },
         include: { giftVoucherSettings: true },
       });
-      const offer = voucherOffer(location?.giftVoucherSettings);
+      const offer = location && voucherOffer(location.giftVoucherSettings, location);
       if (!location || !offer) throw notFound('Salon');
       const { amountGrosze } = input;
       if (
