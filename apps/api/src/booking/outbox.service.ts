@@ -50,7 +50,7 @@ import {
 } from '../waitlist/waitlist-outbox';
 import { membershipPermissions } from '../organizations/permissions';
 import { PrismaService } from '../prisma/prisma.service';
-import { addDays, localToday, zonedToInstant } from '../scheduling/time';
+import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import {
   formatPrice,
   formatWhen,
@@ -812,6 +812,10 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       return null;
 
     if (kind === 'client_reminder') {
+      // A retry or queue delay can cross into quiet hours after scheduling.
+      const now = Date.now();
+      const { minute } = instantToLocal(now, appointment.location.timezone);
+      if (minute < 8 * 60 || minute >= 21 * 60) return null;
       const stillValid =
         (firstReminder
           ? appointment.location.reminderDaysBefore
@@ -824,7 +828,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         (row.payload.startAt !== undefined
           ? appointment.startAt.getTime() === row.payload.startAt
           : appointment.version === row.payload.version) &&
-        appointment.startAt.getTime() > Date.now();
+        appointment.startAt.getTime() > now;
       if (!stillValid) return null;
     }
     // Task 623: a confirmation or new time delayed by retries is not sent for a visit that was

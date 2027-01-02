@@ -343,19 +343,19 @@ describe('one gift a year, whatever the setting becomes', () => {
     expect(await on('2031-01-05')).toBe(1);
   });
 
-  it('29 February: a year without it is greeted for 1 March — 7 days before that is 22 February', async () => {
+  it('29 February: the early gift goes on 21 February in a common year and 22 February in a leap year', async () => {
     await settings({ birthdayEnabled: true, birthdaySendDaysBefore: 7, birthdayValidityDays: 5 });
     await card('02-29');
-    expect(await on('2027-02-21')).toBe(0);
-    expect(await on('2027-02-22')).toBe(1);
+    expect(await on('2027-02-21')).toBe(1);
+    expect(await on('2027-02-22')).toBe(0);
     expect(await gifts()).toMatchObject([
-      { payload: { date: '2027-02-22', birthday: '2027-03-01' } },
+      { payload: { date: '2027-02-21', birthday: '2027-02-28' } },
     ]);
     expect((await ctx.prisma.loyaltyCoupon.findFirstOrThrow()).expiresAt).toEqual(
-      at('2027-03-06', 0, TZ),
+      at('2027-03-05', 0, TZ),
     );
     for (const date of ['2027-02-28', '2027-03-01']) expect(await on(date)).toBe(0);
-    // A leap year: 29 February itself, so 22 February again.
+    // A leap year: 29 February itself, so 22 February.
     expect(await on('2028-02-21')).toBe(0);
     expect(await on('2028-02-22')).toBe(1);
     expect((await gifts())[1]).toMatchObject({

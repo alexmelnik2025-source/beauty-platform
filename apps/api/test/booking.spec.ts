@@ -1,5 +1,6 @@
 import type { Response, Test } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { drainNow } from './audit-notif-helpers';
 import { timesFor } from '../src/booking/appointment-writer';
 import { AutoCompleteService } from '../src/booking/auto-complete.service';
 import { OutboxService, SimulatedCrash } from '../src/booking/outbox.service';
@@ -161,7 +162,7 @@ describe('online booking: hold → code → confirm', () => {
     expect(appointment.holdContact).toBeNull();
     expect(appointment.events.map((e) => e.type)).toEqual(['confirmed']);
 
-    // The email queue: confirmation + salon now, hour reminder 3 h before the visit.
+    // The email queue: confirmation + salon now, 07:00 reminder moved to the previous evening.
     await outbox.drain();
     const toClient = ctx.mail.allTo(CLIENT.email).map((m) => m.subject);
     expect(toClient).toEqual(
@@ -174,7 +175,7 @@ describe('online booking: hold → code → confirm', () => {
       where: { type: 'client_reminder' },
     });
     expect(reminder.status).toBe('pending');
-    expect(reminder.nextAttemptAt.getTime()).toBe(Date.parse(at(day, 10)) - 3 * 3600_000);
+    expect(reminder.nextAttemptAt.getTime()).toBe(Date.parse(at(addDays(day, -1), 20)));
 
     // The salon sees it in the calendar.
     const calendar = await ctx
@@ -1021,8 +1022,7 @@ describe('client manages the appointment via the link', () => {
     expect(await publicTimes()).toContain('10:00');
     expect(await publicTimes()).not.toContain('14:00');
 
-    await makeQueueDue();
-    await outbox.drain();
+    await drainNow(ctx, 12);
     const reminders = await ctx.prisma.notificationOutbox.findMany({
       where: { type: 'client_reminder' },
       orderBy: { createdAt: 'asc' },

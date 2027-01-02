@@ -8,6 +8,7 @@ import {
   createTestApp,
   expectError,
   LEGAL_TEXTS,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -51,22 +52,7 @@ beforeEach(async () => {
   const org = await createOrgWithLocation(ctx, owner, 'Barber');
   slug = org.slug;
   base = `/v1/organizations/${org.orgId}/locations/${org.locationId}`;
-  serviceId = (
-    await ctx
-      .http()
-      .post(`${base}/services`)
-      .set(owner.auth)
-      .send({ name: 'Strzyżenie', durationMinutes: 30, priceGrosze: 8000 })
-      .expect(201)
-  ).body.id;
-  staffId = (
-    await ctx
-      .http()
-      .post(`${base}/staff`)
-      .set(owner.auth)
-      .send({ displayName: 'Kasia', serviceIds: [serviceId] })
-      .expect(201)
-  ).body.id;
+  ({ serviceId, staffId } = await createServiceAndStaff(base));
   await ctx
     .http()
     .put(`${base}/staff/${staffId}/working-hours`)
@@ -81,6 +67,26 @@ beforeEach(async () => {
   await settings({ onlineBookingEnabled: true, ...LEGAL_TEXTS });
   day = addDays(localToday(Date.now(), TZ), 3);
 });
+
+async function createServiceAndStaff(base: string) {
+  const serviceId = (
+    await ctx
+      .http()
+      .post(`${base}/services`)
+      .set(owner.auth)
+      .send({ name: 'Strzyżenie', durationMinutes: 30, priceGrosze: 8000 })
+      .expect(201)
+  ).body.id;
+  const staffId = (
+    await ctx
+      .http()
+      .post(`${base}/staff`)
+      .set(owner.auth)
+      .send({ displayName: 'Kasia', serviceIds: [serviceId] })
+      .expect(201)
+  ).body.id;
+  return { serviceId, staffId };
+}
 
 async function settings(changes: object, status = 200) {
   const loc = await ctx.http().get(base).set(owner.auth);
@@ -197,6 +203,52 @@ describe('"time for your next visit"', () => {
     await tookPlace(last, 29, 'completed');
     await book(14); // Anna has booked again
     expect(await reminders.run()).toBe(0);
+  });
+
+  it('checks bookings at another branch both when queuing and before sending', async () => {
+    await settings({ rebookReminderDays: 28 });
+    const id = await book(10);
+    await tookPlace(id, 29, 'completed');
+    const { location } = await ctx.prisma.appointment.findUniqueOrThrow({
+      where: { id },
+      include: { location: true },
+    });
+    const locations = `/v1/organizations/${location.organizationId}/locations`;
+    const branch = await ctx.http().post(locations).set(owner.auth).send(LOCATION).expect(201);
+    const branchBase = `${locations}/${branch.body.id}`;
+    const { name, phone, email } = ANNA;
+    const bookElsewhere = async (target: string) => {
+      const ids = await createServiceAndStaff(target);
+      const visit = await ctx
+        .http()
+        .post(`${target}/appointments`)
+        .set(owner.auth)
+        .send({
+          ...ids,
+          start: new Date(zonedToInstant(day, 12 * 60, TZ)).toISOString(),
+          allowOutsideHours: true,
+          customer: { name, phone, email },
+        })
+        .expect(201);
+      return visit.body.id as string;
+    };
+    const next = await bookElsewhere(branchBase);
+    expect(await reminders.run()).toBe(0);
+    expect(await queued()).toBe(0);
+    await ctx.prisma.appointment.update({ where: { id: next }, data: { status: 'cancelled' } });
+    const other = await createOrgWithLocation(ctx, owner, 'Other');
+    await bookElsewhere(`/v1/organizations/${other.orgId}/locations/${other.locationId}`);
+    expect(await reminders.run()).toBe(1);
+    await ctx.prisma.appointment.update({ where: { id: next }, data: { status: 'confirmed' } });
+    await ctx.app.get(OutboxService).drain();
+    expect(
+      await ctx.prisma.notificationOutbox.findFirstOrThrow({
+        where: { type: 'rebook_reminder' },
+      }),
+    ).toMatchObject({ status: 'skipped' });
+    expect(ctx.mail.allTo(ANNA.email).some((m) => m.subject.includes('pora na kolejną'))).toBe(
+      false,
+    );
   });
 
   it('a queued email does not go when the client has booked meanwhile', async () => {
@@ -426,7 +478,8 @@ describe('birthday and follow-up campaigns', () => {
       .expect(200);
     expect(preview.body.text).toContain('22%');
     expect(await ctx.prisma.loyaltyCoupon.count()).toBe(0);
-    expect(await reminders.run(local(`${year - 1}-02-28`, 9))).toBe(0);
+    expect(await reminders.run(local(`${year - 1}-02-28`, 9))).toBe(1);
+    expect(await reminders.run(local(`${year - 1}-03-01`, 9))).toBe(0);
     expect(await reminders.run(local(date, 0))).toBe(0);
     expect(await reminders.run(local(date, 8))).toBe(0);
     expect(await reminders.run(morning)).toBe(1);

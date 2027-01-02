@@ -176,7 +176,7 @@ describe('N-MKT after the visit', () => {
     expect(onTime?.[0]?.text).toMatch(/\/u\//);
   });
 
-  it('N-MKT-06: birthday on 29 February — in a non-leap year the e-mail goes once, on 1 March (finding NB-4, owner 08.12)', async () => {
+  it('N-MKT-06: birthday on 29 February — in a non-leap year the e-mail goes once, on 28 February (N79)', async () => {
     await settings({ birthdayEnabled: true });
     const visit = await pastVisit(30 * DAY);
     await ctx.prisma.customer.update({
@@ -184,10 +184,8 @@ describe('N-MKT after the visit', () => {
       data: { birthday: '02-29' },
     });
     const job = ctx.app.get(RebookReminderService);
-    let queued = 0;
-    for (const day of ['2027-02-28', '2027-03-01'])
-      queued += await job.run(new Date(`${day}T09:00:00Z`)); // 10:00 CET
-    expect(queued).toBe(1);
+    expect(await job.run(new Date('2027-02-28T09:00:00Z'))).toBe(1);
+    expect(await job.run(new Date('2027-03-01T09:00:00Z'))).toBe(0);
   });
 });
 

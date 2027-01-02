@@ -1,3 +1,4 @@
+import { atSalonHour } from './audit-notif-helpers';
 import { clientResponse } from './client-contract';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClientPushService } from '../src/client-push/client-push.service';
@@ -356,6 +357,18 @@ describe('push with the client emails', () => {
     expect(pl!.body).not.toContain('+48');
   });
 
+  it('skips both reminder pushes and emails during quiet hours without blocking confirmation', async () => {
+    await register(await signIn(), { token: TOKEN, platform: 'ios' });
+    const id = await book(10);
+    await enqueue('client_reminder_days', id);
+    await enqueue('client_reminder', id);
+    await atSalonHour(21, drain);
+    expect(ctx.clientPush.to(TOKEN).map((message) => message.data.type)).toEqual([
+      'client_confirmation',
+    ]);
+    expect(ctx.mail.allTo(ANNA).some((m) => m.subject.includes('Przypomnienie'))).toBe(false);
+  });
+
   it('sends a push for each kind of client email', async () => {
     const anna = await signIn();
     await register(anna, { token: TOKEN, platform: 'ios' });
@@ -379,7 +392,7 @@ describe('push with the client emails', () => {
     await enqueue('client_reminder', id, { startAt: visit.startAt.getTime() });
     await enqueue('client_rescheduled', id);
     await enqueue('client_changed', id, { change: { before, after } });
-    await drain();
+    await atSalonHour(12, drain);
     await ctx
       .http()
       .post(`${base}/appointments/${id}/cancel`)
@@ -413,7 +426,7 @@ describe('push with the client emails', () => {
     ctx.clientPush.clear();
     // A reminder for a time the visit no longer has: neither email nor push.
     await enqueue('client_reminder', id, { startAt: 1 });
-    await drain();
+    await atSalonHour(12, drain);
     expect(ctx.clientPush.sent).toHaveLength(0);
 
     // The email provider fails: the push goes once, the email is retried.

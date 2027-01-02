@@ -395,7 +395,7 @@ export class OrganizationsService {
           ['reminderDaysBefore', 'client_reminder_days'],
           ['reminderHoursBefore', 'client_reminder'],
         ] as const) {
-          if (before && before[field] !== after[field]) {
+          if (before && (before[field] !== after[field] || before.timezone !== after.timezone)) {
             await tx.$executeRaw`UPDATE notification_outbox q SET status = 'skipped'
               FROM appointment a WHERE a.location_id = ${locationId}::uuid AND a.start_at > now()
                 AND q.payload->>'appointmentId' = a.id::text AND q.type = ${stage}
