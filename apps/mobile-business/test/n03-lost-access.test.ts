@@ -88,6 +88,9 @@ const catalog = vi.fn(async () => Response.json({ me: { role, permissions: grant
 const drafts = (location = 'one', org = 'org', user = 'user') =>
   restoreSalonDrafts(user, org, location);
 const note = 'newVisit.note';
+/** The server always says why with its code. */
+const refusal = (status: number) =>
+  Response.json({ error: { code: status === 404 ? 'NOT_FOUND' : 'FORBIDDEN' } }, { status });
 
 beforeEach(() => {
   role = 'staff';
@@ -120,18 +123,14 @@ beforeEach(() => {
       });
     if (path.endsWith('/other/locations')) return Response.json([{ id: 'one' }]);
     if (path.endsWith('/org/locations'))
-      return Response.json(
-        locations.map((id) => ({ id })),
-        { status: listStatus },
-      );
+      return listStatus === 200
+        ? Response.json(locations.map((id) => ({ id })))
+        : refusal(listStatus);
     if (path.endsWith('/org/permissions') && init.method === 'GET') {
       if (membership === 200) return catalog();
-      return Response.json({}, { status: membership });
+      return refusal(membership);
     }
-    return Response.json(
-      { error: { code: denied === 404 ? 'NOT_FOUND' : 'FORBIDDEN' } },
-      { status: denied },
-    );
+    return refusal(denied);
   });
   vi.stubGlobal('window', Object.assign(new EventTarget(), { HTMLIFrameElement: class {} }));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -265,6 +264,18 @@ it('does not erase drafts if the access check fails temporarily', async () => {
   expect((await drafts()).get(note)?.value).toBe('orgone');
 });
 
+it('does not take a 404 of a proxy, without the code of our server, for lost access', async () => {
+  const { api, salon } = await launch();
+  catalog.mockResolvedValue(new Response('', { status: 404 }));
+  await act(async () => {
+    await expect(api.permissions('org')).rejects.toMatchObject({ status: 404 });
+    resume('active');
+  });
+  expect(day?.salon).toBe(salon);
+  expect((await drafts()).get(note)?.value).toBe('orgone');
+  catalog.mockImplementation(async () => Response.json({ me: { role, permissions: grants } }));
+});
+
 it('reconciles drafts when a location disappeared while the app was closed', async () => {
   await launch();
   locations = ['two'];
@@ -281,7 +292,7 @@ it('honours a denied membership even if loading locations fails first', async ()
   catalog.mockReturnValueOnce(response.promise);
   await act(async () => resume('active'));
   expect(day).toBeDefined();
-  await act(async () => response.resolve(Response.json({}, { status: 404 })));
+  await act(async () => response.resolve(refusal(404)));
   expect(day).toBeUndefined();
   expect((await drafts()).snapshot().size).toBe(0);
 });
