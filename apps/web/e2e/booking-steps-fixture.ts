@@ -7,9 +7,10 @@ export async function mockBookingSteps(
   time = '11:00',
   wishQuestions: ClientAppointment['wishQuestions'] = { note: true, mood: true, drinks: [] },
   wishPhotos = false,
+  locale = 'pl',
 ) {
   await page.route('**/v1/**', (r) => r.fulfill({ json: { items: [], salons: [] } }));
-  await mockBookingAccount(page);
+  await mockBookingAccount(page, locale);
   const serviceId = 'aaaaaaaa-aaaa-4444-8888-aaaaaaaaaaaa';
   const date = '2027-01-12';
   const service = {
@@ -69,5 +70,10 @@ export async function mockBookingSteps(
       },
     }),
   );
-  return { path: '/pl/b/studio-nz?service=' + serviceId, slot, service, staff: staff[0]! };
+  return {
+    path: '/' + locale + '/b/studio-nz?service=' + serviceId,
+    slot,
+    service,
+    staff: staff[0]!,
+  };
 }

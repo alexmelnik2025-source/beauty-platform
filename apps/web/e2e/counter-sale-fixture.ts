@@ -225,5 +225,5 @@ export async function counterSalon(
     }
     return route.fallback();
   });
-  return { products, sales, atVisit, undone, refusals };
+  return { products, sales, atVisit, undone, refusals, visit };
 }
