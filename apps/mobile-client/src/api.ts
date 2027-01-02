@@ -105,6 +105,7 @@ export type MarketChoice = NonNullable<MarketProfile['selection']>;
 export type MarketCountry = MarketProfile['countries'][number];
 /** What a promo code makes of the price of a held time (services only). */
 export type PromoQuote = components['schemas']['PromoQuote'];
+export type NearestTime = components['schemas']['PublicNearestTime'];
 export type TimeAlternatives = components['schemas']['TimeAlternatives'];
 export type ShopList = components['schemas']['PublicShopList'];
 export type ShopProduct = components['schemas']['PublicShopProduct'];
@@ -1200,6 +1201,14 @@ export class ClientApi {
   freeToday(slug: string, options?: PublicReadOptions): Promise<PublicFreeToday> {
     return this.cachedPublic<PublicFreeToday>(
       `/v1/public/locations/${encodeURIComponent(slug)}/free-today`,
+      options,
+    );
+  }
+
+  /** The salon's nearest free time, for the service booked there most; `nearest: null` = none. */
+  nearestTime(slug: string, options?: PublicReadOptions): Promise<NearestTime> {
+    return this.cachedPublic<NearestTime>(
+      `/v1/public/locations/${encodeURIComponent(slug)}/nearest-time`,
       options,
     );
   }

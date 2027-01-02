@@ -1,6 +1,6 @@
 import { useSingleTap } from './profile/useSingleTap';
 import { useLargeText } from './useLargeText';
-import { memo, useCallback, useId, useLayoutEffect, useRef } from 'react';
+import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { Locale, PublicLocation } from '../api';
 import { withTax } from '../clientTax';
@@ -100,9 +100,36 @@ const ServiceRow = memo(function ServiceRow({
           <Text style={styles.actionText}>{t.salon.bookService}</Text>
         </View>
       </Pressable>
+      {s.description?.trim() ? <About text={s.description.trim()} name={s.name} /> : null}
     </View>
   );
 });
+
+/** Longer than about two lines at 320 px: folded until the client asks. */
+const SHORT_ABOUT = 90;
+
+/** The salon's own description of the service, under the card: tapping it does not book. */
+function About({ text, name }: { text: string; name: string }) {
+  const styles = useBranded(sheet);
+  const [open, setOpen] = useState(false);
+  if (text.length <= SHORT_ABOUT) return <Text style={styles.about}>{text}</Text>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${name}. ${text}`}
+      aria-expanded={open}
+      onPress={() => setOpen(!open)}
+      style={styles.more}
+    >
+      <Text numberOfLines={open ? undefined : 2} style={[styles.about, { flex: 1 }]}>
+        {text}
+      </Text>
+      <Text aria-hidden style={styles.small}>
+        {open ? '⌃' : '⌄'}
+      </Text>
+    </Pressable>
+  );
+}
 
 const sheet = themedStyles(() => ({
   serviceCard: {
@@ -123,5 +150,7 @@ const sheet = themedStyles(() => ({
   },
   actionText: { textAlign: 'center', color: colors.onAccent, fontWeight: '700' },
   small: { color: colors.muted, fontSize: 14 },
+  about: { color: colors.muted, fontSize: 14, lineHeight: undefined },
+  more: { flexDirection: 'row', gap: 8, minHeight: 44, alignItems: 'center' },
   body: { color: colors.ink, fontSize: 15, lineHeight: 21 },
 }));

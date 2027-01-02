@@ -76,10 +76,10 @@ export const guestWords: Record<Locale, GuestWords> = {
   },
   es: {
     lastStep: 'Último paso',
-    enterCode: 'Introduce el código',
+    enterCode: 'Escribe el código',
     codeByEmail: 'Te enviaremos un código por correo. No hace falta contraseña.',
     resendIn: 'Enviar de nuevo en {time}',
-    codeBooks: 'Al introducir el código, la cita queda reservada. No hay que pulsar nada más.',
+    codeBooks: 'Al escribir el código, la cita queda reservada. No hay que pulsar nada más.',
   },
   it: {
     lastStep: 'Ultimo passaggio',
