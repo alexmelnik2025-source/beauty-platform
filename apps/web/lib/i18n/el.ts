@@ -573,6 +573,7 @@ export const el: Dict = {
   },
   artist: {
     nearest: 'Πλησιέστερες ώρες',
+    noTimes: 'δεν υπάρχουν ελεύθερες ώρες έως: {date}',
     speaks: 'Μιλάει: {languages}',
     works: 'Δουλειές',
     reviews: {

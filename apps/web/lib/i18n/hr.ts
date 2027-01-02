@@ -563,6 +563,7 @@ export const hr: Dict = {
   },
   artist: {
     nearest: 'Najbliži termini',
+    noTimes: 'nema slobodnih termina do: {date}',
     speaks: 'Govori: {languages}',
     works: 'Radovi',
     reviews: {

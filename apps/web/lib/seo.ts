@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import { artistPage, artistSummary, type ArtistView, type GoneView } from './artist';
+import { artistPage, artistSummary } from './artist';
 import { DICTIONARIES, fill, LOCALE_TAGS, LOCALES, type Locale } from './i18n/locales';
-import type { PublicLocation, PublicReviews } from './types';
+import type { PublicLocation, PublicReviews, SpecialistPage } from './types';
 
 /**
  * Search engines (task 130). Public pages (the salon catalogue and each salon's booking page)
@@ -121,34 +121,28 @@ export function salonMetadata(salon: PublicLocation, locale: Locale): Metadata {
   };
 }
 
-const specialtyOf = (artist: PublicLocation['staff'][number], locale: Locale) =>
+const specialtyOf = (profile: NonNullable<SpecialistPage['profile']>, locale: Locale) =>
   [
-    ...artist.specialties.map((code) => DICTIONARIES[locale].specialties.names[code]),
-    ...(artist.customSpecialty ? [artist.customSpecialty] : []),
+    ...profile.specialties.map((code) => DICTIONARIES[locale].specialties.names[code]),
+    ...(profile.customSpecialty ? [profile.customSpecialty] : []),
   ].join(', ');
 
 /** A specialist's page: in a shared link their name, what they do and their photo. */
-export function artistMetadata(view: ArtistView | GoneView, locale: Locale): Metadata {
-  const t = DICTIONARIES[locale];
-  const { salon } = view;
-  if (view.kind === 'gone') {
+export function artistMetadata(page: SpecialistPage, locale: Locale): Metadata {
+  const t = DICTIONARIES[locale].artist;
+  const { name, salon, profile } = page;
+  if (!profile) {
     // Not for search engines: this specialist is not here any more.
     return {
-      title: { absolute: fill(t.artist.gone, { name: view.artist.displayName }) },
-      description: fill(t.artist.goneLead, { salon: salon.name }),
+      title: { absolute: fill(t.gone, { name }) },
+      description: fill(t.goneLead, { salon: salon.name }),
       robots: { index: false, follow: true },
     };
   }
-  const { artist } = view;
-  const {
-    title,
-    description: own,
-    image,
-  } = artistSummary(salon, artist, specialtyOf(artist, locale));
-  const description =
-    own ?? fill(t.artist.description, { name: artist.displayName, salon: salon.name });
-  const path = artistPage(salon.slug, artist);
-  const images = image ? [{ url: `${siteUrl()}${image}`, alt: artist.displayName }] : [];
+  const { title, description: own, image } = artistSummary(page, specialtyOf(profile, locale));
+  const description = own ?? fill(t.description, { name, salon: salon.name });
+  const path = artistPage(salon.slug, page);
+  const images = image ? [{ url: `${siteUrl()}${image}`, alt: name }] : [];
   return {
     title: { absolute: title },
     description,
@@ -167,24 +161,25 @@ export function artistMetadata(view: ArtistView | GoneView, locale: Locale): Met
   };
 }
 
-/** schema.org data of a specialist: who they are, where they work, what can be booked. */
-export function artistJsonLd(view: ArtistView, locale: Locale): Record<string, unknown> {
-  const { salon, artist } = view;
-  const url = `${siteUrl()}/${locale}/${artistPage(salon.slug, artist)}`;
-  const specialty = specialtyOf(artist, locale);
-  const { image } = artistSummary(salon, artist, specialty);
+/** schema.org data of a specialist: who they are and where they work; null for one who left. */
+export function artistJsonLd(page: SpecialistPage, locale: Locale): Record<string, unknown> | null {
+  const { name, salon, profile } = page;
+  if (!profile) return null;
+  const url = `${siteUrl()}/${locale}/${artistPage(salon.slug, page)}`;
+  const specialty = specialtyOf(profile, locale);
+  const { image } = artistSummary(page, specialty);
   return {
     '@context': 'https://schema.org',
     '@type': 'ProfilePage',
     url,
     mainEntity: {
       '@type': 'Person',
-      name: artist.displayName,
+      name,
       url,
       ...(specialty ? { jobTitle: specialty } : {}),
-      ...(artist.bio?.trim() ? { description: artist.bio.trim() } : {}),
+      ...(profile.bio?.trim() ? { description: profile.bio.trim() } : {}),
       ...(image ? { image: `${siteUrl()}${image}` } : {}),
-      ...(artist.languages.length ? { knowsLanguage: artist.languages } : {}),
+      ...(profile.languages.length ? { knowsLanguage: profile.languages } : {}),
       worksFor: {
         '@type': 'BeautySalon',
         '@id': `${siteUrl()}/b/${salon.slug}#salon`,

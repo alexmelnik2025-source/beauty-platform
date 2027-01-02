@@ -561,6 +561,7 @@ export const fi: Dict = {
   },
   artist: {
     nearest: 'Lähimmät ajat',
+    noTimes: 'ei vapaita aikoja ennen päivää: {date}',
     speaks: 'Puhuu: {languages}',
     works: 'Työt',
     reviews: {

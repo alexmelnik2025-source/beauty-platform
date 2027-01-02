@@ -562,6 +562,7 @@ export const lt: Dict = {
   },
   artist: {
     nearest: 'Artimiausi laikai',
+    noTimes: 'nėra laisvų laikų iki: {date}',
     speaks: 'Kalba: {languages}',
     works: 'Darbai',
     reviews: {

@@ -1,65 +1,21 @@
-import type { PublicLocation } from './types';
+import type { SpecialistPage } from './types';
 
 /**
  * The public page of one specialist (owner 02.01.2027): /{locale}/b/{salon}/{specialist}, where a
- * specialist's own link and QR code lead. What the page needs is described here and read from the
- * server only in ./artist-data.ts.
+ * specialist's own link and QR code lead. It is read from the server only in ./artist-data.ts.
  */
-
-export type Artist = PublicLocation['staff'][number];
-type Service = PublicLocation['services'][number];
-
-/** The nearest free times of one service: a few starts of the first day that has any. */
-export interface NearestTimes {
-  service: Service;
-  /** YYYY-MM-DD at the salon. */
-  date: string;
-  times: { start: string; time: string; discountPercent: number | null }[];
-}
-
-/** Somebody to book with, and their nearest times. */
-export interface Bookable {
-  artist: Artist;
-  service: Service | undefined;
-  nearest: NearestTimes | null;
-}
-
 export interface ArtistView {
-  kind: 'artist';
-  salon: PublicLocation;
-  artist: Artist;
-  services: Service[];
-  /** null: no free time; undefined: it could not be read, the page simply does without it. */
-  nearest: NearestTimes | null | undefined;
-  /** Today at the salon when the page was made. */
-  today: string;
+  page: SpecialistPage;
+  brandColor: string | null;
 }
 
-/** A specialist who no longer takes bookings here: the salon's other specialists instead. */
-export interface GoneView {
-  kind: 'gone';
-  salon: PublicLocation;
-  /** The one who left: a booking from their old link still counts as coming from it. */
-  artist: { id: string; displayName: string };
-  others: Bookable[];
-  today: string;
-}
+export type FreeTime = SpecialistPage['times'][number];
 
 /** The address of a specialist's page after the language. */
-export const artistPage = (slug: string, artist: { id: string }) => `b/${slug}/${artist.id}`;
-
-/** How many times are offered on the page. */
-export const TIMES_SHOWN = 3;
-/** How far the page looks for a free time: as far as the booking does. */
-export const DAYS_AHEAD = 21;
-
-/** This specialist's own price and length of a service (tasks 62, 70). */
-export function ownOffer(artist: Artist, service: Service) {
-  const own = artist.prices.find((p) => p.serviceId === service.id);
-  return {
-    priceGrosze: own?.priceGrosze ?? service.priceGrosze,
-    durationMinutes: own?.durationMinutes ?? service.durationMinutes,
-  };
+export function artistPage(slug: string, who: { handle: string; staffId: string }): string {
+  // These two words are the salon's own pages there: such a specialist is opened by their id.
+  const taken = who.handle === 'privacy' || who.handle === 'regulamin';
+  return `b/${slug}/${taken ? who.staffId : who.handle}`;
 }
 
 /** "1 godz. 20 min", "1 hr 20 min": the length of a visit in the reader's own short units. */
@@ -118,11 +74,11 @@ export function opensArtistPage(query: PageQuery): string | null {
   return chosen ? null : staff.toLowerCase();
 }
 
-/** Title parts and description of the page for search engines and link previews. */
-export function artistSummary(salon: PublicLocation, artist: Artist, specialty: string) {
+/** Title, description and picture of the page for search engines and link previews. */
+export function artistSummary({ name, salon, profile }: SpecialistPage, specialty: string) {
   return {
-    title: [artist.displayName, specialty, salon.name].filter(Boolean).join(' · '),
-    description: artist.bio?.trim() ? shortText(artist.bio) : null,
-    image: artist.photoUrl ?? artist.portfolio?.[0]?.url ?? salon.photos[0]?.url ?? null,
+    title: [name, specialty, salon.name].filter(Boolean).join(' · '),
+    description: profile?.bio?.trim() ? shortText(profile.bio) : null,
+    image: profile?.photoUrl ?? profile?.works[0]?.url ?? salon.photoUrl,
   };
 }

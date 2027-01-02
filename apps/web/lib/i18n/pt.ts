@@ -565,6 +565,7 @@ export const pt: Dict = {
   },
   artist: {
     nearest: 'Próximos horários',
+    noTimes: 'sem horários livres até {date}',
     speaks: 'Fala: {languages}',
     works: 'Trabalhos',
     reviews: {

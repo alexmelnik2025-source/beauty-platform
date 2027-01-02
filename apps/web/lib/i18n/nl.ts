@@ -566,6 +566,7 @@ export const nl: Dict = {
   },
   artist: {
     nearest: 'Eerstvolgende tijden',
+    noTimes: 'geen vrije tijden tot en met {date}',
     speaks: 'Spreekt: {languages}',
     works: 'Werk',
     reviews: {

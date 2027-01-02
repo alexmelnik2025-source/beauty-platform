@@ -1018,6 +1018,7 @@ export const uk: Dict = {
   },
   artist: {
     nearest: 'Найближчий час',
+    noTimes: 'немає вільного часу до: {date}',
     speaks: 'Говорить: {languages}',
     works: 'Роботи',
     reviews: {

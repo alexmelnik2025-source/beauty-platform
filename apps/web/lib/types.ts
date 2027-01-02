@@ -183,6 +183,7 @@ export type {
   ClientWaitlistOffer,
   PublicFreeToday,
   PublicLocation,
+  SpecialistPage,
   PublicSalon,
   PublicSalonDirectory,
   PublicGiftVoucher,

@@ -20,6 +20,8 @@ export type Currency = NonNullable<
 
 /** The salon page for clients (`GET /v1/public/locations/{slug}`). */
 export type PublicLocation = Schemas['PublicLocation'];
+/** Owner 02.01.2027: one specialist's own page (`GET …/specialists/{handle}`). */
+export type SpecialistPage = Schemas['SpecialistPage'];
 export type PublicFreeToday = Schemas['PublicFreeToday'];
 /** Booking terms and privacy policy of a salon (`GET …/legal`). */
 export type PublicLegalTexts = Schemas['PublicLegalTexts'];

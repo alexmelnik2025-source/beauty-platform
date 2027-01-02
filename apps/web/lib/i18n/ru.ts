@@ -1025,6 +1025,7 @@ export const ru: Dict = {
   },
   artist: {
     nearest: 'Ближайшее время',
+    noTimes: 'нет свободного времени до: {date}',
     speaks: 'Говорит: {languages}',
     works: 'Работы',
     reviews: {

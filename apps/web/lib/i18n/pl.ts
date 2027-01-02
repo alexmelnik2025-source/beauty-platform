@@ -1023,6 +1023,7 @@ export const pl = {
   /** A specialist’s own page, where their link leads (owner 02.01.2027). */
   artist: {
     nearest: 'Najbliższe terminy',
+    noTimes: 'brak wolnych terminów do: {date}',
     speaks: 'Mówi: {languages}',
     works: 'Prace',
     reviews: {

@@ -637,6 +637,7 @@ export const sq: Dict = {
   },
   artist: {
     nearest: 'Oraret më të afërta',
+    noTimes: 'nuk ka orare të lira deri më {date}',
     speaks: 'Flet: {languages}',
     works: 'Punimet',
     reviews: {

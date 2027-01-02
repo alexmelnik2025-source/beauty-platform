@@ -559,6 +559,7 @@ export const bg: Dict = {
   },
   artist: {
     nearest: 'Най-близки часове',
+    noTimes: 'няма свободни часове до: {date}',
     speaks: 'Говори: {languages}',
     works: 'Работи',
     reviews: {

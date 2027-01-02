@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { BookingFlow } from '@/components/booking/BookingFlow';
-import { carriedQuery, opensArtistPage, type PageQuery } from '@/lib/artist';
-import { artistPath } from '@/lib/artist-data';
+import { artistPage, carriedQuery, opensArtistPage, type PageQuery } from '@/lib/artist';
+import { artistView } from '@/lib/artist-data';
 import { SalonWords } from '@/lib/i18n';
 import { isLocale } from '@/lib/i18n/languages';
 import { smartAppBannerContent, storeLinksFromEnv } from '@/lib/install-banner';
@@ -48,9 +48,11 @@ export default async function BookingPage({
   // them, the usual booking opens, as before.
   const query = await searchParams;
   const staffId = opensArtistPage(query);
-  const path = staffId && isLocale(locale) ? await artistPath(slug, staffId) : null;
-  if (path) {
+  const view =
+    staffId && isLocale(locale) ? await artistView(slug, staffId).catch(() => null) : null;
+  if (view) {
     const carried = carriedQuery(query).toString();
+    const path = artistPage(view.page.salon.slug, view.page);
     redirect(`/${locale}/${path}${carried ? `?${carried}` : ''}`);
   }
   const [salon, rating] = isLocale(locale)

@@ -576,6 +576,7 @@ export const fr: Dict = {
   },
   artist: {
     nearest: 'Prochains créneaux',
+    noTimes: 'aucun créneau libre jusqu’au {date}',
     speaks: 'Parle : {languages}',
     works: 'Réalisations',
     reviews: {

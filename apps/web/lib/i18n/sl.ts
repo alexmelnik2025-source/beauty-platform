@@ -561,6 +561,7 @@ export const sl: Dict = {
   },
   artist: {
     nearest: 'Najbližji termini',
+    noTimes: 'ni prostih terminov do: {date}',
     speaks: 'Govori: {languages}',
     works: 'Dela',
     reviews: {

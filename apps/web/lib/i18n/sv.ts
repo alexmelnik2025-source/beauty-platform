@@ -565,6 +565,7 @@ export const sv: Dict = {
   },
   artist: {
     nearest: 'Närmaste tider',
+    noTimes: 'inga lediga tider till och med {date}',
     speaks: 'Talar: {languages}',
     works: 'Arbeten',
     reviews: {

@@ -559,6 +559,7 @@ export const sk: Dict = {
   },
   artist: {
     nearest: 'Najbližšie termíny',
+    noTimes: 'žiadne voľné termíny do: {date}',
     speaks: 'Hovorí: {languages}',
     works: 'Práce',
     reviews: {

@@ -150,6 +150,11 @@
   text-decoration: none;
 }
 
+.day {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
 .times a:hover {
   border-color: var(--accent-edge);
   background: var(--accent);

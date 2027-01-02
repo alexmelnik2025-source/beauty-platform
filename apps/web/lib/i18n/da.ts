@@ -562,6 +562,7 @@ export const da: Dict = {
   },
   artist: {
     nearest: 'Næste ledige tider',
+    noTimes: 'ingen ledige tider til og med {date}',
     speaks: 'Taler: {languages}',
     works: 'Arbejder',
     reviews: {

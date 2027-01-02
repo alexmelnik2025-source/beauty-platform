@@ -1021,6 +1021,7 @@ export const en: Dict = {
   },
   artist: {
     nearest: 'Next available',
+    noTimes: 'no free times until {date}',
     speaks: 'Speaks: {languages}',
     works: 'Work',
     reviews: {

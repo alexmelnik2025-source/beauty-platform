@@ -563,6 +563,7 @@ export const lv: Dict = {
   },
   artist: {
     nearest: 'Tuvākie laiki',
+    noTimes: 'nav brīvu laiku līdz: {date}',
     speaks: 'Runā: {languages}',
     works: 'Darbi',
     reviews: {

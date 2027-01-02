@@ -567,6 +567,7 @@ export const hu: Dict = {
   },
   artist: {
     nearest: 'Legközelebbi időpontok',
+    noTimes: 'nincs szabad időpont eddig: {date}',
     speaks: 'Beszélt nyelvek: {languages}',
     works: 'Munkák',
     reviews: {

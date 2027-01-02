@@ -660,6 +660,7 @@ export const tr: Dict = {
   },
   artist: {
     nearest: 'En yakın saatler',
+    noTimes: 'şu tarihe kadar boş saat yok: {date}',
     speaks: 'Konuştuğu diller: {languages}',
     works: 'Çalışmalar',
     reviews: {

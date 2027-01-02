@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { ArtistPage } from '@/components/artist/ArtistPage';
-import { carriedQuery, type PageQuery } from '@/lib/artist';
+import { artistPage, carriedQuery, type PageQuery } from '@/lib/artist';
 import { artistView } from '@/lib/artist-data';
 import { SalonWords } from '@/lib/i18n';
 import { isLocale } from '@/lib/i18n/languages';
@@ -15,13 +15,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { locale, slug, who } = await params;
   const view = isLocale(locale) ? await artistView(slug, who) : null;
   if (!isLocale(locale) || !view) return { robots: { index: false } };
-  const { salon, artist } = view;
+  const { salon, staffId } = view.page;
   const banner = smartAppBannerContent(
     storeLinksFromEnv(),
-    `${siteUrl()}/${locale}/b/${salon.slug}?staff=${artist.id}`,
+    `${siteUrl()}/${locale}/b/${salon.slug}?staff=${staffId}`,
   );
   return {
-    ...artistMetadata(view, locale),
+    ...artistMetadata(view.page, locale),
     ...(banner ? { other: { 'apple-itunes-app': banner } } : {}),
   };
 }
@@ -38,16 +38,22 @@ export default async function Page({
   const view = isLocale(locale) ? await artistView(slug, who) : null;
   if (!isLocale(locale) || !view) notFound();
   const carried = carriedQuery(await searchParams).toString();
+  const path = artistPage(view.page.salon.slug, view.page);
+  // An earlier end of the link or an id: one address for one person.
+  if (path !== `b/${slug}/${who}`) {
+    redirect(`/${locale}/${path}${carried ? `?${carried}` : ''}`);
+  }
+  const data = artistJsonLd(view.page, locale);
   return (
     <>
-      {view.kind === 'artist' ? (
+      {data ? (
         <script
           type="application/ld+json"
           // Escaped JSON (no "<"): nobody's own text can end the script tag.
-          dangerouslySetInnerHTML={{ __html: jsonForScript(artistJsonLd(view, locale)) }}
+          dangerouslySetInnerHTML={{ __html: jsonForScript(data) }}
         />
       ) : null}
-      <SalonWords timeZone={view.salon.timezone}>
+      <SalonWords timeZone={view.page.salon.timezone}>
         <ArtistPage view={view} carried={carried} stores={storeLinksFromEnv()} />
       </SalonWords>
     </>

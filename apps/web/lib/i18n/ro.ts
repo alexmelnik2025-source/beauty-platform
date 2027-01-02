@@ -565,6 +565,7 @@ export const ro: Dict = {
   },
   artist: {
     nearest: 'Cele mai apropiate ore',
+    noTimes: 'nicio oră liberă până {date}',
     speaks: 'Vorbește: {languages}',
     works: 'Lucrări',
     reviews: {

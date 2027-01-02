@@ -583,6 +583,7 @@ export const de: Dict = {
   },
   artist: {
     nearest: 'Nächste freie Termine',
+    noTimes: 'keine freien Termine bis {date}',
     speaks: 'Spricht: {languages}',
     works: 'Arbeiten',
     reviews: {

@@ -560,6 +560,7 @@ export const et: Dict = {
   },
   artist: {
     nearest: 'Lähimad ajad',
+    noTimes: 'vabu aegu pole kuni: {date}',
     speaks: 'Räägib: {languages}',
     works: 'Tööd',
     reviews: {
