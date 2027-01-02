@@ -15,6 +15,7 @@ export async function deliveredOrders(
     select: {
       id: true,
       pickupAt: true,
+      pickupPaymentMethod: true,
       totalGrosze: true,
       deliveredAt: true,
       items: {
@@ -34,5 +35,11 @@ export async function deliveredOrders(
     else sum.courierGrosze += order.totalGrosze;
     for (const item of order.items) sum.productsGrosze += item.quantity * item.unitPriceGrosze;
   }
-  return { ...sum, orders };
+  return {
+    ...sum,
+    orders: orders.map((order) => ({
+      ...order,
+      paymentMethod: order.pickupAt ? (order.pickupPaymentMethod ?? 'other') : ('other' as const),
+    })),
+  };
 }

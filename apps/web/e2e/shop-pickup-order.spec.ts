@@ -45,6 +45,8 @@ test('a pickup order is accepted and handed over at the salon, never sent', asyn
   await openOrders(page, [order]);
   await page.route(`**${auditBase}/shop/orders/${order.id}/status`, (route) => {
     order.status = route.request().postDataJSON().status;
+    if (order.status === 'delivered')
+      expect(route.request().postDataJSON().pickupPaymentMethod).toBe('cash');
     statuses.push(order.status);
     return route.fulfill({ json: order });
   });
@@ -61,6 +63,8 @@ test('a pickup order is accepted and handed over at the salon, never sent', asyn
   await row.getByRole('button', { name: 'Anuluj zamówienie' }).click();
   await expect(row).toContainText('Anulować to zamówienie?');
   await row.getByRole('button', { name: 'Wróć' }).click();
+  await expect(row.getByRole('button', { name: 'Gotowe, wydano' })).toBeDisabled();
+  await row.getByRole('button', { name: 'Gotówka', exact: true }).click();
   await row.getByRole('button', { name: 'Gotowe, wydano' }).click();
   await expect(row).toHaveCount(0);
   await page.getByRole('button', { name: 'Wydane i anulowane' }).click();

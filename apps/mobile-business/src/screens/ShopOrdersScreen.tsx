@@ -1,3 +1,4 @@
+import type { PaymentMethod } from '../payment';
 import { changeSaleStaff, reservationAction } from '../orderSales';
 import { ClientOrdersCard, OrderCard, OrderTab } from './OrderCard';
 import {
@@ -338,13 +339,17 @@ function Orders({
     [salon, scope, reloadShipping],
   );
 
-  async function collect(order: ShippingOrder, status: 'accepted' | 'delivered' | 'cancelled') {
+  async function collect(
+    order: ShippingOrder,
+    status: 'accepted' | 'delivered' | 'cancelled',
+    method?: PaymentMethod,
+  ) {
     if (submitting.current || pendingShipments.current > 0 || stale) return;
     submitting.current = true;
     setBusy(true);
     setActionError(null);
     try {
-      const failed = await tryPickup(order, status);
+      const failed = await tryPickup(order, status, method);
       if (!failed && status !== 'accepted') setCode('');
       if (failed) setActionError({ id: order.id, message: failed.message });
     } finally {
@@ -358,11 +363,15 @@ function Orders({
   async function tryPickup(
     order: ShippingOrder,
     status: 'accepted' | 'delivered' | 'cancelled',
+    pickupPaymentMethod?: PaymentMethod,
   ): Promise<Failure | null> {
     try {
-      const updated = await api.updateShippingOrder(salon.orgId, salon.locationId, order.id, {
-        status,
-      });
+      const updated = await api.updateShippingOrder(
+        salon.orgId,
+        salon.locationId,
+        order.id,
+        status === 'delivered' ? { status, pickupPaymentMethod } : { status },
+      );
       // A partial reply cannot replace the pickup or confirm a handover.
       if (
         !validShippingOrder(updated) ||
@@ -469,7 +478,7 @@ function Orders({
   }
 
   /** "Wydaj" on a card of one client: every order that is ready, one after another. */
-  async function handAll(ready: WaitingOrder[]) {
+  async function handAll(ready: WaitingOrder[], method?: PaymentMethod) {
     if (submitting.current || pendingShipments.current > 0) return;
     if (stale && ready.some((order) => order.kind === 'pickup')) return;
     submitting.current = true;
@@ -484,7 +493,7 @@ function Orders({
         const failed =
           order.kind === 'visit'
             ? await tryReservation(order.row, 'hand-over')
-            : await tryPickup(order.row, 'delivered');
+            : await tryPickup(order.row, 'delivered', method);
         if (!failed) {
           handed.push(order.id);
           if (order.kind === 'visit') visits.push(order.id);
@@ -976,7 +985,10 @@ function Orders({
           when={orderDetail(together.orders[0]!)}
           amount={total(together.orders.filter(handable))}
           onClose={close}
-          onHand={() => void handAll(together.orders.filter(handable))}
+          collectPayment={together.orders.some(
+            (order) => order.kind === 'pickup' && handable(order),
+          )}
+          onHand={(_, method) => void handAll(together.orders.filter(handable), method)}
         >
           <Text style={{ color: colors.muted }}>
             {[
@@ -1050,7 +1062,8 @@ function Orders({
             when={`${pickupTime(shop)} (±15 ${t.touch.minuteUnit})`}
             amount={shopAmount(shop)}
             onClose={close}
-            onHand={() => void collect(shop, 'delivered')}
+            collectPayment
+            onHand={(_, method) => void collect(shop, 'delivered', method)}
             onCancel={() => void collect(shop, 'cancelled')}
           >
             <Text>{[number(shop), shop.email].filter(Boolean).join(' · ')}</Text>
@@ -1088,7 +1101,11 @@ function Orders({
                   pickup
                 />
                 <Text>{[number(shop), shop.email].filter(Boolean).join(' · ')}</Text>
-                <Text>{pickupWords[locale].payment}</Text>
+                <Text>
+                  {shop.status === 'delivered'
+                    ? t.visit.paymentMethods[shop.pickupPaymentMethod ?? 'other']
+                    : pickupWords[locale].payment}
+                </Text>
               </>
             ) : (
               <DeliveryRow

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SalonReport, TillClose } from '../src/api';
+import { requireTillReport } from '../src/tillClose';
 import { tillOf } from '../src/till';
 
 const date = '2026-11-30';
@@ -41,6 +42,33 @@ const close: TillClose = {
 };
 
 describe('salon day takings', () => {
+  it('shows a card refund even on a day without any receipts', () => {
+    const refund = {
+      ...close.otherPayments[0]!,
+      vouchers: 0,
+      vouchersGrosze: -5001,
+      totalGrosze: -5001,
+    };
+    const drawer = {
+      ...close,
+      visitsCashGrosze: 0,
+      vouchersCashGrosze: 0,
+      otherPayments: [refund],
+    };
+    const day = {
+      ...report,
+      payments: [],
+      totals: { ...report.totals, completed: 0, paid: 0, revenueGrosze: 0 },
+    };
+    expect(tillOf(day, date, requireTillReport(drawer, date))).toMatchObject({
+      revenueGrosze: -5001,
+      methods: [{ method: 'card', revenueGrosze: -5001 }],
+    });
+    expect(() =>
+      requireTillReport({ ...drawer, otherPayments: [{ ...refund, totalGrosze: -5002 }] }, date),
+    ).toThrow();
+  });
+
   it('matches the closing till by method, with unpaid visits and tips shown separately', () => {
     expect(tillOf(report, date, close)).toMatchObject({
       revenueGrosze: 23500,

@@ -225,6 +225,7 @@ test('retrying a handover shows one delivered order to the buyer and one sale to
   ).toBeOK();
   await page.goto('/pl/app/shop/orders');
   const row = page.getByTestId('shipping-order').filter({ hasText: email });
+  await row.getByRole('button', { name: 'Gotówka', exact: true }).click();
   const hand = row.getByRole('button', { name: 'Gotowe, wydano' });
   const first = await loseReply(hand, path);
   const { deliveredAt } = await first.saved.json();

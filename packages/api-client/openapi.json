@@ -18623,6 +18623,17 @@
                       "status": {
                         "type": "string",
                         "const": "delivered"
+                      },
+                      "pickupPaymentMethod": {
+                        "description": "Tender collected at salon pickup only. Older apps omit it.",
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "card",
+                          "blik",
+                          "transfer",
+                          "other"
+                        ]
                       }
                     },
                     "required": [
@@ -31852,6 +31863,16 @@
                           "at_salon"
                         ]
                       },
+                      "pickupPaymentMethod": {
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "card",
+                          "blik",
+                          "transfer",
+                          "other"
+                        ]
+                      },
                       "pickupAt": {
                         "type": "string"
                       },
@@ -36608,7 +36629,7 @@
                     "transfer",
                     "other"
                   ],
-                  "description": "Orders count as \"other\", as in the till"
+                  "description": "Pickup tender as recorded at handover. Courier and legacy orders count as \"other\""
                 },
                 "sellerName": {
                   "nullable": true,
@@ -44264,6 +44285,16 @@
                         "at_salon"
                       ]
                     },
+                    "pickupPaymentMethod": {
+                      "type": "string",
+                      "enum": [
+                        "cash",
+                        "card",
+                        "blik",
+                        "transfer",
+                        "other"
+                      ]
+                    },
                     "pickupAt": {
                       "type": "string"
                     },
@@ -51207,6 +51238,16 @@
               "at_salon"
             ]
           },
+          "pickupPaymentMethod": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "blik",
+              "transfer",
+              "other"
+            ]
+          },
           "pickupAt": {
             "type": "string"
           },
@@ -51387,6 +51428,16 @@
                   "enum": [
                     "cod",
                     "at_salon"
+                  ]
+                },
+                "pickupPaymentMethod": {
+                  "type": "string",
+                  "enum": [
+                    "cash",
+                    "card",
+                    "blik",
+                    "transfer",
+                    "other"
                   ]
                 },
                 "pickupAt": {
@@ -53306,13 +53357,13 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What should be in the till now: cash visits plus gift vouchers sold for cash plus cash put in minus cash taken out, in hundredths of the salon currency"
+            "description": "Cash from visits, counter sales, pickups and gift vouchers received on the local payment day, plus deposits minus payouts, in hundredths of the salon currency"
           },
           "visitsCashGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What the visits of the day paid in cash brought in cash (task 546: without what was paid with gift vouchers; task 615: with the products sold at them), plus counter sales paid in cash, in hundredths of the salon currency"
+            "description": "Cash received that day for visits and products, including counter sales and pickups, excluding vouchers, in hundredths of the salon currency"
           },
           "counterSalesCashGrosze": {
             "type": "integer",
@@ -53330,13 +53381,13 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Task 615: the part of visitsCashGrosze that is products sold at those visits (paid with the visit) and over the counter, in hundredths of the salon currency"
+            "description": "Products in visitsCashGrosze, including counter sales and pickups, in hundredths of the salon currency"
           },
           "vouchersCashGrosze": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Task 547: gift vouchers sold that day for cash (not cancelled), in hundredths of the salon currency"
+            "description": "Cash received for gift vouchers sold that day. Refunds are separate cash payouts., in hundredths of the salon currency"
           },
           "bonusesGrosze": {
             "description": "Services and products paid with salon bonuses, excluded from the cash drawer",
@@ -53362,7 +53413,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Visits of the day that took place, paid this way"
+                  "description": "Completed visits paid this way on this day"
                 },
                 "visitsGrosze": {
                   "type": "integer",
@@ -53374,7 +53425,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Task 615: the part of visitsGrosze that is products sold at those visits, in hundredths of the salon currency"
+                  "description": "Products paid for this way, including counter sales and pickups, in hundredths of the salon currency"
                 },
                 "counterSalesGrosze": {
                   "type": "integer",
@@ -53398,13 +53449,13 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "What those vouchers brought (not cancelled), in hundredths of the salon currency"
+                  "description": "Voucher receipts minus balances refunded that day, in hundredths of the salon currency"
                 },
                 "totalGrosze": {
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "Visits plus vouchers, in hundredths of the salon currency"
+                  "description": "Visits, counter sales, orders and net voucher payments, in hundredths of the salon currency"
                 }
               },
               "required": [
@@ -53439,6 +53490,13 @@
               "properties": {
                 "id": {
                   "type": "string"
+                },
+                "voucherRefund": {
+                  "description": "Automatic payout of a cancelled gift voucher balance",
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ]
                 },
                 "tipAppointmentId": {
                   "type": "string"

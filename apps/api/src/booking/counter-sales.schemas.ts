@@ -153,7 +153,9 @@ export const daySalesSchema = responseSchema(
           totalGrosze: money('Total; an order includes its delivery'),
           paymentMethod: z
             .enum(['cash', 'card', 'blik', 'transfer', 'other'])
-            .describe('Orders count as "other", as in the till'),
+            .describe(
+              'Pickup tender as recorded at handover. Courier and legacy orders count as "other"',
+            ),
           sellerName: z.string().nullable().describe('null = the salon'),
           recordedByName: z.string().nullable().describe('Who recorded it; null for an order'),
         }),

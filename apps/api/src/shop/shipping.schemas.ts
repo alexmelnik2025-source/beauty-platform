@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { paymentMethodSchema } from '../common/enums.schemas';
 import { sendCodeSchema } from '../booking/booking.schemas';
 import { responseSchema } from '../common/openapi';
 
@@ -77,7 +78,12 @@ export const shippingAction = z.discriminatedUnion('status', [
     carrier: z.enum(carriers),
     trackingNumber: z.string().trim().min(1).max(100),
   }),
-  z.strictObject({ status: z.literal('delivered') }),
+  z.strictObject({
+    status: z.literal('delivered'),
+    pickupPaymentMethod: paymentMethodSchema
+      .optional()
+      .describe('Tender collected at salon pickup only. Older apps omit it.'),
+  }),
   z.strictObject({ status: z.literal('cancelled') }),
 ]);
 export const orderFields = z.strictObject({
@@ -104,6 +110,7 @@ export const orderFields = z.strictObject({
   shippingCurrency: z.string().optional(),
   currency: z.string(),
   paymentMethod: z.enum(['cod', 'at_salon']),
+  pickupPaymentMethod: paymentMethodSchema.optional(),
   pickupAt: z.string().optional(),
   pickupTimezone: z.string().optional(),
   salonName: z.string().optional(),

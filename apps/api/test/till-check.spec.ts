@@ -32,8 +32,8 @@ const at = (hour: number) => new Date(zonedToInstant(DAY, hour * 60, TZ)).toISOS
 /** Monday of DAY's week. */
 const MONDAY = addDays(DAY, -((new Date(`${DAY}T00:00:00Z`).getUTCDay() + 6) % 7));
 
-function walkIn(start: string, paymentMethod: string) {
-  return ctx
+async function walkIn(start: string, paymentMethod: string) {
+  const response = await ctx
     .http()
     .post(`${base}/appointments`)
     .set(owner.auth)
@@ -48,6 +48,11 @@ function walkIn(start: string, paymentMethod: string) {
       paymentMethod,
     })
     .expect(201);
+  await ctx.prisma.appointment.update({
+    where: { id: response.body.id },
+    data: { paidAt: new Date(start) },
+  });
+  return response;
 }
 
 const check = (auth = owner.auth) =>

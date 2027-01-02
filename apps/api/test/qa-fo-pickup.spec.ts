@@ -218,7 +218,7 @@ async function accounting(pieces: number, productsGrosze: number, expectedCashGr
     .http()
     .get(base + '/reports/till-close')
     .set(owner.auth)
-    .query({ date: day })
+    .query({ date: localToday(Date.now(), tz) })
     .expect(200);
   expect(till.body).toMatchObject({ visitsProductsGrosze: productsGrosze, expectedCashGrosze });
   const report = await ctx
@@ -265,7 +265,7 @@ it('hands both products to the client at their reserved prices and closes the pa
     .http()
     .put(base + '/reports/till-close')
     .set(owner.auth)
-    .send({ date: day, countedCashGrosze: 15900 })
+    .send({ date: localToday(Date.now(), tz), countedCashGrosze: 15900 })
     .expect(200);
   expect(closed.body.close).toMatchObject({ expectedCashGrosze: 15900, differenceGrosze: 0 });
 });

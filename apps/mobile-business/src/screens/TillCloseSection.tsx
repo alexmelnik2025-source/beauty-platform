@@ -452,7 +452,7 @@ function TillMovements(props: PartProps & { reload: () => void }) {
         m.tipStaffName +
         ' ' +
         money(m.amountGrosze)
-      : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.note}`;
+      : `${fill(m.kind === 'in' ? d.tillMoveInRow : d.tillMoveOutRow, { sum: money(m.amountGrosze) })} · ${m.voucherRefund ? d.voucher + ' · ' + t.vouchers.statusCancelled : m.note}`;
 
   return (
     <View style={styles.box}>
@@ -471,7 +471,7 @@ function TillMovements(props: PartProps & { reload: () => void }) {
                   }),
                 })}
               </Text>
-              {!m.tipAppointmentId && (
+              {!m.tipAppointmentId && !m.voucherRefund && (
                 <Button
                   kind="link"
                   label={d.tillMoveRemove}

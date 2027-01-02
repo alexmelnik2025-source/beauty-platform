@@ -73,6 +73,7 @@ const view = (o: Omit<Order, 'seller'>, contacts = true) => ({
   ...(o.pickupAt
     ? {
         paymentMethod: 'at_salon' as const,
+        ...(o.pickupPaymentMethod && { pickupPaymentMethod: o.pickupPaymentMethod }),
         pickupAt: o.pickupAt.toISOString(),
         pickupTimezone: o.location.timezone,
         salonName: o.location.name,
@@ -546,6 +547,8 @@ export class ShippingService {
           };
       if (!previous[action.status].includes(order.status))
         throw new AppException(409, 'INVALID_ORDER_STATUS', 'Invalid order transition');
+      if (action.status === 'delivered' && action.pickupPaymentMethod && !order.pickupAt)
+        throw new AppException(400, 'VALIDATION_ERROR', 'A courier order cannot be paid at pickup');
       // The expiry job may not have cancelled this pickup yet: do not invite the client to a
       // closed one. A client already at the counter can still be served.
       if (

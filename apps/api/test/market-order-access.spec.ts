@@ -96,7 +96,7 @@ const change = (user: SignedInUser, salon: Salon, id: string, status: string) =>
     .http()
     .post(`${at(salon)}/shop/orders/${id}/status`)
     .set(user.auth)
-    .send({ status });
+    .send(status === 'delivered' ? { status, pickupPaymentMethod: 'cash' } : { status });
 const partAt = (whole: ClientOrderResponse, salon: Salon) =>
   whole.parts.find((p) => p.salonSlug === salon.slug)!;
 
@@ -250,11 +250,20 @@ describe('orders, sales and reports of one location', () => {
     for (const user of [reception, specialist]) {
       await get(user, `${at(branch)}/shop/orders`).expect(403);
       await change(user, branch, id, 'accepted').expect(403);
+      await change(user, branch, id, 'delivered').expect(403);
     }
     expect(await listed(manager, branch)).toMatchObject([{ id, email: ANNA }]);
     expect(await listed(shopkeeper, branch)).toMatchObject([{ id, email: null, phone: null }]);
     const { body } = await change(shopkeeper, branch, id, 'accepted').expect(200);
     expect(body).toMatchObject({ status: 'accepted', email: null });
+    await ctx.prisma.membership.deleteMany({
+      where: { userId: shopkeeper.userId, organizationId: branch.orgId },
+    });
+    await change(shopkeeper, branch, id, 'delivered').expect(404);
+    expect(await ctx.prisma.productSale.count()).toBe(0);
+    expect(
+      (await change(manager, branch, id, 'delivered').expect(200)).body.pickupPaymentMethod,
+    ).toBe('cash');
   });
 });
 
