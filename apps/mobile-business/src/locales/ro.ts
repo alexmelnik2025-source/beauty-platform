@@ -310,7 +310,8 @@ export const ro: Dictionary = {
     contact: 'E-mail sau telefon',
     badContact: 'Introduceți un e-mail sau un număr de telefon, de ex. +48 600 100 200.',
     sendCode: 'Trimite codul',
-    sentEmail: 'Am trimis un cod din 6 cifre la {to}.',
+    sentEmail: 'Dacă adresa {to} este înregistrată, veți primi un cod din 6 cifre.',
+    createAccount: 'Creează un cont',
     sentSms: 'Am trimis un SMS cu un cod din 6 cifre la {to}.',
     sentToInviteEmail:
       'SMS-urile nu sunt încă activate — am trimis codul la e-mailul din invitație.',

@@ -314,7 +314,8 @@ export const nl: Dictionary = {
     contact: 'E-mail of telefoon',
     badContact: 'Vul een e-mailadres of telefoonnummer in, bijv. +48 600 100 200.',
     sendCode: 'Code versturen',
-    sentEmail: 'We hebben een 6-cijferige code gestuurd naar {to}.',
+    sentEmail: 'Als {to} geregistreerd is, ontvang je een code van 6 cijfers.',
+    createAccount: 'Account aanmaken',
     sentSms: 'We hebben een sms met een 6-cijferige code gestuurd naar {to}.',
     sentToInviteEmail:
       'Sms staat nog niet aan. We hebben de code naar het e-mailadres uit je uitnodiging gestuurd.',

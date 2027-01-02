@@ -109,6 +109,8 @@ export const es: Dict = {
     SMS_UNAVAILABLE: 'Ahora no se pueden enviar códigos por SMS. Elija el correo.',
   },
   auth: {
+    resendVerification: 'Volver a enviar',
+    verificationRequested: 'Solicitud recibida. Revise su correo.',
     confirmEmail: 'Confirmar el correo',
     loginTitle: 'Panel del salón',
     loginLead: 'Calendario, clientes y reservas en línea en un solo lugar.',

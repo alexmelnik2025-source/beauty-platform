@@ -313,7 +313,8 @@ export const hu: Dictionary = {
     contact: 'E-mail vagy telefon',
     badContact: 'Adjon meg egy e-mail-címet vagy telefonszámot, pl. +48 600 100 200.',
     sendCode: 'Kód küldése',
-    sentEmail: '6 jegyű kódot küldtünk ide: {to}.',
+    sentEmail: 'Ha már regisztrált ezzel a címmel, 6 jegyű kódot kap erre a címre: {to}.',
+    createAccount: 'Fiók létrehozása',
     sentSms: 'SMS-ben 6 jegyű kódot küldtünk ide: {to}.',
     sentToInviteEmail:
       'Az SMS-küldés még nincs bekapcsolva, ezért a kódot a meghívóban megadott e-mail-címre küldtük.',

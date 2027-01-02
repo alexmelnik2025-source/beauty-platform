@@ -109,6 +109,8 @@ export const bg: Dict = {
     SMS_UNAVAILABLE: 'В момента няма кодове по SMS. Изберете имейл.',
   },
   auth: {
+    resendVerification: 'Изпрати отново',
+    verificationRequested: 'Заявката е приета. Проверете пощата си.',
     confirmEmail: 'Потвърждаване на имейла',
     loginTitle: 'Панел на салона',
     loginLead: 'Календар, клиенти и онлайн резервации на едно място.',

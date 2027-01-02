@@ -311,7 +311,8 @@ export const fi: Dictionary = {
     contact: 'Sähköposti tai puhelin',
     badContact: 'Anna sähköposti tai puhelinnumero, esim. +48 600 100 200.',
     sendCode: 'Lähetä koodi',
-    sentEmail: 'Lähetimme 6-numeroisen koodin osoitteeseen {to}.',
+    sentEmail: 'Jos osoite {to} on rekisteröity, saat 6-numeroisen koodin.',
+    createAccount: 'Luo tili',
     sentSms: 'Lähetimme 6-numeroisen koodin tekstiviestillä numeroon {to}.',
     sentToInviteEmail:
       'Tekstiviestit eivät ole vielä käytössä – koodi lähetettiin kutsussa olleeseen sähköpostiin.',

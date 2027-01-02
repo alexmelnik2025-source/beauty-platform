@@ -110,6 +110,8 @@ export const sv: Dict = {
     SMS_UNAVAILABLE: 'Koder via sms är inte tillgängliga just nu. Välj e-post.',
   },
   auth: {
+    resendVerification: 'Skicka igen',
+    verificationRequested: 'Vi har tagit emot din begäran. Kontrollera inkorgen.',
     confirmEmail: 'Bekräfta e-postadressen',
     loginTitle: 'Salongens kontrollpanel',
     loginLead: 'Kalender, kunder och onlinebokningar på ett ställe.',

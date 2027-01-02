@@ -112,6 +112,8 @@ export const nl: Dict = {
     SMS_UNAVAILABLE: 'Codes per sms zijn nu niet beschikbaar. Kies e-mail.',
   },
   auth: {
+    resendVerification: 'Opnieuw verzenden',
+    verificationRequested: 'Verzoek ontvangen. Controleer je inbox.',
     confirmEmail: 'E-mailadres bevestigen',
     loginTitle: 'Dashboard van de salon',
     loginLead: 'Agenda, klanten en onlineboekingen op één plek.',

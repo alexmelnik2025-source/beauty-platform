@@ -290,6 +290,8 @@ export const pl = {
     SMS_UNAVAILABLE: 'Kod przez SMS jest teraz niedostępny. Wybierz e-mail.',
   },
   auth: {
+    resendVerification: 'Wyślij ponownie',
+    verificationRequested: 'Przyjęliśmy prośbę. Sprawdź skrzynkę.',
     confirmEmail: 'Potwierdź adres e-mail',
     loginTitle: 'Panel salonu',
     loginLead: 'Kalendarz, klienci i rezerwacje online w jednym miejscu.',

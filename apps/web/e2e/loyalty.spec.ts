@@ -809,7 +809,9 @@ test('the salon pays with cashback, the client sees the balance and can still us
     await app.goto(businessApp.url);
     await app.getByLabel('E-mail lub telefon').fill(OWNER);
     await app.getByRole('button', { name: 'Wyślij kod' }).click();
-    await expect(app.getByText(`Wysłaliśmy 6-cyfrowy kod na ${OWNER}.`)).toBeVisible();
+    await expect(
+      app.getByText(`Jeśli adres ${OWNER} jest zarejestrowany, otrzymasz 6-cyfrowy kod.`),
+    ).toBeVisible();
     const ownerCode = await waitForEmail(OWNER, /Kod logowania do aplikacji salonu/);
     await app.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(ownerCode.text)![1]!);
     await app.getByRole('button', { name: 'Zaloguj się' }).click();

@@ -109,6 +109,8 @@ export const sk: Dict = {
     SMS_UNAVAILABLE: 'Kódy cez SMS momentálne nie sú dostupné. Vyberte e-mail.',
   },
   auth: {
+    resendVerification: 'Odoslať znova',
+    verificationRequested: 'Žiadosť sme prijali. Skontrolujte si e-mail.',
     confirmEmail: 'Potvrdiť e-mailovú adresu',
     loginTitle: 'Správa salónu',
     loginLead: 'Kalendár, klienti a online rezervácie na jednom mieste.',

@@ -310,7 +310,8 @@ export const et: Dictionary = {
     contact: 'E-post või telefon',
     badContact: 'Sisestage e-posti aadress või telefoninumber, nt +48 600 100 200.',
     sendCode: 'Saada kood',
-    sentEmail: 'Saatsime 6-kohalise koodi aadressile {to}.',
+    sentEmail: 'Kui aadress {to} on registreeritud, saate 6-kohalise koodi.',
+    createAccount: 'Loo konto',
     sentSms: 'Saatsime 6-kohalise koodi SMS-iga numbrile {to}.',
     sentToInviteEmail:
       'SMS-id pole veel sisse lülitatud – saatsime koodi kutses olevale e-posti aadressile.',

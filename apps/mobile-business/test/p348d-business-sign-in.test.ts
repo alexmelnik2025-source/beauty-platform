@@ -23,7 +23,10 @@ let submit: Parameters<typeof Button>[0];
 const links = new Map<string, typeof submit>();
 const text = vi.fn((_props: { nativeID: string; role?: string; children: ReactNode }) => null);
 
+const openURL = vi.hoisted(() => vi.fn());
+vi.mock('../src/config', () => ({ WEB_URL: 'https://salon.example.test/' }));
 vi.mock('react-native', () => ({
+  Linking: { openURL },
   StyleSheet: { create: (styles: object) => styles },
   useWindowDimensions: () => ({ width: 320, height: 480, fontScale: 2 }),
   View: ({ children }: { children: ReactNode }) => children,
@@ -224,4 +227,14 @@ it('does not focus a code field or sign in after leaving during delivery', async
   expect(focus).not.toHaveBeenCalled();
   expect(verifyCode).not.toHaveBeenCalled();
   expect(onSignedIn).not.toHaveBeenCalled();
+});
+
+it('explains conditional delivery and opens registration without passing the email', async () => {
+  await openCode();
+  expect(field.accessibilityHint).toBe(`If ${email} is registered, you’ll receive a 6-digit code.`);
+  const register = links.get('Create an account')!;
+  expect(register).toMatchObject({ accessibilityRole: 'link' });
+  await act(async () => register.onPress());
+  expect(openURL).toHaveBeenCalledWith('https://salon.example.test/en/register');
+  expect(requestCode).toHaveBeenCalledTimes(1);
 });
