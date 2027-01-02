@@ -13,7 +13,6 @@ import type { MembershipContext } from '../common/request-context';
 import { isWriteConflict, serializable } from '../common/serializable';
 import type {
   Location,
-  PaymentMethod,
   Prisma,
   TillClose,
   TillCloseRevision,
