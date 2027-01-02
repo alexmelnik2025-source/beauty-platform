@@ -447,6 +447,7 @@ function LoyaltyContent(props: LoyaltyProps) {
               locale={props.locale}
               salon={salon}
               currencies={currencies}
+              cashback={program?.cashbackPercent}
               open={section === 'tiers'}
               onOpen={() => open('tiers')}
             />

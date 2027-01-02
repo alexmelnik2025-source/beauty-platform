@@ -372,7 +372,15 @@ export default function LoyaltyPage() {
 
         <details>
           <summary>{t.loyalty.moreSettings}</summary>
-          <TiersForm org={org} currency={symbol} />
+          <TiersForm
+            org={org}
+            currency={symbol}
+            example={{
+              currency: currencies[0]!,
+              cashbackPercent: program.cashbackPercent ?? 5,
+              tag,
+            }}
+          />
 
           <BonusRulesForm org={org} base={base} currency={symbol} />
 

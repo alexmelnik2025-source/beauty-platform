@@ -25,6 +25,7 @@ import { fill, type Dictionary } from '../i18n';
 import { formatPercent } from '../format';
 import { referralDay } from '../referral';
 import { Button, Card, colors, Pressable } from '../ui';
+import { LevelPage } from './LevelPage';
 import { ReferralCard } from './ReferralCard';
 import { BirthdayRow } from './BirthdayRow';
 import { WalletProgress } from './WalletProgress';
@@ -64,6 +65,8 @@ export const BonusesView = memo(function BonusesView(props: {
     (items.length === 1 ? items[0] : undefined);
   if (chosen && page?.history)
     return <BonusHistory card={chosen} t={t} locale={locale} onOpenVisit={onOpenVisit} />;
+  if (chosen?.tier && chosen.tiers?.length && page?.level)
+    return <LevelPage card={chosen} t={t} locale={locale} />;
   const salon = chosen ? (
     <BonusCard
       key={chosen.organization.id}
@@ -72,6 +75,7 @@ export const BonusesView = memo(function BonusesView(props: {
       card={chosen}
       onBook={props.onBook}
       onHistory={() => open({ organizationId: chosen.organization.id, history: true })}
+      onLevel={() => open({ organizationId: chosen.organization.id, level: true })}
       onOpenVisit={onOpenVisit}
     />
   ) : null;
@@ -345,6 +349,7 @@ const BonusCard = memo(function BonusCard({
   card,
   onBook,
   onHistory,
+  onLevel,
   onOpenVisit,
 }: {
   t: Dictionary;
@@ -352,6 +357,7 @@ const BonusCard = memo(function BonusCard({
   card: ClientLoyaltyCard;
   onBook: (slug: string, name: string) => void;
   onHistory: () => void;
+  onLevel: () => void;
   onOpenVisit?: (id: string) => void;
 }) {
   useTheme();
@@ -376,6 +382,14 @@ const BonusCard = memo(function BonusCard({
             ))
           : null}
         <Dates card={card} locale={locale} onOpenVisit={onOpenVisit} />
+        {card.enabled && card.tier && card.tiers?.length ? (
+          <WalletRow
+            title={walletWords[locale].levelRow}
+            detail={tierText(t, card, locale)?.detail}
+            value={card.tier.current?.name ?? '—'}
+            onPress={onLevel}
+          />
+        ) : null}
         {card.enabled ? null : <Text style={styles.muted}>{t.bonuses.programOff}</Text>}
 
         {coupons.length ? (

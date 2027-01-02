@@ -519,17 +519,17 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   }, []);
   const walletCards = panel?.tab === 'bonuses' ? walletSalons(panel.items) : [];
   const walletSalon = walletCards.find((c) => c.organization.id === walletPage?.organizationId);
-  /** From the history back to the salon, from the salon to the wallet; with one salon they are one. */
+  /** The history or the tier, over the page of the salon. */
+  const inner = !!walletSalon && !!(walletPage?.history || walletPage?.level);
+  const inWallet = !!walletSalon;
+  /** From there back to the salon, from the salon to the wallet; with one salon they are one. */
   const stepBack = useCallback(
     () =>
       openWalletPage(
-        walletPage?.history && walletCards.length > 1
-          ? { organizationId: walletPage.organizationId }
-          : null,
+        inner && walletCards.length > 1 ? { organizationId: walletPage.organizationId } : null,
       ),
-    [openWalletPage, walletPage, walletCards.length],
+    [openWalletPage, walletPage, inner, walletCards.length],
   );
-  const inWallet = !!walletSalon;
   const closeWallet = useCallback(() => {
     setWalletPage(null);
     setProfileOverview(true);
@@ -714,16 +714,20 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       <View style={{ alignItems: 'flex-start', marginLeft: -8, marginBottom: -12 }}>
         <Button
           kind="link"
-          label={`‹ ${walletPage!.history && walletCards.length > 1 ? walletSalon.organization.name : t.bonuses.tab}`}
+          label={`‹ ${inner && walletCards.length > 1 ? walletSalon.organization.name : t.bonuses.tab}`}
           a11yLabel={
-            walletPage!.history && walletCards.length > 1
-              ? walletSalon.organization.name
-              : t.bonuses.tab
+            inner && walletCards.length > 1 ? walletSalon.organization.name : t.bonuses.tab
           }
           onPress={stepBack}
         />
       </View>
-      <Heading>{walletPage!.history ? t.bonuses.history : walletSalon.organization.name}</Heading>
+      <Heading>
+        {walletPage!.history
+          ? t.bonuses.history
+          : walletPage!.level
+            ? walletWords[locale].level
+            : walletSalon.organization.name}
+      </Heading>
     </>
   ) : wallet ? (
     <>

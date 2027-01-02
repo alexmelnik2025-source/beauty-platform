@@ -88,6 +88,14 @@ export function tierText(
   return { title, detail };
 }
 
+/** 15 → "×1,5": how many more bonuses a tier gives. */
+export const timesText = (tenths: number, locale: Locale): string =>
+  `×${new Intl.NumberFormat(LOCALE_TAGS[locale], { maximumFractionDigits: 1 }).format(tenths / 10)}`;
+
+/** Bonuses for a visit in a tier, in whole units, counted as the server does (always down). */
+export const tierEarns = (price: number, cashbackPercent: number, tenths: number): number =>
+  Math.floor((Math.floor(price * cashbackPercent) * tenths) / 10) / 100;
+
 type Extra = ClientLoyaltyCard['bonuses'][number];
 
 /** "×2 +1", "+20 zł / +20 €" — what a salon's bonus rule adds to a paid visit (task 19). */
@@ -154,8 +162,8 @@ export function historyMonths<R extends { entry: { createdAt: string } }>(
   return months.map(({ month, rows }) => ({ month, rows }));
 }
 
-/** What is open over the list of salons: a salon's card, or the history of its bonuses. */
-export type WalletPage = { organizationId: string; history?: boolean };
+/** What is open over the list of salons: a salon's card, the history of its bonuses, or the client's tier. */
+export type WalletPage = { organizationId: string; history?: boolean; level?: boolean };
 
 /** Salons whose card can be shown. */
 export function walletSalons(items: ClientLoyaltyCard[]): ClientLoyaltyCard[] {

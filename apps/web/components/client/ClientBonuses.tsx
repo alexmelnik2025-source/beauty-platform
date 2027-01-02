@@ -10,6 +10,7 @@ import { useOnReturn } from '@/lib/on-return';
 import { formatPrice } from '@/lib/time';
 import type { ClientLoyalty, ClientLoyaltyCard } from '@/lib/types';
 import { RetryBox, Spinner } from '../ui';
+import { levelWords } from './levelWords';
 
 type Reward = ClientLoyaltyCard['rewards'][number];
 type Coupon = ClientLoyaltyCard['coupons'][number];
@@ -138,6 +139,7 @@ function BonusCard({ card }: { card: ClientLoyaltyCard }) {
               </span>
             </p>
           ) : null}
+          <Level card={card} tag={tag} />
           <Extras card={card} />
         </>
       ) : null}
@@ -259,4 +261,22 @@ function Coupons({ coupons, date }: { coupons: Coupon[]; date: (iso: string) => 
       </ul>
     </div>
   );
+}
+
+/** N26: what my tier gives. The discount is added by the salon at payment. */
+function Level({ card, tag }: { card: ClientLoyaltyCard; tag: string }) {
+  const { locale } = useI18n();
+  const w = levelWords[locale];
+  const mine = card.tier?.current;
+  if (!mine) return null;
+  const times = mine.bonusTenths ?? 10;
+  const gives = [
+    times > 10 && fill(w.times, { times: `×${(times / 10).toLocaleString(tag)}` }),
+    mine.discountPercent > 0 && fill(w.discount, { percent: `${mine.discountPercent}%` }),
+  ].filter(Boolean);
+  return gives.length ? (
+    <p className="small">
+      <strong>{gives.join(' · ')}</strong> <span className="muted">· {w.note}</span>
+    </p>
+  ) : null;
 }
