@@ -1,3 +1,4 @@
+import { americanWords } from '../../us';
 import type { Locale } from '../../api';
 
 /** Gift cards of salons in the USA: no end, and the salon may give a small rest in cash. */
@@ -11,7 +12,10 @@ export const usCardWords: Record<Locale, { noExpiration: string; cashOut: string
   lt: { noExpiration: 'Be galiojimo termino', cashOut: 'Likutis išmokėtas grynaisiais' },
   de: { noExpiration: 'Unbegrenzt gültig', cashOut: 'Restguthaben bar ausgezahlt' },
   fr: { noExpiration: 'Sans date limite', cashOut: 'Solde versé en espèces' },
-  es: { noExpiration: 'Sin fecha de caducidad', cashOut: 'Saldo entregado en efectivo' },
+  es: americanWords(
+    { noExpiration: 'Sin fecha de caducidad', cashOut: 'Saldo entregado en efectivo' },
+    { noExpiration: 'Sin fecha de vencimiento' },
+  ),
   it: { noExpiration: 'Senza scadenza', cashOut: 'Saldo restituito in contanti' },
   pt: { noExpiration: 'Sem prazo de validade', cashOut: 'Saldo entregue em dinheiro' },
   lv: { noExpiration: 'Bez termiņa', cashOut: 'Atlikums izmaksāts skaidrā naudā' },

@@ -15,7 +15,7 @@ import { voucherDay } from '../../voucherBuy';
 import { compactVoucherCode } from '../../voucherCode';
 import { withNetworkTimeout } from '../../withNetworkTimeout';
 import { wrapText } from '../profile/text';
-import { buyWords } from './buyWords';
+import { waysToPay, buyWords } from './buyWords';
 import { GiftCard, voucherExpiry, WaitingCard } from './GiftCard';
 import { ShareVoucher } from './ShareVoucher';
 
@@ -198,7 +198,7 @@ export function VoucherOrderScreen(props: {
               {order.number}
             </Text>
           </WaitingCard>
-          <Text style={styles.note}>{words.payHint}</Text>
+          <Text style={styles.note}>{waysToPay(words.payHint, order.currency)}</Text>
           <Text style={styles.note}>
             {fill(words.kept, { date: voucherDay(order.expiresDate, locale) })}
           </Text>

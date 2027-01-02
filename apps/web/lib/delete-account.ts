@@ -6,7 +6,8 @@ import { clockText, salonTag } from './us';
 
 /** What the "Delete account" page says (the client app says the same: src/screens/deleteAccount.ts). */
 
-type Visit = AccountDeletion['visits'][number];
+/** A visit before and after the deletion; `customerName` is said only before it. */
+type Visit = Omit<AccountDeletion['visits'][number], 'customerName'>;
 export type DeletionRow = { key: string; title: string; lines: string[]; code?: string };
 
 /** A salon in the USA writes its visits the American way: "January 22", "2:00 PM". */
@@ -72,7 +73,12 @@ export function deletionText(data: AccountDeletion, w: DeleteAccountWords, tag: 
 
   const cancelled = [
     ...visits.map((v) =>
-      at(`${v.serviceName} · ${visitDate(v, tag)}, ${visitTime(v, tag)}`, v.salonName),
+      at(
+        [`${v.serviceName} · ${visitDate(v, tag)}, ${visitTime(v, tag)}`, v.customerName]
+          .filter(Boolean)
+          .join(' · '),
+        v.salonName,
+      ),
     ),
     ...orders.map((o) => at(fill(w.order, { number: o.number }), o.salonName)),
     ...products.map((p) =>
@@ -96,7 +102,7 @@ export function deletionText(data: AccountDeletion, w: DeleteAccountWords, tag: 
   const details: DeletionRow[] = [
     { key: 'gone', title: w.gone, lines: [w.goneText] },
     ...(cancelled.length ? [{ key: 'cancelled', title: w.cancelled, lines: cancelled }] : []),
-    { key: 'kept', title: w.kept, lines: [w.keptText] },
+    { key: 'kept', title: w.kept, lines: [w.keptText, ...(data.banKept ? [w.banKept] : [])] },
   ];
   const blockers = data.blockers.map((b) =>
     b.kind === 'order_shipped'

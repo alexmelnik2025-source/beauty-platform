@@ -1,3 +1,4 @@
+import { keepAccount } from '../client/client-session';
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AppException, notFound } from '../common/app-exception';
@@ -103,6 +104,7 @@ export class MarketOrdersService {
         if (!order) throw notFound('Order');
         return { order, basket: (await current(tx, personId))!.basket };
       };
+      await keepAccount(tx, email);
       const { items: wanted } = await lock(tx, personId);
       const key = { personId, idempotencyKey };
       const done = await tx.clientOrder.findUnique({ where: { personId_idempotencyKey: key } });

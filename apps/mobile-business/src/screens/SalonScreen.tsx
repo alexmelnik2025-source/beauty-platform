@@ -1,5 +1,5 @@
 import { stateWords } from '../stateWords';
-import { US_STATE_OPTIONS, phoneExample, usState } from '../american';
+import { inUsa, US_STATE_OPTIONS, phoneExample, usState } from '../american';
 import { listGap } from '../listGap';
 import { OfflineError } from '../network';
 import { FormGroup, FormScrollView as ScrollView } from '../FormScrollView';
@@ -1294,7 +1294,7 @@ export function SalonScreen(props: {
                     maxLength: 60,
                     keyboardType: 'numbers-and-punctuation',
                     hint: s.mapHint,
-                    placeholder: '52.23251, 20.95634',
+                    placeholder: inUsa() ? '30.26720, -97.74310' : '52.23251, 20.95634',
                   })}
                 </Card>
               ),

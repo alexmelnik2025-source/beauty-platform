@@ -1,3 +1,4 @@
+import { offersBlik } from './american';
 import type { AppointmentDetail } from './api';
 
 /** Task 227: how the client paid, in the order the picker shows them. */
@@ -14,6 +15,14 @@ const _everyMethod: Exclude<PaymentMethod, (typeof PAYMENT_METHODS)[number]> ext
   ? true
   : never = true;
 void _everyMethod;
+
+/** The ways to pay the open salon offers; one already in use stays, also BLIK outside Poland. */
+export function offeredMethods<T extends string>(
+  methods: readonly T[],
+  ...used: (string | null | undefined)[]
+): T[] {
+  return methods.filter((method) => method !== 'blik' || offersBlik() || used.includes(method));
+}
 
 /** A tap on the chosen method takes it off again ("not said"). */
 export function toggleMethod(

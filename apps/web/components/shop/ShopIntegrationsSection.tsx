@@ -140,13 +140,14 @@ const ROW_ACTIONS: BaseAction[] = ['products', 'sync', 'options', 'disconnect'];
 
 export function ShopIntegrationsSection({ base }: { base: string }) {
   const { t } = useI18n();
+  const { location } = useSession();
   const s = t.shopIntegrations;
   const [error, setError] = useState('');
 
   return (
     <section className="stack" aria-labelledby="integrations-title">
       <h2 id="integrations-title">{s.title}</h2>
-      <p className="muted">{s.hint}</p>
+      {location.country === 'US' ? null : <p className="muted">{s.hint}</p>}
       {error ? <ErrorBox>{error}</ErrorBox> : null}
       <BaseCard base={`${base}/shop/integrations/base`} onError={setError} />
       <FeedCard base={`${base}/shop/integrations/feed`} />
@@ -338,6 +339,8 @@ function BaseCard({ base, onError }: { base: string; onError: (text: string) => 
       setDone(importedText(s, res));
     }, 'import');
 
+  // Base works with Polish marketplaces: a salon in the USA sees it only when it is connected.
+  if (location.country === 'US' && !status?.connected) return null;
   if (!status) return <Spinner />;
   const configured = Boolean(status.inventoryId);
   const allowed = options ? allowedFor(options, choice.inventoryId) : null;

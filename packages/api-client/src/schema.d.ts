@@ -7025,6 +7025,8 @@ export interface components {
                 serviceName: string;
                 start: string;
                 timezone: string;
+                /** @description The name on the salon's card when it is not the client's own, else null */
+                customerName: string | null;
             }[];
             /** @description Not paid and not handed over yet: cancelled */
             orders: {
@@ -7051,6 +7053,8 @@ export interface components {
                 serviceName: string;
                 date: string;
             }[];
+            /** @description A salon keeps its limit on online booking for 24 months, without the name; not said which */
+            banKept: boolean;
         };
         ClientAppointment: {
             id: string;
@@ -7593,6 +7597,19 @@ export interface components {
                 currency: string;
                 /** Format: uuid */
                 orderId: string;
+            }[];
+            /** @description Limits on online booking that salons kept when an earlier account with this e-mail was deleted: an irreversible mark of the e-mail, without a name or a phone */
+            bookingBans: {
+                company: string;
+                /**
+                 * @description phone_only: books by phone; approval: the salon confirms each booking
+                 * @enum {string}
+                 */
+                rule: "phone_only" | "approval";
+                /** @description YYYY-MM-DD */
+                since: string;
+                /** @description YYYY-MM-DD, deleted then */
+                until: string;
             }[];
             /** @description Task 617: where the client is signed in right now (no tokens) */
             sessions: {

@@ -102,7 +102,7 @@ async function openScreen(
   const location = { country: 'PL', version: 1, ...fields } as Location;
   const api = {
     legalTemplates: jest.fn(async () => templates),
-    organization: jest.fn(async () => ({ name: salon.orgName })),
+    organization: jest.fn(async () => ({ name: salon.orgName, country: location.country })),
   };
   if (failure) api[failure].mockRejectedValueOnce(new Error('offline'));
   await act(async () => {
@@ -153,6 +153,15 @@ it('requires both documents outside Poland and leaves the empty editor blank unt
   expect(named(w.terms)).toMatchObject({ value: '', multiline: true });
   await press(t.salon.useTemplate);
   expect(named(w.terms)?.value).toBe(templates.bookingTerms);
+  expect(named(t.salon.useTemplate)).toBeUndefined();
+});
+
+it('offers a salon in the USA no ready text: it writes its own', async () => {
+  await openScreen({ country: 'US' });
+  expect([...controls].some((c) => c.children === t.salonCountry.polishText)).toBe(false);
+  await press(w.terms + ': ' + w.write);
+  await press(w.write);
+  expect(named(w.terms)).toMatchObject({ value: '', multiline: true });
   expect(named(t.salon.useTemplate)).toBeUndefined();
 });
 

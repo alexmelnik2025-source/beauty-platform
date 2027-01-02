@@ -6,7 +6,8 @@ import { deleteAccountWords } from './deleteAccountWords';
 
 /** What the "Delete account" screen says. No React Native here — tested in Vitest. */
 
-type Visit = AccountDeletion['visits'][number];
+/** A visit before and after the deletion; `customerName` is said only before it. */
+type Visit = Omit<AccountDeletion['visits'][number], 'customerName'>;
 type Row = { key: string; title: string; lines: string[]; code?: string };
 
 export const visitDate = ({ start, timezone }: Visit, locale: Locale) =>
@@ -71,7 +72,12 @@ export function deletionText(data: AccountDeletion, locale: Locale) {
 
   const cancelled = [
     ...visits.map((v) =>
-      at(`${v.serviceName} · ${visitDate(v, locale)}, ${visitTime(v, locale)}`, v.salonName),
+      at(
+        [`${v.serviceName} · ${visitDate(v, locale)}, ${visitTime(v, locale)}`, v.customerName]
+          .filter(Boolean)
+          .join(' · '),
+        v.salonName,
+      ),
     ),
     ...orders.map((o) => at(fill(w.order, { number: o.number }), o.salonName)),
     ...products.map((p) =>
@@ -94,7 +100,7 @@ export function deletionText(data: AccountDeletion, locale: Locale) {
   const details: Row[] = [
     { key: 'gone', title: w.gone, lines: [w.goneText] },
     ...(cancelled.length ? [{ key: 'cancelled', title: w.cancelled, lines: cancelled }] : []),
-    { key: 'kept', title: w.kept, lines: [w.keptText] },
+    { key: 'kept', title: w.kept, lines: [w.keptText, ...(data.banKept ? [w.banKept] : [])] },
   ];
 
   const blockers = data.blockers.map((b) =>

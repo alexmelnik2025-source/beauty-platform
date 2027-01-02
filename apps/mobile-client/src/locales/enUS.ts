@@ -8,6 +8,8 @@ import type { Dictionary } from './pl';
  */
 export const EN_US: WordChanges<Dictionary> = {
   visits: {
+    downloadDataHint:
+      'A file with the data the salons keep about you: client card, consents, visits and bonuses.',
     status: {
       cancelled: 'Canceled',
     },

@@ -126,6 +126,7 @@ it.each(['truncated JSON', 'network disconnect'])(
         favorites: [],
         basket: [],
         orders: [],
+        bookingBans: [],
         sessions: [],
       } satisfies ClientDataExport;
       request.mockResolvedValueOnce(new Response(JSON.stringify(fresh)));

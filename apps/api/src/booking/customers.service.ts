@@ -1,5 +1,6 @@
 import { customerPhone } from './customer-phone';
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { BookingBansService } from '../cancellation-guard/booking-bans.service';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
@@ -99,6 +100,7 @@ export class CustomersService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly access: LocationAccessService,
+    private readonly bans: BookingBansService,
   ) {}
 
   async list(m: MembershipContext, query: ListCustomersQuery): Promise<CustomerResponse[]> {
@@ -854,11 +856,12 @@ export class CustomersService {
         }
       }
       // Two different phones may still race for the same unique email.
-      const [customer] = await tx.customer.createManyAndReturn({
+      const [card] = await tx.customer.createManyAndReturn({
         data: [{ ...data, organizationId: m.organizationId }],
         skipDuplicates: true,
       });
-      if (!customer) throw emailExists((await sameEmail())?.id ?? '');
+      if (!card) throw emailExists((await sameEmail())?.id ?? '');
+      const customer = await this.bans.putOnSalonsCard(tx, card);
       await this.record(tx, m, actorUserId, 'customer.created', customer.id);
       return customer;
     });
@@ -915,6 +918,10 @@ export class CustomersService {
             'VERSION_CONFLICT',
             'The client was changed by someone else. Reload and try again',
           );
+        }
+        if (fields.email && fields.email !== existing.email) {
+          const card = await tx.customer.findUniqueOrThrow({ where: { id: customerId } });
+          await this.bans.putOnSalonsCard(tx, card);
         }
         await this.record(tx, m, actorUserId, 'customer.updated', customerId, Object.keys(fields));
       });

@@ -42,6 +42,8 @@ export function LegalScreen(props: {
   const { api, t, salon, location, draft, busy } = props;
   const w = t.settings.legal;
   const base = location.country === 'PL';
+  // Nothing ready is offered in the USA: the template is Polish law.
+  const template = location.country !== 'US';
   const values = useSalonValue(draft, () => draft.values);
   const [page, setPage] = useState<Page>({ kind: 'list' });
   const [templates, setTemplates] = useState<LegalTemplates | null>(null);
@@ -167,7 +169,7 @@ export function LegalScreen(props: {
             {notice}
           </Text>
         ) : null}
-        {!base ? (
+        {!base && template ? (
           <Text role="note" style={styles.note}>
             {t.salonCountry.polishText}
           </Text>
@@ -229,7 +231,7 @@ export function LegalScreen(props: {
             }}
             gaps={w.gaps}
             restore={
-              templates
+              templates && template
                 ? { label: base ? w.restore : t.salon.useTemplate, text: templates[key] }
                 : undefined
             }

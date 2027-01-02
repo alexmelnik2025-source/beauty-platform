@@ -1,5 +1,13 @@
-import { CanActivate, createParamDecorator, ExecutionContext, Injectable } from '@nestjs/common';
+import {
+  CallHandler,
+  CanActivate,
+  createParamDecorator,
+  ExecutionContext,
+  Injectable,
+  NestInterceptor,
+} from '@nestjs/common';
 import type { Request } from 'express';
+import { catchError, type Observable } from 'rxjs';
 import type { AppRequest } from '../common/request-context';
 import { CLIENT_COOKIE, notSignedIn } from './client-session';
 import { ClientService, type ClientAuth } from './client.service';
@@ -42,6 +50,24 @@ export class ClientGuard implements CanActivate {
     }
     request.client = auth;
     return true;
+  }
+}
+
+/** A request let in just before the account was deleted fails somewhere: say "sign in again". */
+@Injectable()
+export class DeletedClientInterceptor implements NestInterceptor {
+  constructor(private readonly clients: ClientService) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const { client } = context.switchToHttp().getRequest<ClientRequest>();
+    // Without the guard `client` is Node's own socket.
+    if (!client?.personId) return next.handle();
+    return next.handle().pipe(
+      catchError(async (error: unknown) => {
+        if (await this.clients.isGone(client)) throw notSignedIn();
+        throw error;
+      }),
+    );
   }
 }
 

@@ -5,13 +5,15 @@ import { ClientOrdersController } from './client-orders.controller';
 import { ClientMarketController } from './client-market.controller';
 import { ClientShippingController } from './client-shipping.controller';
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { BookingModule } from '../booking/booking.module';
+import { CancellationGuardModule } from '../cancellation-guard/cancellation-guard.module';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { ShopModule } from '../shop/shop.module';
 import { VouchersModule } from '../vouchers/vouchers.module';
 import { WaitlistModule } from '../waitlist/waitlist.module';
-import { ClientGuard } from './client-auth';
+import { ClientGuard, DeletedClientInterceptor } from './client-auth';
 import { ClientCalendarController } from './client-calendar.controller';
 import { ClientFavoritesController } from './client-favorites.controller';
 import { ClientFavoritesService } from './client-favorites.service';
@@ -31,6 +33,7 @@ import { ClientVouchersService } from './client-vouchers.service';
 @Module({
   imports: [
     BookingModule,
+    CancellationGuardModule,
     LoyaltyModule,
     WaitlistModule,
     ReviewsModule,
@@ -61,6 +64,7 @@ import { ClientVouchersService } from './client-vouchers.service';
     ClientFavoritesService,
     ClientVouchersService,
     ClientGuard,
+    { provide: APP_INTERCEPTOR, useClass: DeletedClientInterceptor },
   ],
 })
 export class ClientModule {}

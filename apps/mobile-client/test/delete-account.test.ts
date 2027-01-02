@@ -18,8 +18,10 @@ const empty: AccountDeletion = {
   products: [],
   voucherOrders: [],
   waitlist: [],
+  banKept: false,
 };
 const visit = {
+  customerName: null,
   id: 'v',
   salonName: 'Nova',
   serviceName: 'Cut',
@@ -48,6 +50,13 @@ it('an empty account says only what disappears and what the salon keeps', () => 
   expect(deletedText([], 'pl')).toEqual([]);
 });
 
+it('says that a limit on online booking stays only when there is one, and not where', () => {
+  const kept = (banKept: boolean) =>
+    deletionText({ ...empty, banKept, visits: [visit] }, 'pl').details.at(-1)?.lines;
+  expect(kept(false)).toEqual([deleteAccountWords.pl.keptText]);
+  expect(kept(true)).toEqual([deleteAccountWords.pl.keptText, deleteAccountWords.pl.banKept]);
+});
+
 it('never adds up two currencies and names the salons when there are several', () => {
   const bonuses = [
     { salonName: 'Nova', amountGrosze: 1000, currency: 'PLN' },
@@ -62,6 +71,12 @@ it('never adds up two currencies and names the salons when there are several', (
   const one = deletionText({ ...empty, bonuses: bonuses.slice(0, 1), visits: [visit] }, 'pl');
   expect(one.money[0]?.lines).toEqual([deleteAccountWords.pl.bonusesHint]);
   expect(one.details[1]?.lines[0]).not.toContain('Nova');
+});
+
+it('says whose visit it is when the card has another name', () => {
+  const [line] = deletionText({ ...empty, visits: [{ ...visit, customerName: 'Maria' }] }, 'pl')
+    .details[1]!.lines;
+  expect(line).toMatch(/^Cut · 22 stycznia, .* · Maria$/);
 });
 
 it("uses the salon's own day for a visit", () => {

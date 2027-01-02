@@ -3,6 +3,7 @@ import { exportedOrder, exportOrder } from '../shop/order-export';
 import { companyOrderRows, forgetOrders } from '../shop/market-orders';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { BookingBansService } from '../cancellation-guard/booking-bans.service';
 import { AppException, forbidden, notFound } from '../common/app-exception';
 import { AuditService } from '../common/audit.service';
 import { sameText } from '../common/same-text';
@@ -141,6 +142,7 @@ export class CustomerPrivacyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly bans: BookingBansService,
   ) {}
 
   async export(
@@ -416,6 +418,8 @@ export class CustomerPrivacyService {
     // Task A15: a specialist's picks keep a hash of the e-mail they were sent to.
     await tx.recommendation.deleteMany({ where: { customerId } });
     if (customer.email) await this.eraseContact(tx, m.organizationId, customer.email, now);
+    // The salon itself wants to forget the client: a ban kept from an earlier account goes too.
+    if (actorUserId) await this.bans.forget(tx, m.organizationId, customer.email);
     // A retry of POST /customers must still return a valid card, even if it had no visits.
     await tx.$executeRaw`UPDATE idempotency_key
         SET response_body = response_body || ${JSON.stringify(erasedCard)}::jsonb

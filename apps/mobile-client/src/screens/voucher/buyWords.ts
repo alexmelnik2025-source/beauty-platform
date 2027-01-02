@@ -1648,3 +1648,12 @@ export const buyWords = {
     openOrder: '{salon}, {amount}, fizetésre vár',
   },
 } satisfies Record<Locale, object>;
+
+/**
+ * "In cash, by card or BLIK" → "In cash or by card": BLIK is only for salons in Poland, which
+ * sell in zlotys. Checked for every language in test/buy-words-blik.test.ts.
+ */
+export const waysToPay = (text: string, currency: string): string =>
+  currency === 'PLN'
+    ? text
+    : text.replace(/, ([^,]+?) (\S+)(?: (?:přes|cez|с|z))? BLIK(?:-?\p{L}+)?/u, ' $2 $1');

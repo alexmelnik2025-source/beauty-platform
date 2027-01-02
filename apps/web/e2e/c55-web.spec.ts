@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { companyNumberWords } from '../components/settings/companyNumberWords';
+import { pl } from '../lib/i18n/pl';
 
 const salon = {
   id: 'loc',
@@ -469,4 +470,51 @@ test('an EU company has a VAT number with its own prefix and a free register num
   );
   await page.locator('.unsaved-bar .btn').last().click();
   expect((await sent).postDataJSON()).toEqual({ nip: '', registryNumber: 'HRB 12345 B' });
+});
+
+const american = {
+  country: 'US',
+  state: 'TX',
+  postalCode: '78701',
+  timezone: 'America/Chicago',
+  currency: 'USD',
+};
+
+test('a salon in the USA writes its own legal texts, one in Germany may start from the template', async ({
+  page,
+}) => {
+  const polish = page.getByText(pl.salonCountry.polishText);
+  await open(page, 'legal', { country: 'DE', timezone: 'Europe/Berlin', currency: 'EUR' });
+  await expect(polish).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Wstaw szablon' }).first()).toBeVisible();
+  await page.unrouteAll();
+  await open(page, 'legal', american);
+  await expect(page.locator('textarea').first()).toBeVisible();
+  await expect(polish).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Wstaw szablon' })).toHaveCount(0);
+});
+
+test('BLIK is offered for a gift card in Poland and not in the USA', async ({ page }) => {
+  await open(page, 'salon');
+  for (const [salonChanges, offered] of [
+    [{}, 1],
+    [american, 0],
+  ] as const) {
+    await page.route('**/v1/organizations/org/locations', (route) =>
+      route.fulfill({ json: [{ ...salon, ...salonChanges }] }),
+    );
+    await page.route('**/vouchers', (route) => {
+      if (route.request().resourceType() === 'document') return route.fallback();
+      return route.fulfill({
+        json: {
+          vouchers: [],
+          activeBalanceGrosze: 0,
+          expiringSoon: { until: '2099-01-01', count: 0, balanceGrosze: 0 },
+        },
+      });
+    });
+    await page.goto('/pl/app/vouchers');
+    await expect(page.locator('option', { hasText: 'Gotówka' })).not.toHaveCount(0);
+    await expect(page.locator('option', { hasText: 'BLIK' })).toHaveCount(offered);
+  }
 });

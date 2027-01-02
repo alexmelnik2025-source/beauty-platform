@@ -865,6 +865,12 @@ export function foundProducts(locale: Locale, n: number) {
 
 speakAmerican(importWords, {
   en: {
+    hint: 'Many products at once from a file',
     CARD_UNLINKED: 'The salon removed the catalog link',
+    invalid: 'Could not read the products. Choose CSV or Google XML.',
+  },
+  es: {
+    hint: 'Muchos productos a la vez desde un archivo',
+    invalid: 'No se pudieron leer los productos. Elija CSV o XML de Google.',
   },
 });

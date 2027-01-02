@@ -440,6 +440,7 @@ model Organization {
   loyaltyProgram  LoyaltyProgram?
   referralSettings ReferralSettings?
   referralCodes   ReferralCode[]
+  bookingBans     BookingBan[]
 
   @@map("organization")
 }
@@ -2020,6 +2021,22 @@ enum CancellationGuardAction {
   @@map("cancellation_guard_action")
 }
 
+/// The salon's ban on online booking of a client who deleted their account. `mark` is an HMAC of the
+/// e-mail within this organization; no name, no phone and nothing that leads to the erased card.
+model BookingBan {
+  organizationId String            @map("organization_id") @db.Uuid
+  mark           String            @db.Char(64)
+  rule           CustomerGuardRule
+  /// The day only. Deleted after 24 months.
+  since          DateTime          @db.Date
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, mark])
+  @@index([since])
+  @@map("booking_ban")
+}
+
 /// Task Q9: "Zasady dla klienta" — what the salon decided for one client.
 enum CustomerGuardRule {
   /// The salon's cancellation guard decides (the default).
@@ -3072,6 +3089,8 @@ model ShopOrder {
   productTaxRate   Int?          @map("product_tax_rate")
   carrier        String?
   trackingNumber String?         @map("tracking_number")
+  /// Null for orders sent before this time was kept and for pickups.
+  shippedAt      DateTime?       @map("shipped_at") @db.Timestamptz(3)
   deliveredAt    DateTime?       @map("delivered_at") @db.Timestamptz(3)
   /// Null also for orders cancelled before this time was kept.
   cancelledAt    DateTime?       @map("cancelled_at") @db.Timestamptz(3)

@@ -43,7 +43,16 @@ export const accountDeletionPreviewSchema = responseSchema(
         }),
       )
       .describe('Stay valid by their code'),
-    visits: z.array(deletedVisitSchema).describe('Cancelled, soonest first'),
+    visits: z
+      .array(
+        deletedVisitSchema.extend({
+          customerName: z
+            .string()
+            .nullable()
+            .describe("The name on the salon's card when it is not the client's own, else null"),
+        }),
+      )
+      .describe('Cancelled, soonest first'),
     orders: z
       .array(z.strictObject({ id: z.string(), salonName, number: z.string() }))
       .describe('Not paid and not handed over yet: cancelled'),
@@ -54,6 +63,11 @@ export const accountDeletionPreviewSchema = responseSchema(
     waitlist: z
       .array(z.strictObject({ salonName, serviceName: z.string(), date: z.string() }))
       .describe('Places on waiting lists: closed'),
+    banKept: z
+      .boolean()
+      .describe(
+        'A salon keeps its limit on online booking for 24 months, without the name; not said which',
+      ),
   }),
 );
 export type AccountDeletionPreview = z.infer<typeof accountDeletionPreviewSchema>;

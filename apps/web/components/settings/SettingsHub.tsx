@@ -206,6 +206,8 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
   }, [url, t]);
 
   const baseTexts = loc?.country === 'PL';
+  // Nothing ready is offered in the USA: the template is Polish law.
+  const template = loc?.country !== 'US';
   const legalShown = !!loc && (section ?? first) === 'legal';
   const version = loc?.version;
   // Read again after every save: the base text follows the salon's rules and contacts.
@@ -712,7 +714,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 <input
                   value={coordinates}
                   inputMode="decimal"
-                  placeholder="52.23251, 20.95634"
+                  placeholder={loc?.country === 'US' ? '30.26720, -97.74310' : '52.23251, 20.95634'}
                   aria-invalid={coordinatesError ? true : undefined}
                   aria-describedby={coordinatesError ? 'coordinates-error' : undefined}
                   onChange={(e) => {
@@ -1128,7 +1130,7 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             <section className="section" aria-labelledby="legal-title">
               <h2 id="legal-title">{t.legal.title}</h2>
               <p className="small muted">{t.legal.hint}</p>
-              <p className="small">{t.salonCountry.polishText}</p>
+              {template ? <p className="small">{t.salonCountry.polishText}</p> : null}
               {LEGAL_KEYS.map((key) => (
                 <div className="field" key={key}>
                   <label className="field">
@@ -1142,16 +1144,18 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                     />
                   </label>
                   <div className="row">
-                    <button
-                      type="button"
-                      className="btn btn--quiet"
-                      aria-describedby={
-                        templateError?.key === key ? `legal-template-error-${key}` : undefined
-                      }
-                      onClick={() => void insertTemplate(key)}
-                    >
-                      {t.legal.useTemplate}
-                    </button>
+                    {template ? (
+                      <button
+                        type="button"
+                        className="btn btn--quiet"
+                        aria-describedby={
+                          templateError?.key === key ? `legal-template-error-${key}` : undefined
+                        }
+                        onClick={() => void insertTemplate(key)}
+                      >
+                        {t.legal.useTemplate}
+                      </button>
+                    ) : null}
                     {loc[key] ? (
                       <a
                         className="btn btn--quiet"

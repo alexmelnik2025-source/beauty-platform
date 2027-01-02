@@ -15,7 +15,7 @@ import {
 } from '../checkout';
 import { billTax } from '../salesTax';
 import { fill, type Dictionary } from '../i18n';
-import type { PaymentMethod } from '../payment';
+import { offeredMethods, type PaymentMethod } from '../payment';
 import { promoLine } from '../promoCodes';
 import { parseTip, tipInput } from '../tip';
 import { typedVoucher } from '../vouchers';
@@ -235,8 +235,10 @@ function CheckoutForm({
     (byBonus && (!came || bonus <= 0 || (toPay > 0 && !restMethod))) ||
     (byCode && (!split?.voucher || (split.rest > 0 && !topUp)));
   const showBonus = byBonus || (visit.availableBonusGrosze ?? 0) > 0 || (!came && !!visit.customer);
-  const methods = (
-    ['cash', 'card', 'blik', 'transfer', 'voucher', 'bonus', 'mixed', 'other'] as const
+  const methods = offeredMethods(
+    ['cash', 'card', 'blik', 'transfer', 'voucher', 'bonus', 'mixed', 'other'] as const,
+    method,
+    visit.paymentMethod,
   ).filter((id) => id !== 'bonus' || showBonus);
 
   useEffect(() => {

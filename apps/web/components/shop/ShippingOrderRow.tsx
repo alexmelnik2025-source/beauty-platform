@@ -42,9 +42,9 @@ export function ShippingOrderRow({
   const tag = useSalonTag();
   const s = t.shipping;
   const o = t.shopOrders;
-  const { timezone } = useSession().location;
+  const { timezone, country } = useSession().location;
   const [form, setForm] = useState<'ship' | 'cancel' | null>(null);
-  const [carrier, setCarrier] = useState('inpost');
+  const [carrier, setCarrier] = useState(country === 'US' ? 'other' : 'inpost');
   const [number, setNumber] = useState('');
   const lock = useRef(false);
   const status = order.status;
@@ -200,11 +200,14 @@ export function ShippingOrderRow({
                   value={carrier}
                   onChange={(e) => setCarrier(e.target.value)}
                 >
-                  {Object.entries(carriers).map(([v, label]) => (
-                    <option key={v} value={v}>
-                      {label}
-                    </option>
-                  ))}
+                  {Object.entries(carriers)
+                    // The named ones carry parcels in Poland.
+                    .filter(([v]) => country !== 'US' || v === 'other')
+                    .map(([v, label]) => (
+                      <option key={v} value={v}>
+                        {label}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label className="field">

@@ -1,3 +1,4 @@
+import { keepAccount } from '../client/client-session';
 import { checkPicks } from './master-picks';
 import { requireLots, restoreRemainingLots } from './cosmetic-stock';
 import { Inject, Injectable } from '@nestjs/common';
@@ -265,6 +266,7 @@ export class ShippingService {
     this.limiter.hit('shipping-order:ip:' + ip, 5, 600000);
     if ('code' in identity) this.limiter.hit('shipping-verify:' + identity.email, 5, 600000);
     const order = await this.db.$transaction(async (tx) => {
+      if ('personId' in identity) await keepAccount(tx, identity.email);
       const pickupAt = 'pickupAt' in input ? new Date(input.pickupAt) : null;
       const location = await this.salon(tx, slug, pickupAt ? 'pickup_at_salon' : 'shipping');
       if (!location) throw notFound('Shop');
@@ -639,6 +641,7 @@ export class ShippingService {
         where: { id },
         data: {
           ...action,
+          ...(action.status === 'shipped' ? { shippedAt: new Date() } : {}),
           ...(action.status === 'delivered' ? { deliveredAt: new Date(), ...tax } : {}),
           ...(action.status === 'cancelled' ? { cancelledAt: new Date() } : {}),
         },

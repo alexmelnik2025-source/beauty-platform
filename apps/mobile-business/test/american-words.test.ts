@@ -58,11 +58,14 @@ describe('American words', () => {
     expect(DICTIONARIES.en).toBe(DICTIONARIES.en);
   });
 
-  it('do not touch the other languages', () => {
+  it('do not touch the other languages, except the name of a European law', () => {
     const before = LOCALES.map((locale) => DICTIONARIES[locale]);
     open(NEW_YORK);
     LOCALES.forEach((locale, i) => {
-      if (locale !== 'en' && locale !== 'es') expect(DICTIONARIES[locale]).toBe(before[i]);
+      if (locale === 'en' || locale === 'es') return;
+      // Without "(RODO)" in these two: test/us-only-poland.test.ts.
+      const { clientPrivacy, history } = before[i]!;
+      expect({ ...DICTIONARIES[locale], clientPrivacy, history }).toEqual(before[i]);
     });
   });
 
