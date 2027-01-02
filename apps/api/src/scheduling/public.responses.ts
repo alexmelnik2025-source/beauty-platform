@@ -2,7 +2,7 @@ import { brandColorField } from '../common/brand-color';
 import { wishQuestionsSchema } from '../booking/visit-wishes';
 import { portfolioSchema } from './profile-photos.schemas';
 import { z } from 'zod';
-import { languageSchema, specialtySchema } from '../common/enums.schemas';
+import { languageSchema, skillSchema, specialtySchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
 import { voucherOfferSchema } from '../vouchers/voucher-orders.schemas';
 
@@ -35,6 +35,12 @@ export const publicLocationSchema = responseSchema(
       timezone: z.string(),
       currency: z.string().describe('ISO 4217; prices are in hundredths of it'),
       defaultLocale: z.string(),
+      bookingHorizonDays: z
+        .number()
+        .int()
+        .describe(
+          'Clients can book from today to today + this many days (today = todayHours.date). Ask for free times in ranges of at most 31 days',
+        ),
       languages: z
         .array(languageSchema)
         .describe('Languages the salon speaks with clients, in the salon’s order'),
@@ -104,12 +110,16 @@ export const publicLocationSchema = responseSchema(
       staff: z.array(
         z.strictObject({
           id: z.string(),
+          handle: z
+            .string()
+            .describe('The end of the link to their page: does not change with the name'),
           portfolio: portfolioSchema.optional(),
           displayName: z.string(),
           bio: z.string().nullable(),
           languages: z.array(languageSchema),
           specialties: z.array(specialtySchema).describe('Main one first'),
           customSpecialty: z.string().nullable(),
+          skills: z.array(skillSchema).describe('Marked by the salon, e.g. curly hair'),
           serviceIds: z.array(z.string()),
           prices: z
             .array(

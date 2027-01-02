@@ -1,33 +1,14 @@
 import { z } from 'zod';
 import { publicAppointmentSchema } from '../booking/public-booking.responses';
-import { localeSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { clientPersonSchema } from './person.responses';
+
+export { clientPersonSchema, type PersonResponse } from './person.responses';
 
 export const visitBonusSchema = responseSchema(
   'VisitBonus',
   z.strictObject({ availableGrosze: z.number().int() }),
 );
-
-export const clientPersonSchema = responseSchema(
-  'ClientPerson',
-  z.strictObject({
-    id: z.string(),
-    email: z.string(),
-    locale: localeSchema,
-    receiveVisitSummary: z
-      .boolean()
-      .describe(
-        '«Czym Cię stylizowaliśmy»: false = the client turned off the list of products used at a visit (email and push)',
-      ),
-    birthday: z
-      .string()
-      .nullable()
-      .describe(
-        '"Mój dzień urodzin": the day and month the client typed ("MM-DD", no year); null = not given',
-      ),
-  }),
-);
-export type PersonResponse = z.infer<typeof clientPersonSchema>;
 
 /** Task 180d: what the booking form fills in for a signed-in client. */
 export const clientContactSchema = responseSchema(

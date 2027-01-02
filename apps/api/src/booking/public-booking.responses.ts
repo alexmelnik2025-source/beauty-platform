@@ -4,6 +4,7 @@ import { visitWishesSchema, wishQuestionsSchema } from './visit-wishes';
 import { z } from 'zod';
 import { appointmentStatusSchema } from '../common/enums.schemas';
 import { responseSchema } from '../common/openapi';
+import { clientAppSessionSchema } from '../client/person.responses';
 
 export const holdSchema = responseSchema(
   'Hold',
@@ -28,6 +29,9 @@ export const holdSchema = responseSchema(
         .nullable()
         .describe("The service price before the salon's happy-hour discount; null = no discount"),
       happyHourPercent: z.number().int().nullable().describe('Task 16: the happy-hour discount'),
+      changeableUntil: z
+        .string()
+        .describe('Once booked, the client can move or cancel the visit online until then'),
       currency: z.string().describe('ISO 4217; prices are in hundredths of it'),
     })
     .describe('A slot kept for the client for 10 minutes'),
@@ -113,6 +117,11 @@ export const bookingConfirmedSchema = responseSchema(
       .boolean()
       .describe(
         'True when that sign-in made the account ("Masz teraz konto"); false for an email that already had one, or without a sign-in',
+      ),
+    session: clientAppSessionSchema
+      .optional()
+      .describe(
+        'The client app only (signIn with clientType "mobile") and only after a code sent by email: the same session as from /v1/client/auth/verify. Given once: a repeated request with the same Idempotency-Key gets the booking without it, then sign in with a code as usual',
       ),
     products: z
       .array(

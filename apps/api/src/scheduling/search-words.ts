@@ -1,4 +1,4 @@
-import type { Specialty } from '../generated/prisma/client';
+import type { Skill, Specialty } from '../generated/prisma/client';
 
 /** Letters with marks the search ignores, and what they become. */
 export const MARKED =
@@ -12,6 +12,8 @@ const plainOf = new Map([...MARKED].map((ch, at) => [ch, [...PLAIN][at]!]));
 export function plain(text: string): string {
   return [...text.normalize('NFC').toLowerCase()].map((ch) => plainOf.get(ch) ?? ch).join('');
 }
+
+type Stem = { text: string; whole: boolean };
 
 type Trade = {
   /** Specialists who do this. None: only a service or a name tells it. */
@@ -30,7 +32,7 @@ type Trade = {
 const TRADES: Trade[] = [
   {
     specialties: ['barber'],
-    words: `barber barbier barbear barba$ barbas$ barbe$ barbes$ berber broda$ brody$ brode$ beard
+    words: `mezczyz мужчин gents$ barber barbier barbear barba$ barbas$ barbe$ barbes$ berber broda$ brody$ brode$ beard
       bart$ bartpfl bartras mjekr sakal$ sakall shave shaving rasur rasier rasage afeitad golen
       барбер борода$ бороды$ бороди$ бороду$ барада$ барады$ брить голенн голінн meski$ meska$
       meskie$ meskich$ мужск чоловіч мужчын men$ mens$ men's$ herren hombre caballero homme$ hommes$
@@ -95,13 +97,107 @@ const TRADES: Trade[] = [
   },
 ];
 
+const stemsOf = (words: string): Stem[] =>
+  words
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => {
+      const whole = word.endsWith('$');
+      return { text: plain(whole ? word.slice(0, -1) : word), whole };
+    });
+
 const trades = TRADES.map((trade) => ({
   specialties: trade.specialties,
-  stems: trade.words.split(/\s+/).map((word) => {
-    const whole = word.endsWith('$');
-    return { text: plain(whole ? word.slice(0, -1) : word), whole };
-  }),
+  stems: stemsOf(trade.words),
 }));
+
+/** A word that begins with one of them. */
+const begins = (stems: Stem[], word: string) =>
+  stems.some((s) => (s.whole ? word === s.text : word.startsWith(s.text)));
+
+/**
+ * Owner 02.01.2027: a trade finds the salon, but the price and the free time are of one service.
+ * "Beard" must not show a haircut, nor "haircut" a cheaper styling: words that name one service of
+ * a trade look only for that service.
+ */
+const CUT =
+  stemsOf(`strzyz ostrzyz haircut cut$ cuts$ trim$ coupe$ coupes$ haarschn schneiden corte$
+  cortes$ taglio$ kesim$ kesimi$ prerje kirpim стриж стриг подстри постриг стрыж knip harklip klipning
+  klippning$ klippa$ leikkau hiustenleikk juukseloik griezum strih strizenj sisanj tuns$ tunsoare
+  tunsori hajvag κουρεμ`);
+const BEARD =
+  stemsOf(`broda$ brody$ brode$ beard barba$ barbas$ barbe$ barbes$ bart$ bartpfl bartras
+  mjekr sakal$ sakall shave shaving rasur rasier rasage afeitad golen борода$ бороды$ бороди$ бороду$
+  барада$ барады$ брить голенн голінн barzd baard$ baarden$ baardtr scheren$ skaeg skag$ skagg rakning
+  habe$ habeme parta$ parran barda$ bardas$ barddz skusan vousy$ vousu$ holen brada$ brade$ bradu$ brivn
+  britje$ brijan barbati$ barbat$ szakall borotval бръсн брада$ брадата$ γενια$ γενειαδ μουσι$ ξυρισμ`);
+const MEN =
+  stemsOf(`meski$ meska$ meskie$ meskich$ mezczyz мужск мужчин чоловіч мужчын men$ mens$ men's$
+  gents$ herren hombre caballero homme$ hommes$ uomo$ uomini$ homem$ homens$ masculin erkek meshkuj
+  vyrisk vyru$ vyrams$ heren$ herre$ herrer$ meeste$ miesten$ viriesu$ pansk moski$ mosko$ muski$ musko$
+  ferfi мъжк ανδρικ`);
+const WOMEN =
+  stemsOf(`damsk kobie women ladies lady$ женск жінок$ жіноч жаноч damen$ dames$ femme mujer
+  donna$ donne$ mulher kadin femra moter$ moterisk moteru$ moterims$ sieviesu$ naiste$ naisten$ dame$
+  damer$ zensk zene$ femei$ noi$ дамск γυναικ`);
+const KIDS =
+  stemsOf(`dziec child kids$ kid$ детск ребен дитяч дитин дзіцяч kind$ kinder enfant nino$
+  ninos$ infantil bambin crianca cocuk femij vaik$ vaiku$ vaikams$ bernu$ berniem$ laste$ lapset$ lasten$
+  lapsi$ detsk deti$ djec otrok copii$ copil$ gyerek дете$ деца$ παιδ born$ borne barn$ barnklipp`);
+
+/** What clients call the skills a salon marks (owner 02.01.2027), in every language of the search. */
+const SKILL_WORDS: { skill: Skill; stems: Stem[] }[] = [
+  {
+    skill: 'curly_hair',
+    stems:
+      stemsOf(`krecon krecac lok$ loki$ lokow$ loczk кучер кудр кучар кудзер локон вьющ виющ curl
+      kivircik bukle$ kacurr garban lock$ locken$ lockig gelockt krause$ boucl frise$ frises$ rizad rizo$
+      rizos$ ricci$ riccio$ riccia$ ricciol cachead cacho$ cachos$ encaracol cirtain sprogain lokkis lokkid
+      kudrn kucer kadere$ krul cret$ creti$ creata$ crete$ carliont къдрав къдриц kovrc kodr krol$ krolle
+      krollet lockar$ kihar σγουρ κατσαρ μπουκλ gondor`),
+  },
+  {
+    skill: 'long_hair',
+    stems:
+      stemsOf(`dlugie$ dlugich$ dlugi$ длинн довге$ довгих$ довг доуг long$ longs$ uzun lang$ lange$
+      langes$ largo$ largos$ lungo$ lunghi$ longo$ longos$ gjate$ ilgi$ ilgu$ ilgiems$ gari$ gariem$ pitkat$
+      pitkien$ pikad$ pikkade$ dlouh dlhe$ dlhych$ lung$ дълг duga$ dugu$ dolgi$ dolge$ langt$ langa$
+      langhar hossz μακρι`),
+  },
+  {
+    skill: 'fade',
+    stems: stemsOf(`fade$ fades$ fading skinfade фейд скінфейд скинфейд degrade$ degradado$ sfumat
+      cieniowan`),
+  },
+  { skill: 'kids', stems: KIDS },
+  {
+    skill: 'blonde',
+    stems:
+      stemsOf(`blond блонд rubio$ rubia$ biond loiro$ loira$ loiros$ sarisin szoke$ ξανθ vaalea$
+      svetl$`),
+  },
+  {
+    skill: 'grey_coverage',
+    stems:
+      stemsOf(`siwe$ siwych$ siwizn siwy$ седин седых$ седые$ сивин сиве$ сивого$ grey$ gray$ greys$
+      graue$ grauhaar canas$ cana$ grijs grijze$ harmaa zili$ zilu$ zilus$ zilai$ sirm sediv carunt osz$
+      oszul sijed sive$ sivih$ побел γκριζ`),
+  },
+  { skill: 'nail_art', stems: stemsOf(`nailart zdobien`) },
+  {
+    skill: 'sensitive_skin',
+    stems:
+      stemsOf(`wrazliw чувствит чутлив адчувальн sensitiv sensib empfindlich hassas ndjesh jautri
+      gevoelig herkka$ herkalle$ tundlik citliv osjetljiv obcutljiv folsom erzekeny ευαισθητ`),
+  },
+];
+
+/** Little words between the ones that matter: "a haircut for curly hair in Warsaw". */
+const LINKS = new Set(
+  plain(`for with and in at to the do dla na z ze w we i lub u od для и і й та с со у в во на з із зі да
+    de du des pour et au para y e con per il la le di da dos mit und fur im voor en met og til och med att
+    ja ir un su par si cu pentru за και για με a s k pre pro za`).split(/\s+/),
+);
 
 /** "Hair salon near me": words around the trade that must not narrow the search. */
 const AROUND = new Set(
@@ -122,7 +218,7 @@ export type SearchWord = {
   /** The word as typed: found anywhere in the name, city, street or services, as before. */
   text: string;
   /** Any of these beginnings of words in the name, a service or its category also fits… */
-  stems: { text: string; whole: boolean }[];
+  stems: Stem[];
   /** …and so does a specialist of this kind. */
   specialties: Specialty[];
 };
@@ -179,3 +275,78 @@ export function stemPattern(stems: SearchWord['stems']): string {
   );
   return `(^|${EDGE})(${escaped.join('|')})`;
 }
+
+/** One word of a search for a specialist with one service (owner 02.01.2027). */
+export type OfferWord = {
+  /** As typed, without marks: found in the salon's name, city and street, in the service's name… */
+  text: string;
+  /** …or the name of the service has one of these. Empty: the word names no service we know. */
+  stems: Stem[];
+  /** A specialist of this kind does it, unless the service is plainly another one (`others`). */
+  specialties: Specialty[];
+  /** Beginnings that say that a service is NOT what the word means. */
+  others: Stem[];
+  /** The salon marked it on the specialist, or the service's own name says it. */
+  skill: Skill | null;
+};
+
+const all = trades.flatMap((trade) => trade.stems);
+
+/** The names of services the word does not stand for: those of the other trades. */
+function otherThan(specialties: Specialty[], kept: Stem[]): Stem[] {
+  const own = new Set(kept.map((s) => s.text));
+  for (const trade of trades) {
+    const does = specialties.length > 0 && specialties.every((s) => trade.specialties.includes(s));
+    if (does) for (const stem of trade.stems) own.add(stem.text);
+  }
+  return all.filter((s) => !own.has(s.text));
+}
+
+function skillOf(word: string): Skill | null {
+  const known = SKILL_WORDS.find(({ stems }) => begins(stems, word));
+  if (known) return known.skill;
+  if (word.length < TYPED_FROM || trades.some((trade) => begins(trade.stems, word))) return null;
+  // Still typing: "kręc", "кудр".
+  return SKILL_WORDS.find(({ stems }) => stems.some((s) => s.text.startsWith(word)))?.skill ?? null;
+}
+
+const offerWord = (text: string): OfferWord => {
+  const skill = skillOf(text);
+  if (skill) {
+    const { stems } = SKILL_WORDS.find((s) => s.skill === skill)!;
+    return { text, stems, specialties: [], others: [], skill };
+  }
+  const named = (stems: Stem[], specialties: Specialty[], others: Stem[]) => ({
+    text,
+    stems,
+    specialties,
+    others: [...otherThan(specialties, stems), ...others],
+    skill: null,
+  });
+  if (begins(MEN, text)) return named(MEN, ['barber'], [...WOMEN, ...KIDS]);
+  if (begins(WOMEN, text)) return named(WOMEN, ['hairdresser'], [...MEN, ...KIDS]);
+  if (begins(BEARD, text)) return named(BEARD, ['barber'], CUT);
+  if (begins(CUT, text)) return named(CUT, ['hairdresser', 'barber'], BEARD);
+  const trade = meaning(text);
+  if (trade.stems.length === 0) return { text, ...trade, others: [], skill: null };
+  return named(trade.stems, trade.specialties, []);
+};
+
+/** The words of a search for one specialist with one service; each one must fit. */
+export function offerWords(q: string): OfferWord[] {
+  const typed = plain(q)
+    .replace(/nail[ -]art(?![a-z])/g, 'nailart')
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const main = typed.filter((word) => !LINKS.has(word));
+  const words = (main.length > 0 ? main : typed).slice(0, 8).map(offerWord);
+  if (!words.some((word) => word.stems.length > 0)) return words;
+  return words.filter((word) => word.stems.length > 0 || !AROUND.has(word.text));
+}
+
+/** The same search without the skills it names: "strzyżenie męskie kręcone" → "strzyżenie męskie". */
+export const withoutSkills = (q: string): string =>
+  q
+    .split(/[\s,]+/)
+    .filter((word) => word && !offerWords(word).some((w) => w.skill))
+    .join(' ');

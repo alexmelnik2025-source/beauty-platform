@@ -26,7 +26,7 @@ import type { VisitCouponsResponse } from '../booking/booking.responses';
 import { LoyaltyLedger } from '../loyalty/loyalty-ledger';
 import { VisitCoupons } from '../loyalty/visit-coupons';
 import { ReviewsService } from '../reviews/reviews.service';
-import { createClientSession } from './client-session';
+import { createClientSession, toPerson } from './client-session';
 import type {
   ClientAppointmentResponse,
   ClientContactResponse,
@@ -152,7 +152,7 @@ export class ClientService {
       });
     });
     return {
-      person: this.toPerson(session.person),
+      person: toPerson(session.person),
       token: session.token,
       expiresAt: session.expiresAt,
     };
@@ -219,9 +219,7 @@ export class ClientService {
   }
 
   async me(auth: ClientAuth): Promise<PersonResponse> {
-    return this.toPerson(
-      await this.prisma.person.findUniqueOrThrow({ where: { id: auth.personId } }),
-    );
+    return toPerson(await this.prisma.person.findUniqueOrThrow({ where: { id: auth.personId } }));
   }
 
   /** The account was deleted after the request was let in. */
@@ -264,7 +262,7 @@ export class ClientService {
       }
       return saved;
     });
-    return this.toPerson(person);
+    return toPerson(person);
   }
 
   // ── Visits ────────────────────────────────────────────
@@ -585,16 +583,6 @@ export class ClientService {
             staffId: a.staff.active ? a.staff.id : null,
           }
         : null,
-    };
-  }
-
-  private toPerson(person: Person): PersonResponse {
-    return {
-      id: person.id,
-      email: person.email,
-      locale: person.locale,
-      receiveVisitSummary: person.receiveVisitSummary,
-      birthday: person.birthday,
     };
   }
 

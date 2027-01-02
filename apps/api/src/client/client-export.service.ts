@@ -39,6 +39,14 @@ export class ClientExportService {
       where: { id: auth.personId },
       include: {
         market: true,
+        favoriteStaff: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            createdAt: true,
+            staff: { select: { displayName: true, location: { select: { name: true } } } },
+          },
+        },
+        searchAlerts: { orderBy: { createdAt: 'asc' } },
         basket: { include: { items: { orderBy: basketOrder }, pickups: true } },
       },
     });
@@ -288,6 +296,17 @@ export class ClientExportService {
       favorites: favorites.map((f) => ({
         salon: f.location.name,
         since: f.createdAt.toISOString(),
+      })),
+      favoriteSpecialists: person.favoriteStaff.map((f) => ({
+        specialist: f.staff.displayName,
+        salon: f.staff.location.name,
+        since: f.createdAt.toISOString(),
+      })),
+      searchAlerts: person.searchAlerts.map((a) => ({
+        q: (a.conditions as { q?: string }).q ?? null,
+        date: dateString(a.date),
+        status: a.status,
+        createdAt: a.createdAt.toISOString(),
       })),
       basket: (person.basket?.items ?? []).map((item) => ({
         product: item.name,

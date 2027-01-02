@@ -17,7 +17,7 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Public } from '../auth/decorators';
-import { setClientCookie } from '../client/client-session';
+import { setClientCookie, toPerson } from '../client/client-session';
 import { notFound } from '../common/app-exception';
 import { Idempotent } from '../common/idempotency.interceptor';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
@@ -125,13 +125,15 @@ export class PublicBookingController {
 
   @Post('holds/:holdId/confirm')
   @HttpCode(HttpStatus.OK)
-  @Idempotent()
+  @Idempotent({ once: 'session' })
   @ApiOperation({
     summary: '3. Confirm with the code — the appointment is booked',
     description:
       'Returns manageToken for the "manage my appointment" link (also sent by email). ' +
       'signIn=true (web): also signs the client in to "My visits" on this device — the session ' +
       'cookie is set and signedIn is true; accountCreated says the email had no account before. ' +
+      'With clientType=mobile (the client app) the session comes in `session` instead, once, and ' +
+      'the visit counts as booked in the app. Only after a code sent by email. ' +
       '"Dodaj produkt do wizyty": products (optional, up to 10) are put aside for the visit; ' +
       'the response lists what happened to each, and the booking succeeds even if some could not be.',
   })
@@ -152,8 +154,10 @@ export class PublicBookingController {
       body,
       req.header('user-agent') ?? null,
     );
-    // The session token never goes into the body (nor into the stored idempotent response).
-    if (clientSession) {
+    // The website's session token never goes into the body; the app's is not stored with the
+    // idempotent response (`once`), so it is given only to whoever entered the code.
+    const mobile = body.clientType === 'mobile';
+    if (clientSession && !mobile) {
       setClientCookie(res, clientSession.token, clientSession.expiresAt, this.secureCookies);
     }
     return {
@@ -161,6 +165,15 @@ export class PublicBookingController {
       manageToken,
       signedIn: clientSession !== null,
       accountCreated: clientSession?.created ?? false,
+      ...(clientSession && mobile
+        ? {
+            session: {
+              token: clientSession.token,
+              expiresAt: clientSession.expiresAt.toISOString(),
+              person: toPerson(clientSession.person),
+            },
+          }
+        : {}),
       ...(products ? { products } : {}),
     };
   }

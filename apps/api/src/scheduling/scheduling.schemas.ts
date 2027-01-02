@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isValidLocalDate, parseClock } from './time';
 import { languagesSchema } from '../organizations/organizations.schemas';
-import { specialtySchema } from '../common/enums.schemas';
+import { skillSchema, specialtySchema } from '../common/enums.schemas';
 
 const fiveMinuteSteps = (min: number, max: number) =>
   z
@@ -88,6 +88,11 @@ const staffFields = {
     .max(40)
     .nullable()
     .transform((v) => (v ? v : null)),
+  /** Owner 02.01.2027: what the specialist is good at, e.g. curly hair; repeats are dropped. */
+  skills: z
+    .array(skillSchema)
+    .max(20)
+    .transform((list) => skillSchema.options.filter((code) => list.includes(code))),
   active: z.boolean(),
   sortOrder: z.number().int().min(0).max(10_000),
 };
@@ -101,13 +106,25 @@ export const createStaffSchema = z.object({
   languages: staffFields.languages.optional(),
   specialties: staffFields.specialties.default([]),
   customSpecialty: staffFields.customSpecialty.optional(),
+  skills: staffFields.skills.default([]),
   active: staffFields.active.default(true),
   sortOrder: staffFields.sortOrder.default(0),
   serviceIds: serviceIds.default([]),
 });
 
 export const updateStaffSchema = z
-  .object(staffFields)
+  .object({
+    ...staffFields,
+    /** Only when the salon asks for another link; the previous one keeps working. */
+    handle: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(2)
+      .max(40)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'small Latin letters, digits and single dashes')
+      .refine((v) => !z.uuid().safeParse(v).success, 'not an id'),
+  })
   .partial()
   .extend({ version: z.number().int().min(1) });
 

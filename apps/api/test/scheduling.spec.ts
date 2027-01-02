@@ -331,6 +331,7 @@ describe('public booking page', () => {
       // QA 30.11 (B14): made without languages — the salon's own (Polish).
       languages: ['pl'],
       specialties: [],
+      skills: [],
       customSpecialty: null,
       serviceIds: [serviceId],
       // Tasks 62, 70: the specialist's price and duration of each service (here the service's).

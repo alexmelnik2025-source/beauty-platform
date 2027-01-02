@@ -209,6 +209,19 @@ export const clientExportSchema = responseSchema(
     favorites: z
       .array(z.strictObject({ salon: z.string(), since: z.string() }))
       .describe('Task 617: salons the client marked as favorite'),
+    favoriteSpecialists: z
+      .array(z.strictObject({ specialist: z.string(), salon: z.string(), since: z.string() }))
+      .describe('Specialists the client marked as favorite'),
+    searchAlerts: z
+      .array(
+        z.strictObject({
+          q: z.string().nullable(),
+          date: z.string(),
+          status: z.string(),
+          createdAt: z.string(),
+        }),
+      )
+      .describe('Searches the client asked to be told about; their place is not kept'),
     basket: z
       .array(
         z.strictObject({
