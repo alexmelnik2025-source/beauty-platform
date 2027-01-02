@@ -43,13 +43,16 @@ export function checkoutAmounts(
   const rebate = parseTip(discount);
   const net = service - (rebate ?? 0);
   const tax = billTax(rates, net - prepaid, products);
-  const due = net - prepaid + products + tax.serviceTax + tax.productTax - vouchers;
+  const left = net - prepaid + products + tax.serviceTax + tax.productTax - vouchers;
+  // USA: a bill can become smaller than what a voucher has paid (a lower tax, a discount). The
+  // payment gives the rest back to the voucher.
+  const due = rates ? Math.max(0, left) : left;
   const gratuity =
     typeof tip === 'number' ? tipShare(net + (tipOnProducts ? products : 0), tip) : parseTip(tip);
   return {
     net,
     due,
-    ...(rates && { tax }),
+    ...(rates && { tax, returned: due - left }),
     discount: rebate,
     tip: gratuity,
     total: due + (gratuity ?? 0),

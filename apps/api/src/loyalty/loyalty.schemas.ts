@@ -167,7 +167,7 @@ export const setPaidSchema = z
       .min(0)
       .optional()
       .describe(
-        'Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT and nothing is saved. Ignored on a visit already paid',
+        'Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT, left out while the bill has sales tax → 409 SALES_TAX_ADDED, and nothing is saved. 0 when gift vouchers have paid more than the bill: the rest goes back to them. Ignored on a visit already paid',
       ),
   })
   .refine((v) => v.dueGrosze === undefined || (v.paid && !v.checkout), {

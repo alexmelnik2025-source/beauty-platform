@@ -269,7 +269,7 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
     return () => controller.abort();
   }, [loadDetail]);
 
-  /** Only the bonuses the client may use; the rest of the open card stays as it is. */
+  /** Only the bonuses the client may use and what for; the rest of the open card stays as it is. */
   const refreshQuote = useCallback(async () => {
     try {
       const detail = await api.appointment(orgId, locationId, id);
@@ -277,8 +277,13 @@ function VisitCard(props: VisitProps & { draftKey: string }) {
         setVisit((current) =>
           current?.version === detail.version &&
           current.id === detail.id &&
-          current.availableBonusGrosze !== detail.availableBonusGrosze
-            ? { ...current, availableBonusGrosze: detail.availableBonusGrosze }
+          (current.availableBonusGrosze !== detail.availableBonusGrosze ||
+            current.availableBonusServiceGrosze !== detail.availableBonusServiceGrosze)
+            ? {
+                ...current,
+                availableBonusGrosze: detail.availableBonusGrosze,
+                availableBonusServiceGrosze: detail.availableBonusServiceGrosze,
+              }
             : current,
         );
     } catch {

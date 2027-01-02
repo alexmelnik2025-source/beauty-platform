@@ -174,6 +174,14 @@ const customerInput = z.object({
 
 const visitDuration = z.number().int().min(5).max(1440).multipleOf(5).optional();
 
+/** A visit about to be written down: who does what and when. */
+export const visitPriceSchema = z.object({
+  serviceId: z.uuid(),
+  staffId: z.uuid(),
+  start: instant,
+});
+export type VisitPriceQuery = z.infer<typeof visitPriceSchema>;
+
 export const createAppointmentSchema = z
   .object({
     serviceId: z.uuid(),
@@ -201,8 +209,14 @@ export const createAppointmentSchema = z
     paid: z.boolean().default(false),
     /** Task 227: with paid, how the client paid (optional). */
     paymentMethod: paymentMethodSchema.optional(),
-    /** With paid: the sum on the screen, sales tax in the USA included. Another one → 409. */
-    dueGrosze: z.number().int().min(0).optional(),
+    dueGrosze: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        'With paid: the sum on the screen, the sales tax in the USA included (GET …/appointments/price). Another one on the server → 409 VERSION_CONFLICT; left out while there is tax → 409 SALES_TAX_ADDED. Nothing is saved then',
+      ),
   })
   .refine((v) => v.dueGrosze === undefined || v.paid, {
     message: 'dueGrosze is only for a paid visit',

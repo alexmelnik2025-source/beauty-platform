@@ -25,12 +25,15 @@ export function ProductSales({
   currency,
   canChange,
   completed,
+  onSold,
 }: {
   base: string;
   appointmentId: string;
   currency: string;
   canChange: boolean;
   completed: boolean;
+  /** A product joined or left the bill of the visit. */
+  onSold?: () => void;
 }) {
   const { t } = useI18n();
   const p = t.products;
@@ -114,6 +117,7 @@ export function ProductSales({
     setActionError(null);
     try {
       setSales(await action());
+      onSold?.();
       // Task 430: the pieces left in stock changed with the sale.
       if (canChange) {
         try {

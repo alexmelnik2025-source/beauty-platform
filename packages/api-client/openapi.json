@@ -7749,6 +7749,7 @@
                     ]
                   },
                   "dueGrosze": {
+                    "description": "With paid: the sum on the screen, the sales tax in the USA included (GET …/appointments/price). Another one on the server → 409 VERSION_CONFLICT; left out while there is tax → 409 SALES_TAX_ADDED. Nothing is saved then",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
@@ -7781,6 +7782,63 @@
           }
         ],
         "summary": "Book on behalf of a client (phone, walk-in)",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/price": {
+      "get": {
+        "description": "For the form of a visit that has already taken place and is paid: show the sum and send it as dueGrosze. For whoever may add a visit for this specialist.",
+        "operationId": "AppointmentsController_price",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2027-01-02T15:00:00Z"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitPriceQuote"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "What a visit at this time costs, with the sales tax in the USA",
         "tags": [
           "appointments"
         ]
@@ -8270,7 +8328,7 @@
                     ]
                   },
                   "dueGrosze": {
-                    "description": "Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT and nothing is saved. Ignored on a visit already paid",
+                    "description": "Without `checkout`: what the screen said is left to pay — services and products after discounts, minus vouchers and bonuses, plus the sales tax in the USA; no tip. Another sum on the server → 409 VERSION_CONFLICT, left out while the bill has sales tax → 409 SALES_TAX_ADDED, and nothing is saved. 0 when gift vouchers have paid more than the bill: the rest goes back to them. Ignored on a visit already paid",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
@@ -11931,7 +11989,7 @@
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "totalGrosze": {
-                    "description": "What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is sold. Not for products put on the bill of a visit",
+                    "description": "What the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is sold. Not for products put on the bill of a visit",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
@@ -18927,7 +18985,7 @@
                         "const": "delivered"
                       },
                       "totalGrosze": {
-                        "description": "Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is handed over",
+                        "description": "Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is handed over",
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
@@ -26642,7 +26700,7 @@
             "maximum": 9007199254740991
           },
           "salesTax": {
-            "description": "Only for a salon in the USA, on top of every other amount here: left out elsewhere. Of a paid visit what was taken. Before the payment what the bill as it is now would have; with services or a discount added at checkout count it again: (services after discounts and bonuses) × servicePercent and products × productPercent, each rounded once, half up. Vouchers and the tip do not change it",
+            "description": "Only for a salon in the USA, on top of every other amount here: left out elsewhere. Of a paid visit what was taken, with the products in productsGrosze. Before the payment what the bill as it is now would have; with services or a discount added at checkout count it again: (services after discounts and bonuses) × servicePercent and products × productPercent, each rounded once, half up. Vouchers and the tip do not change it",
             "type": "object",
             "properties": {
               "servicePercent": {
@@ -26676,6 +26734,12 @@
           },
           "availableBonusGrosze": {
             "description": "Amount this visit can pay now from the client’s balance in this salon, in hundredths of its currency",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "availableBonusServiceGrosze": {
+            "description": "Only for a salon in the USA. How much of availableBonusGrosze may pay for the service, by the rules of the programme and the gift vouchers already taken. A payment with bonuses pays for the service up to this sum and with the rest for the products: both are then taxed less by exactly that",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -56041,6 +56105,61 @@
         "required": [
           "items",
           "deleteAfter"
+        ],
+        "additionalProperties": false
+      },
+      "VisitPriceQuote": {
+        "type": "object",
+        "properties": {
+          "priceGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "With the specialist’s own price and happy hours"
+          },
+          "salesTax": {
+            "description": "Only for a salon in the USA, by the rates of the day of the visit",
+            "type": "object",
+            "properties": {
+              "servicePercent": {
+                "type": "number",
+                "description": "The rate on services in percent, up to three decimals (8.875); 0 = not taxed"
+              },
+              "productPercent": {
+                "type": "number",
+                "description": "The rate on products in percent, up to three decimals (8.875); 0 = not taxed"
+              },
+              "serviceTaxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tax on the services, in hundredths of the salon currency"
+              },
+              "productTaxGrosze": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Tax on the products, in hundredths of the salon currency"
+              }
+            },
+            "required": [
+              "servicePercent",
+              "productPercent",
+              "serviceTaxGrosze",
+              "productTaxGrosze"
+            ],
+            "additionalProperties": false
+          },
+          "dueGrosze": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The price with the sales tax: send it back as `dueGrosze` of the new visit"
+          }
+        },
+        "required": [
+          "priceGrosze",
+          "dueGrosze"
         ],
         "additionalProperties": false
       },

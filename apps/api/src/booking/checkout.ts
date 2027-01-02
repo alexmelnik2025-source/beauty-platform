@@ -2,7 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import { z } from 'zod';
 import { AppException } from '../common/app-exception';
 import { Prisma, type Appointment, type Location } from '../generated/prisma/client';
-import { billTax, salesTaxHistory, sumTax } from '../reports/sales-tax';
+import { addsSalesTax, billTax, salesTaxHistory, sumTax } from '../reports/sales-tax';
 import { visitPrice } from '../scheduling/happy-hours';
 import { instantToLocal, localToday } from '../scheduling/time';
 import { linkVoucherToVisitClient } from '../vouchers/voucher-owner';
@@ -192,6 +192,50 @@ async function takeVoucher(
   await linkVoucherToVisitClient(tx, voucher.id, visit.id);
 }
 
+/**
+ * USA: a bill can become smaller than what gift vouchers have already paid for it, for example when
+ * the owner lowers the sales tax. What is too much goes back, from the last payment first: that one
+ * is undone and written again with the smaller sum, so the history of the voucher shows both.
+ * The caller holds the row of the visit.
+ */
+export async function returnExcess(
+  tx: Tx,
+  appointmentId: string,
+  excessGrosze: number,
+  userId: string,
+): Promise<void> {
+  const uses = await tx.giftVoucherUse.findMany({
+    where: { appointmentId, undoneAt: null },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  });
+  let left = excessGrosze;
+  for (const { id, voucherId, amountGrosze, note, createdByUserId, createdAt, checkout } of uses) {
+    if (left <= 0) break;
+    const back = Math.min(left, amountGrosze);
+    left -= back;
+    await tx.giftVoucherUse.update({
+      where: { id },
+      data: { undoneAt: new Date(), undoneByUserId: userId },
+    });
+    if (amountGrosze > back)
+      await tx.giftVoucherUse.create({
+        data: {
+          appointmentId,
+          voucherId,
+          amountGrosze: amountGrosze - back,
+          note,
+          checkout,
+          createdByUserId,
+          createdAt,
+        },
+      });
+    await tx.giftVoucher.update({
+      where: { id: voucherId },
+      data: { balanceGrosze: { increment: back } },
+    });
+  }
+}
+
 /** Called after the versioned payment update has locked the visit. Recompute the amount on the server. */
 export async function checkout(
   tx: Tx,
@@ -220,7 +264,9 @@ export async function checkout(
     productsGrosze,
   );
   // A voucher used before pays for the products of the visit too, and for the sales tax.
-  const due = serviceDue + productsGrosze + sumTax(tax) - voucherGrosze;
+  const left = serviceDue + productsGrosze + sumTax(tax) - voucherGrosze;
+  const voucherReturnedGrosze = addsSalesTax(visit.location) ? Math.max(0, -left) : 0;
+  const due = left + voucherReturnedGrosze;
   const { tipGrosze, cashGrosze } = input;
   // The voucher's part is a voucher payment of its own; the visit keeps how the rest was paid.
   const method = input.restMethod ?? input.method;
@@ -236,6 +282,7 @@ export async function checkout(
   const paymentMethod = method === 'mixed' ? 'card' : method === 'voucher' ? 'other' : method;
   const ask = tipGrosze > 0 && method !== 'cash';
   if (ask !== (input.payTipNow !== undefined)) throw versionConflict();
+  if (voucherReturnedGrosze) await returnExcess(tx, visit.id, voucherReturnedGrosze, userId);
   if (input.method === 'voucher') await takeVoucher(tx, visit, input, due, userId);
   if (input.payTipNow) await movement(tx, visit, userId, tipGrosze, 'out');
   const data = {
@@ -256,7 +303,7 @@ export async function checkout(
   const listPriceGrosze =
     visit.listPriceGrosze === null ? null : visit.listPriceGrosze + extrasGrosze;
   await tx.appointment.update({ where: { id: visit.id }, data: { ...data, listPriceGrosze } });
-  return data;
+  return { settled: data, returned: voucherReturnedGrosze };
 }
 
 export async function undoCheckout(tx: Tx, visit: Visit, userId: string) {

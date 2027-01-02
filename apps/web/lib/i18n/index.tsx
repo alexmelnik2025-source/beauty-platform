@@ -89,6 +89,8 @@ export function errorText(t: Dict, error: unknown): string {
   if (error instanceof Error && 'code' in error) {
     const code = String((error as { code: unknown }).code);
     if (code === 'NETWORK') return t.errors.network;
+    // The server says it in the person's language, also to older versions of the apps.
+    if (code === 'SALES_TAX_ADDED') return error.message;
     const known = (t.errors as Record<string, string>)[code];
     if (known) return known;
   }

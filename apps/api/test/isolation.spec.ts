@@ -342,6 +342,9 @@ function urlFor(route: Route, ids: Ids): string {
   if (path.endsWith('/availability')) {
     return `${path}?serviceId=${ids.serviceId}&from=${DATE}&to=${DATE}`;
   }
+  if (path.endsWith('/appointments/price')) {
+    return `${path}?serviceId=${ids.serviceId}&staffId=${ids.staffId}&start=${DATE}T10:00:00Z`;
+  }
   if (
     path.endsWith('/till-close') ||
     path.endsWith('/reports/settlement') ||
@@ -918,7 +921,9 @@ describe('tenant isolation', () => {
       applies: (r) =>
         /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId)/.test(
           r.path,
-        ) || r.path.endsWith('/availability'),
+        ) ||
+        r.path.endsWith('/availability') ||
+        r.path.endsWith('/appointments/price'),
     },
     {
       name: "B's time off under A's own staff member",
@@ -1132,6 +1137,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
       ...SHARED_READS,
       ...VISIT_WRITES,
       'POST /v1/organizations/:orgId/locations/:locationId/appointments',
+      // The sum for the form of a visit they may add.
+      'GET /v1/organizations/:orgId/locations/:locationId/appointments/price',
       'PUT /v1/organizations/:orgId/locations/:locationId/staff/:staffId/languages',
       'POST /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId',
       'DELETE /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId/:photoId',
@@ -1146,6 +1153,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
       'POST /v1/organizations/:orgId/customers',
       'PATCH /v1/organizations/:orgId/customers/:customerId',
       'POST /v1/organizations/:orgId/locations/:locationId/appointments',
+      // The sum for the form of a visit they may add.
+      'GET /v1/organizations/:orgId/locations/:locationId/appointments/price',
       'PATCH /v1/organizations/:orgId/locations/:locationId/time-blocks/:blockId',
       'DELETE /v1/organizations/:orgId/locations/:locationId/time-blocks/:blockId',
       'DELETE /v1/organizations/:orgId/locations/:locationId/time-blocks/series/:seriesId',

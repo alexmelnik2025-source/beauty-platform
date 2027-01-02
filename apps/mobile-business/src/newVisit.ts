@@ -285,7 +285,8 @@ export function newAppointmentBody(input: {
   /** Language of the client's emails (the language of the app for a new client). */
   locale: Locale;
   note: string;
-  walkIn: { paid: boolean; method?: PaymentMethod | null } | null;
+  /** `dueGrosze`: USA, the sum with sales tax that was shown; the server refuses another one. */
+  walkIn: { paid: boolean; method?: PaymentMethod | null; dueGrosze?: number } | null;
 }): NewAppointment {
   const body: NewAppointment = {
     serviceId: input.serviceId,
@@ -302,6 +303,7 @@ export function newAppointmentBody(input: {
     if (input.walkIn.paid) {
       body.paid = true;
       if (input.walkIn.method) body.paymentMethod = input.walkIn.method;
+      if (input.walkIn.dueGrosze !== undefined) body.dueGrosze = input.walkIn.dueGrosze;
     }
   }
   return body;

@@ -86,7 +86,7 @@ export const shippingAction = z.discriminatedUnion('status', [
       .min(0)
       .optional()
       .describe(
-        'Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED and nothing is handed over',
+        'Of an order collected at the salon: what the screen said the client pays, with the sales tax in the USA. Another sum on the server → 409 PRICE_CHANGED, left out while there is tax → 409 SALES_TAX_ADDED, and nothing is handed over',
       ),
   }),
   z.strictObject({ status: z.literal('cancelled') }),
