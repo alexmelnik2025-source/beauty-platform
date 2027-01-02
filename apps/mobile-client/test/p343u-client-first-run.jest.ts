@@ -102,6 +102,11 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('../src/storage', () => ({
   tokenStore: { get: async () => null, set: async () => {} },
   recentSalonsStore: { get: async () => [] },
+  searchHistoryStore: {
+    get: async () => [],
+    set: async () => undefined,
+    clear: async () => undefined,
+  },
   catalogLanguagesStore: { get: async () => [] },
   bookingRulesStore: { accepted: async () => false, remember: async () => {} },
 }));
@@ -142,8 +147,9 @@ jest.mock('../src/screens/PushVisit', () => ({ PushVisit: () => null }));
 jest.mock('../src/screens/ShopScreen', () => ({ ShopScreen: () => null }));
 jest.mock('../src/screens/OpenBooking', () => ({ OpenBooking: () => null }));
 jest.mock('../src/SalonMap', () => ({}));
+jest.mock('../src/screens/search/OfferMap', () => ({}));
 jest.mock('../src/OpenNow', () => ({ OpenNow: () => null, SalonRating: () => null }));
-jest.mock('../src/SalonPhotos', () => ({ StaffPortfolio: () => null }));
+jest.mock('../src/SalonPhotos', () => ({ StaffPortfolio: () => null, hasPhotoUrl: () => false }));
 jest.mock('../src/WishPhotosPicker', () => ({}));
 jest.mock('../src/screens/WaitlistPanel', () => ({ WaitlistPanel: () => null }));
 jest.mock('../src/screens/booking/BookingDone', () => ({ BookingDone: jest.fn(() => null) }));
@@ -241,6 +247,19 @@ it('keeps the salon and service through sign-in after denied location, then conf
           openNowCount: 0,
         });
       }
+      case '/v1/public/offers/search':
+        return Response.json({
+          items: [],
+          total: 0,
+          totalIsComplete: true,
+          page: 1,
+          pageSize: 20,
+          pageCount: 0,
+          searchedFor: 'salon',
+          correctedQuery: null,
+          understoodSkills: [],
+          alternatives: [],
+        });
       case '/v1/client/auth/code':
         return Response.json({ codeExpiresAt: '2030-01-14T08:10:00Z' });
       case '/v1/client/auth/verify':
@@ -284,6 +303,10 @@ it('keeps the salon and service through sign-in after denied location, then conf
   expect(control(t.catalog.search).accessibilityHint).toBe(t.catalog.locationFailed);
   await enter(t.catalog.search, ' Iris ');
   await act(async () => control(t.catalog.search).onSubmitEditing!());
+  const question = requests.find((r) => r.url.pathname === '/v1/public/offers/search')!;
+  expect(question.body).toMatchObject({ q: 'Iris' });
+  expect(question.body).not.toHaveProperty('near');
+  expect(question.headers.get('accept-language')).toBe('uk');
   const search = requests.at(-1)!;
   expect(search.url.searchParams.get('q')).toBe('Iris');
   expect(search.url.searchParams.has('near')).toBe(false);
@@ -291,7 +314,11 @@ it('keeps the salon and service through sign-in after denied location, then conf
   await press(t.catalog.open);
   const page = jest.mocked(SalonScreen).mock.calls.at(-1)![0];
   expect(page).toMatchObject({ slug: 'iris', locale: 'uk', signedIn: false });
-  expect(requests.every((r) => r.url.pathname === '/v1/public/locations')).toBe(true);
+  expect(
+    requests.every((r) =>
+      ['/v1/public/locations', '/v1/public/offers/search'].includes(r.url.pathname),
+    ),
+  ).toBe(true);
   await act(async () =>
     page.onBook(salon as unknown as PublicLocation, { serviceId: 'cut', chooseStaff: true }),
   );

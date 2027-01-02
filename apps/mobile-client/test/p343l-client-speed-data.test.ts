@@ -22,6 +22,7 @@ const salons = Array.from({ length: 2000 }, (_, i): DirectorySalon & MapPoint =>
   languages: ['pl'],
   currency: 'PLN',
   priceFromGrosze: 5000,
+  priceServiceName: null,
   staffSpeaking: null,
   specialties: ['barber'],
   photoUrl: null,
@@ -86,6 +87,7 @@ it('groups 300 services for a specialist without rescanning the list for each ca
     durationToMinutes: 45,
     priceGrosze: 9000,
     priceFromGrosze: 9000,
+    priceServiceName: null,
     priceToGrosze: 9000,
     wishPhotos: false,
   }));

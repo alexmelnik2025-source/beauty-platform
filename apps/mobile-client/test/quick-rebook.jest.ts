@@ -238,8 +238,8 @@ it('asks for a missing phone before the summary', async () => {
   expect(shown(QuickVisit)).toBe(false);
 });
 
-it('a signed-out person goes the ordinary way: nothing is held for them', async () => {
+it('a signed-out person’s time is held at once, and their details come before the summary', async () => {
   await open(false);
-  expect(sent('/holds')).toHaveLength(0);
+  expect(sent('/holds')).toHaveLength(1);
   expect(shown(QuickVisit)).toBe(false);
 });

@@ -1,6 +1,10 @@
 import { useLargeText } from './useLargeText';
 import { ServiceCard } from './ServiceCard';
 import { changeFavorite, favoriteFailure } from './FavoritesView';
+import { Heart } from './search/parts';
+import { useFavoriteSpecialists } from '../favoriteSpecialists';
+import { searchWords } from '../locales/searchWords';
+import { cardSkills, skillNames } from '../offers';
 import { SalonShop } from './SalonShop';
 import { staffLanguageCodes } from '../staffLanguageCodes';
 import { SalonAction } from './SalonAction';
@@ -277,6 +281,11 @@ export function SalonScreen(props: {
       }
     }
   }, [api, saved, props.slug, onFavoriteChanged]);
+
+  const [peopleError, setPeopleError] = useState('');
+  const people = useFavoriteSpecialists(api, signedIn, (e) =>
+    setPeopleError(favoriteFailure(api, e, tRef.current)),
+  );
 
   // Task 151: "Poleć salon" — the booking link in the phone's share sheet (or copied on the web).
   const share = useCallback(async () => {
@@ -631,66 +640,87 @@ export function SalonScreen(props: {
         >
           {salon.staff.length > 0 ? (
             <Section title={t.salon.team}>
+              {peopleError ? <ErrorText>{peopleError}</ErrorText> : null}
               {salon.staff.map((m) => {
                 const codes = staffLanguageCodes(m.languages, t);
                 const name = codes ? m.displayName + ', ' + codes.label : m.displayName;
                 const availabilityId = `${teamId}-today-${m.id}`;
-                const ratingId = `${teamId}-rating-${m.id}`;
+                const aboutId = `${teamId}-about-${m.id}`;
                 const availabilityLabel = freeToday?.has(m.id) ? t.salon.freeToday : null;
                 const rating =
                   m.rating != null && m.reviewCount > 0
                     ? ratingText(m, t.catalog.rating, locale)
                     : null;
+                const about = [
+                  rating && ratingText(m, '★ {rating} ({n})', locale),
+                  ...skillNames(cardSkills(m, undefined), searchWords[locale]),
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
                 return (
-                  <View key={m.id} style={{ gap: 6 }}>
-                    <Pressable
-                      role="button"
-                      accessibilityLabel={
-                        Platform.OS === 'web'
-                          ? name
-                          : [name, availabilityLabel, rating].filter(Boolean).join(', ')
-                      }
-                      aria-describedby={
-                        [availabilityLabel && availabilityId, rating && ratingId]
-                          .filter(Boolean)
-                          .join(' ') || undefined
-                      }
-                      onPress={() => props.onBook(salon, { staffId: m.id })}
-                      style={[styles.person, large && styles.stack]}
-                    >
-                      <View style={{ alignItems: 'center' }}>
-                        {m.photoUrl ? (
-                          <Image
-                            source={{ uri: `${API_URL}${m.photoUrl}` }}
-                            accessibilityLabel={m.displayName}
-                            style={styles.avatar}
-                          />
-                        ) : (
-                          <View style={[styles.avatar, styles.initial]}>
-                            <Text style={styles.initialText}>
-                              {m.displayName.slice(0, 1).toUpperCase()}
+                  <View key={m.id} style={styles.member}>
+                    <View style={styles.memberRow}>
+                      <Pressable
+                        role="button"
+                        accessibilityLabel={
+                          Platform.OS === 'web'
+                            ? name
+                            : [name, availabilityLabel, about].filter(Boolean).join(', ')
+                        }
+                        aria-describedby={
+                          [availabilityLabel && availabilityId, about && aboutId]
+                            .filter(Boolean)
+                            .join(' ') || undefined
+                        }
+                        onPress={() => props.onBook(salon, { staffId: m.id })}
+                        style={[styles.person, { flex: 1, minWidth: 0 }, large && styles.stack]}
+                      >
+                        <View style={{ alignItems: 'center' }}>
+                          {m.photoUrl ? (
+                            <Image
+                              source={{ uri: `${API_URL}${m.photoUrl}` }}
+                              accessibilityLabel={m.displayName}
+                              style={styles.avatar}
+                            />
+                          ) : (
+                            <View style={[styles.avatar, styles.initial]}>
+                              <Text style={styles.initialText}>
+                                {m.displayName.slice(0, 1).toUpperCase()}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
+                          <Text style={body}>{m.displayName}</Text>
+                          {about ? (
+                            <Text nativeID={aboutId} style={styles.small}>
+                              {about}
                             </Text>
-                          </View>
-                        )}
-                        {rating && (
-                          <Text nativeID={ratingId} style={styles.ratingBadge}>
-                            {rating}
-                          </Text>
-                        )}
-                      </View>
-                      <View style={large ? undefined : { flex: 1, minWidth: 0 }}>
-                        <Text style={body}>{m.displayName}</Text>
-                        {codes && <Text style={styles.small}>{codes.text}</Text>}
-                        {availabilityLabel ? (
-                          <Text nativeID={availabilityId} role="note" style={styles.freeToday}>
-                            ● {availabilityLabel}
-                          </Text>
-                        ) : null}
-                        {specialtyText(m, t.specialty) ? (
-                          <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
-                        ) : null}
-                      </View>
-                    </Pressable>
+                          ) : null}
+                          {codes && <Text style={styles.small}>{codes.text}</Text>}
+                          {availabilityLabel ? (
+                            <Text nativeID={availabilityId} role="note" style={styles.freeToday}>
+                              ● {availabilityLabel}
+                            </Text>
+                          ) : null}
+                          {specialtyText(m, t.specialty) ? (
+                            <Text style={styles.small}>{specialtyText(m, t.specialty)}</Text>
+                          ) : null}
+                        </View>
+                      </Pressable>
+                      {people.saved ? (
+                        <Heart
+                          saved={people.saved.has(m.id)}
+                          name={m.displayName}
+                          t={t}
+                          busy={people.changing === m.id}
+                          onPress={() => {
+                            setPeopleError('');
+                            void people.toggle(m.id);
+                          }}
+                        />
+                      ) : null}
+                    </View>
                     <StaffPortfolio staff={m} t={t.salon} />
                   </View>
                 );
@@ -1042,14 +1072,15 @@ const sheet = themedStyles(() => ({
   group: { color: colors.ink, fontSize: 13, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
   person: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  ratingBadge: {
-    backgroundColor: colors.soft,
-    marginTop: -4,
-    paddingHorizontal: 6,
-    borderRadius: 8,
-    fontSize: 12,
-    color: colors.ink,
+  member: {
+    gap: 10,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
   },
+  memberRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.line },
   initial: { alignItems: 'center', justifyContent: 'center' },
   initialText: { color: colors.ink, fontSize: 18, fontWeight: '700' },

@@ -334,7 +334,9 @@ export function BookingScreen(props: {
   const b = t.book;
   const [start] = useState(() => bookingStart(salon, props.preset));
   /** "Book again" with a time: it is held at once, and the summary is the only step. */
-  const [chosenTime] = useState(() => quickTime(start, props.preset, Boolean(props.person)));
+  // A guest's time is held at once too; the contact details then come as in any booking.
+  const [firstTime] = useState(() => quickTime(start, props.preset, true));
+  const [chosenTime] = useState(() => (props.person ? firstTime : undefined));
   const [quick, setQuick] = useState(Boolean(chosenTime));
   const [chosenStep, setStep] = useState<BookingStep | 'summary' | 'wishes'>(
     chosenTime ? 'summary' : start.step,
@@ -805,7 +807,7 @@ export function BookingScreen(props: {
         if (quick) {
           setDay(slot.date);
           setStep('time');
-        }
+        } else if (slot === firstTime) setDay(slot.date);
         if (e instanceof ApiError && e.status === 401) return onSessionEnded();
         const { held } = attempt;
         if (held && heldTooLong(e)) {
@@ -835,6 +837,7 @@ export function BookingScreen(props: {
       staffId,
       hold,
       quick,
+      firstTime,
       asksDetails,
       reloadSlots,
       setError,
@@ -847,10 +850,10 @@ export function BookingScreen(props: {
   const holdChosenTime = useEffectEvent((slot: Slot) => void pickTime(slot));
   const quickStarted = useRef(false);
   useEffect(() => {
-    if (!chosenTime || quickStarted.current) return;
+    if (!firstTime || quickStarted.current) return;
     quickStarted.current = true;
-    holdChosenTime(chosenTime);
-  }, [chosenTime]);
+    holdChosenTime(firstTime);
+  }, [firstTime]);
 
   function updateContact(field: 'name' | 'email' | 'phone', value: string) {
     setFailure(null);

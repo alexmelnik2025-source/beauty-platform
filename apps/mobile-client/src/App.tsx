@@ -45,7 +45,10 @@ import type { VoucherSalon } from './voucherBuy';
 import { ProfileCatalogContext } from './screens/ProfileEmpty';
 import { rememberViewed, type RecentSalon } from './recent';
 import { recentOwner } from './recentOwner';
-import { recentSalonsStore, tokenStore } from './storage';
+import { forgetFavoriteSpecialists } from './favoriteSpecialists';
+import { offerSlot, type Offer, type OfferTime, type SearchSubject } from './offers';
+import { rememberSearch } from './searchHistory';
+import { recentSalonsStore, searchHistoryStore, tokenStore } from './storage';
 import { Button, colors, ErrorText, LoadingCards, MarketRootContext } from './ui';
 import { themedStyles } from './theme';
 
@@ -63,6 +66,8 @@ type Finder =
       specialty?: Specialty;
       openNow?: boolean;
       bestRated?: boolean;
+      /** Opened from the notification of a search alert. */
+      alertId?: string;
     }
   | { kind: 'pushVisit'; id: string }
   | { kind: 'deleteAccount' }
@@ -153,6 +158,7 @@ export default function App() {
     // The birthday gift: "Moje bonusy", where the salon's coupon is.
     () => openWallet('bonuses'),
     () => openWallet('vouchers'),
+    (alertId) => setFinderPath([{ kind: 'catalog', alertId }]),
   );
   const resumeVisit = useRef<{ personId: string; id: string } | null>(null);
   const [visitsLogin, setVisitsLogin] = useState(false);
@@ -205,6 +211,31 @@ export default function App() {
   }, [back, baseTab, closeMarket, finder, openWallet, visitsLogin]);
   const openSalon = ({ slug, name }: { slug: string; name: string }) =>
     setFinderPath([...finderPath, { kind: 'salon', slug, name }]);
+  /** A time of the search: the booking opens at its summary, and "Wróć" brings the results. */
+  const openOffer = (offer: Offer, time: OfferTime) =>
+    setFinderPath([
+      ...finderPath,
+      {
+        kind: 'open',
+        slug: offer.salon.slug,
+        name: offer.salon.name,
+        preset: {
+          serviceId: offer.service.id,
+          staffId: offer.staffId,
+          at: offerSlot(offer, time),
+        },
+      },
+    ]);
+  const bookSpecialist = (offer: Offer) =>
+    setFinderPath([
+      ...finderPath,
+      {
+        kind: 'open',
+        slug: offer.salon.slug,
+        name: offer.salon.name,
+        preset: { staffId: offer.staffId },
+      },
+    ]);
   const reloadVisits = () => setVisitsPage(({ key }) => ({ key: key + 1 }));
 
   // Grows when a salon is saved to or removed from "Favourites" on its page.
@@ -279,6 +310,28 @@ export default function App() {
       return [];
     });
   }, []);
+  /** "Ostatnie wyszukiwania": kept on this phone only. */
+  const [searches, setSearches] = useState<SearchSubject[]>([]);
+  useEffect(() => {
+    void searchHistoryStore.get().then((saved) => setSearches((now) => (now.length ? now : saved)));
+  }, []);
+  const searched = useCallback((subject: SearchSubject) => {
+    setSearches((old) => {
+      const next = rememberSearch(old, subject);
+      void searchHistoryStore.set(next);
+      return next;
+    });
+  }, []);
+  const forgetSearches = useCallback(() => {
+    setSearches([]);
+    void searchHistoryStore.clear().catch(() => undefined);
+  }, []);
+  /** The searches, like the salons looked at, are not for the next person on this phone. */
+  const forgetPerson = useCallback(() => {
+    forgetRecent();
+    forgetSearches();
+    forgetFavoriteSpecialists(api);
+  }, [forgetRecent, forgetSearches]);
   const openRecent = useCallback(
     (salon: RecentSalon) => openSalonFromHome(salon.slug, salon.name),
     [openSalonFromHome],
@@ -329,11 +382,11 @@ export default function App() {
   const signedIn = useCallback(
     (person: ClientPerson) => {
       // The previous session ended on its own, and somebody else signed in.
-      if (lastPersonId.current && lastPersonId.current !== person.id) forgetRecent();
+      if (lastPersonId.current && lastPersonId.current !== person.id) forgetPerson();
       lastPersonId.current = person.id;
       // Or that happened while the app was closed.
       void recentOwner.claim(person.id).then((foreign) => {
-        if (foreign) forgetRecent();
+        if (foreign) forgetPerson();
       });
       // The language the client chose last time (it is also the language of the salons' emails).
       setLocale(appLocale(person.locale));
@@ -347,7 +400,7 @@ export default function App() {
       }
       setStage({ kind: 'visits', person });
     },
-    [forgetRecent],
+    [forgetPerson],
   );
 
   const restoring = useRef(false);
@@ -415,11 +468,11 @@ export default function App() {
     resumeVisit.current = null;
     lastPersonId.current = undefined;
     void recentOwner.release();
-    forgetRecent();
+    forgetPerson();
     setVisitsPage({ key: 0 });
     setFinderPath((path) => path.filter((screen) => !isPrivate(screen)));
     setStage({ kind: 'signIn' });
-  }, [forgetRecent]);
+  }, [forgetPerson]);
   const accountDeleted = useCallback(() => {
     sessionVersion.current++;
     signedOut();
@@ -650,6 +703,15 @@ export default function App() {
           {catalog ? (
             <View style={finder === catalog ? styles.fill : styles.hidden}>
               <CatalogScreen
+                key={catalog.alertId}
+                alertId={catalog.alertId}
+                signedIn={stage.kind === 'visits'}
+                history={searches}
+                onSearched={searched}
+                onClearHistory={forgetSearches}
+                onFavoriteChanged={favoriteChanged}
+                onTime={openOffer}
+                onBook={bookSpecialist}
                 api={api}
                 t={t}
                 locale={locale}

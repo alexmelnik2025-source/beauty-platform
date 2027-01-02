@@ -122,7 +122,7 @@ export function directionsUrl(
 
 /** The specialist's trades, main one first, in the person's language (custom name last). */
 export function specialtyText(
-  staff: PublicLocation['staff'][number],
+  staff: Pick<PublicLocation['staff'][number], 'specialties' | 'customSpecialty'>,
   names: Record<PublicLocation['staff'][number]['specialties'][number], string>,
 ): string {
   const list = (staff.specialties ?? []).map((s) => names[s]).filter(Boolean);
