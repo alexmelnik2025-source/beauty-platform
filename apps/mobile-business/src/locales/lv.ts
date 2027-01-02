@@ -309,7 +309,8 @@ export const lv: Dictionary = {
     contact: 'E-pasts vai tālrunis',
     badContact: 'Ievadiet e-pastu vai tālruņa numuru, piem., +48 600 100 200.',
     sendCode: 'Nosūtīt kodu',
-    sentEmail: 'Nosūtījām 6 ciparu kodu uz {to}.',
+    sentEmail: 'Ja adrese {to} ir reģistrēta, saņemsiet 6 ciparu kodu.',
+    createAccount: 'Izveidot kontu',
     sentSms: 'Nosūtījām īsziņu ar 6 ciparu kodu uz {to}.',
     sentToInviteEmail:
       'Īsziņas vēl nav ieslēgtas – kodu nosūtījām uz uzaicinājumā norādīto e-pastu.',

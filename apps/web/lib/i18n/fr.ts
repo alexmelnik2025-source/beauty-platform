@@ -113,6 +113,8 @@ export const fr: Dict = {
     SMS_UNAVAILABLE: 'L’envoi du code par SMS est indisponible. Choisissez l’e-mail.',
   },
   auth: {
+    resendVerification: 'Renvoyer',
+    verificationRequested: 'Demande reçue. Consultez votre boîte mail.',
     confirmEmail: 'Confirmer l’adresse e-mail',
     loginTitle: 'Espace salon',
     loginLead: 'Agenda, clients et réservations en ligne au même endroit.',

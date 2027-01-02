@@ -308,7 +308,8 @@ export const pl = {
     contact: 'E-mail lub telefon',
     badContact: 'Wpisz e-mail albo numer telefonu, np. +48 600 100 200.',
     sendCode: 'Wyślij kod',
-    sentEmail: 'Wysłaliśmy 6-cyfrowy kod na {to}.',
+    sentEmail: 'Jeśli adres {to} jest zarejestrowany, otrzymasz 6-cyfrowy kod.',
+    createAccount: 'Załóż konto',
     sentSms: 'Wysłaliśmy SMS z 6-cyfrowym kodem na {to}.',
     sentToInviteEmail:
       'SMS-y nie są jeszcze włączone — kod wysłaliśmy na e-mail podany w zaproszeniu.',

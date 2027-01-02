@@ -311,7 +311,8 @@ export const es: Dictionary = {
     contact: 'Correo o teléfono',
     badContact: 'Introduzca un correo o teléfono, p. ej., +48 600 100 200.',
     sendCode: 'Enviar código',
-    sentEmail: 'Enviamos un código de 6 dígitos a {to}.',
+    sentEmail: 'Si la dirección {to} está registrada, recibirá un código de 6 dígitos.',
+    createAccount: 'Crear cuenta',
     sentSms: 'Enviamos un SMS con un código de 6 dígitos a {to}.',
     sentToInviteEmail:
       'Los SMS aún no están activados. Enviamos el código al correo de su invitación.',

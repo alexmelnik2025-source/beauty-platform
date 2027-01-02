@@ -109,6 +109,8 @@ export const da: Dict = {
     SMS_UNAVAILABLE: 'Koder på sms er ikke tilgængelige lige nu. Vælg e-mail.',
   },
   auth: {
+    resendVerification: 'Send igen',
+    verificationRequested: 'Vi har modtaget din anmodning. Tjek din indbakke.',
     confirmEmail: 'Bekræft e-mail',
     loginTitle: 'Salonens kontrolpanel',
     loginLead: 'Kalender, kunder og onlinebookinger samlet ét sted.',

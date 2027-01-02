@@ -118,6 +118,8 @@ export const de: Dict = {
     SMS_UNAVAILABLE: 'Codes per SMS sind derzeit nicht verfügbar. Wählen Sie E-Mail.',
   },
   auth: {
+    resendVerification: 'Erneut senden',
+    verificationRequested: 'Anfrage erhalten. Prüfen Sie Ihren Posteingang.',
     confirmEmail: 'E-Mail-Adresse bestätigen',
     loginTitle: 'Salon-Bereich',
     loginLead: 'Kalender, Kunden und Online-Buchungen an einem Ort.',

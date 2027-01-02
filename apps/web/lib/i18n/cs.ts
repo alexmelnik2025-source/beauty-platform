@@ -108,6 +108,8 @@ export const cs: Dict = {
     SMS_UNAVAILABLE: 'Kódy přes SMS teď nejsou dostupné. Zvolte e-mail.',
   },
   auth: {
+    resendVerification: 'Odeslat znovu',
+    verificationRequested: 'Žádost jsme přijali. Zkontrolujte si e-mail.',
     confirmEmail: 'Potvrdit e-mailovou adresu',
     loginTitle: 'Správa salonu',
     loginLead: 'Kalendář, klienti a online rezervace na jednom místě.',

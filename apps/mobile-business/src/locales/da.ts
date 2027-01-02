@@ -306,7 +306,8 @@ export const da: Dictionary = {
     contact: 'E-mail eller telefon',
     badContact: 'Indtast en e-mail eller et telefonnummer, f.eks. +48 600 100 200.',
     sendCode: 'Send kode',
-    sentEmail: 'Vi har sendt en 6-cifret kode til {to}.',
+    sentEmail: 'Hvis {to} er registreret, får du en 6-cifret kode.',
+    createAccount: 'Opret konto',
     sentSms: 'Vi har sendt en sms med en 6-cifret kode til {to}.',
     sentToInviteEmail:
       'Sms er ikke slået til endnu – koden er sendt til e-mailen i din invitation.',

@@ -80,6 +80,7 @@ export function Button(props: {
   label: string;
   /** What a screen reader says when the visible label is a symbol (‹ ›). */
   a11yLabel?: string;
+  accessibilityRole?: 'button' | 'link';
   onPress: () => void | Promise<void>;
   kind?: 'primary' | 'secondary' | 'link';
   disabled?: boolean;
@@ -106,7 +107,7 @@ export function Button(props: {
 
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={props.accessibilityRole ?? 'button'}
       accessibilityLabel={props.a11yLabel?.trim() ? props.a11yLabel : props.label}
       accessibilityState={{
         busy: props.busy,

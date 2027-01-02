@@ -111,6 +111,8 @@ export const hr: Dict = {
     SMS_UNAVAILABLE: 'Kodovi SMS-om trenutačno nisu dostupni. Odaberite e-mail.',
   },
   auth: {
+    resendVerification: 'Pošalji ponovno',
+    verificationRequested: 'Zahtjev je zaprimljen. Provjerite e-poštu.',
     confirmEmail: 'Potvrdi e-mail adresu',
     loginTitle: 'Upravljačka ploča salona',
     loginLead: 'Kalendar, klijenti i online rezervacije na jednom mjestu.',
