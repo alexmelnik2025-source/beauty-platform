@@ -136,6 +136,9 @@ function ReferralContent({
               <View style={[styles.codeText, !link && styles.centered]}>
                 {link ? <Text style={styles.linkTitle}>{w.link}</Text> : null}
                 <Text style={styles.muted}>{link ? w.linkHint : w.yourCode}</Text>
+              </View>
+              {/* On a line of its own: beside the QR code it broke in two with larger text. */}
+              <View style={styles.codeLine}>
                 <Text
                   selectable
                   accessibilityLabel={`${w.yourCode}: ${code.split('').join(' ')}`}
@@ -229,6 +232,7 @@ const styles = themedStyles(() => ({
     backgroundColor: colors.background,
   },
   codeText: { flexGrow: 1, flexShrink: 1, flexBasis: 150, gap: 2 },
+  codeLine: { width: '100%', alignItems: 'center' },
   centered: { alignItems: 'center' },
   linkTitle: { ...wrapText, fontSize: 15, fontWeight: '700', color: colors.ink },
   code: {

@@ -8100,6 +8100,8 @@ export interface components {
                 };
                 /** @description A location of the salon that takes online booking */
                 bookingSlug: string | null;
+                /** @description The salon’s brand colour, "#A72B61"; null = none (black). Always sent */
+                brandColor?: string | null;
                 /** @description ISO 4217 of the bonuses; the amounts in earning are in hundredths of it */
                 currency: string;
                 /** @description false: the salon switched the program off; coupons already taken are shown */
@@ -8186,6 +8188,8 @@ export interface components {
                     balanceAfter: number;
                     /** @description The visit it was for, if any */
                     serviceName: string | null;
+                    /** @description My visit it was for, to open it */
+                    appointmentId?: string | null;
                     expiresAt: string | null;
                     createdAt: string;
                 }[];
@@ -8197,6 +8201,22 @@ export interface components {
                     lifetimeEarned: number;
                     /** @description Still to collect before these may be used; 0 = enough */
                     missing: number;
+                    /** @description Kept for coming visits; not in `balance`, which may be spent now */
+                    reserved?: number;
+                    /** @description The visits the reserved bonuses are kept for, the nearest first */
+                    reservedFor?: {
+                        appointmentId: string;
+                        amount: number;
+                        /** @description The day of the visit at the salon, YYYY-MM-DD */
+                        date: string;
+                        serviceName: string;
+                    }[];
+                    /** @description What of `balance` goes off next; null = nothing has an end date */
+                    expiring?: {
+                        amount: number;
+                        /** @description The last day at the salon, YYYY-MM-DD */
+                        date: string;
+                    } | null;
                     /** @description Newest first, at most 30 */
                     history: {
                         id: string;
@@ -8207,6 +8227,8 @@ export interface components {
                         balanceAfter: number;
                         /** @description The visit it was for, if any */
                         serviceName: string | null;
+                        /** @description My visit it was for, to open it */
+                        appointmentId?: string | null;
                         expiresAt: string | null;
                         createdAt: string;
                     }[];

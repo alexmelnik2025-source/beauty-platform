@@ -303,6 +303,8 @@ export default function App() {
     (order: ClientVoucherOrder) => setFinderPath([{ kind: 'voucherOrder', order }]),
     [],
   );
+  /** The way back leads to the wallet, which stays mounted. */
+  const openVisit = useCallback((id: string) => setFinderPath([{ kind: 'pushVisit', id }]), []);
   // "Buy again" in the history of orders: the Market opens on the basket.
   const repeatOrder = useCallback((again: BoughtAgain) => {
     setBoughtAgain(again);
@@ -618,6 +620,7 @@ export default function App() {
         key={section === 'profile' ? `${visitsPage.key}-${wallet.request}` : visitsPage.key}
         initialWallet={section === 'profile' ? wallet.tab : undefined}
         onVoucherOrder={openVoucherOrder}
+        onOpenVisit={openVisit}
         onBuyVoucher={buyVoucher}
         onBuyAgain={repeatOrder}
         offerEntryId={section === 'visits' ? visitsPage.offerEntryId : undefined}

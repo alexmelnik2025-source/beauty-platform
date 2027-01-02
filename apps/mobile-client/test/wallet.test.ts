@@ -64,7 +64,7 @@ describe('a salon with branches in two currencies', () => {
     const both = bonuses(36, rules, {
       accounts: [account('PLN', 36, 0), account('EUR', 12, 8)],
     });
-    expect(both).toMatch(/\|36 zł\|.*\|12(,00)? €\|/);
+    expect(both).toMatch(/\|36 zł\|12(,00)? €\|/);
     expect(both).toMatch(/Jeszcze 8(,00)? €/);
     expect(both).not.toMatch(/48/);
     // The percentages are common: said once.

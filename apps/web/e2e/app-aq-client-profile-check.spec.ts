@@ -164,14 +164,16 @@ for (const locale of LOCALES) {
         await fits(favorite);
         await panel.getByRole('tab', { name: t.bonuses.tab, exact: true }).click();
         const region = panel.getByRole('region', { name });
-        const history = region.getByRole('button', { name: t.bonuses.showHistory });
-        await fits(history, 44);
-        await history.click();
         await fits(region.getByRole('button', { name: t.bonuses.book + ': ' + name }), 44);
-        const service = region.getByText(serviceName, { exact: false });
+        await fits(region);
+        const show = region.getByRole('button', { name: t.bonuses.showHistory });
+        await fits(show, 44);
+        await show.click();
+        const history = panel.getByRole('region', { name: t.bonuses.history });
+        const service = history.getByText(serviceName, { exact: false });
         await expect(service).toBeVisible();
         expect((await service.boundingBox())!.width).toBeGreaterThanOrEqual(100);
-        await fits(region);
+        await fits(history);
       });
     });
   }

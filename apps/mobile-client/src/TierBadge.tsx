@@ -5,7 +5,16 @@ import type { ClientLoyaltyCard } from './api';
 import { fill, type Dictionary } from './i18n';
 import { themedStyles } from './theme';
 
-export function TierBadge({ t, tier }: { t: Dictionary; tier: ClientLoyaltyCard['tier'] }) {
+export function TierBadge({
+  t,
+  tier,
+  color,
+}: {
+  t: Dictionary;
+  tier: ClientLoyaltyCard['tier'];
+  /** On a coloured card: only the outline, in this colour. */
+  color?: string;
+}) {
   const rawName = tier?.current?.name;
   const name = typeof rawName === 'string' ? rawName.trim() : '';
   if (!tier || !name || tier.next === undefined) return null;
@@ -13,7 +22,14 @@ export function TierBadge({ t, tier }: { t: Dictionary; tier: ClientLoyaltyCard[
     <BadgeText
       role="img"
       accessibilityLabel={fill(t.bonuses.tier, { name })}
-      style={[styles.badge, tier.next ? styles.silver : styles.top]}
+      style={[
+        styles.badge,
+        color
+          ? { color, borderColor: color, backgroundColor: 'transparent' }
+          : tier.next
+            ? styles.silver
+            : styles.top,
+      ]}
     >
       {tier.next ? name : `★ ${name}`}
     </BadgeText>

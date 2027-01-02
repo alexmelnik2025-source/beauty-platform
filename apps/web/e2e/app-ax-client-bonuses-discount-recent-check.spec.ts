@@ -117,9 +117,7 @@ for (const locale of auditLocales) {
           region.getByText(fill(t.bonuses.validUntil, { date: formatDate(expiresAt, locale) })),
         ).toBeVisible();
         await region.getByRole('button', { name: t.catalog.more, exact: true }).click();
-        await region.getByRole('button', { name: t.bonuses.showHistory }).click();
         const money = formatPrice(123456, 'EUR', locale);
-        await expect(region.getByText('+' + money, { exact: true })).toBeVisible();
         const badge = region.getByText('×2 +' + money, { exact: true });
         await expect(badge).toBeVisible();
         expect(
@@ -130,6 +128,10 @@ for (const locale of auditLocales) {
           }),
         ).toBe(1);
         await fits(region);
+        await region.getByRole('button', { name: t.bonuses.showHistory }).click();
+        const history = panel.getByRole('region', { name: t.bonuses.history });
+        await expect(history.getByText('+' + money, { exact: true })).toBeVisible();
+        await fits(history);
       });
       test('regular and discounted times', async ({ page }) => {
         const { path, slot } = await mockBookingSteps(page);

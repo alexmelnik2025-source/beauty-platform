@@ -122,3 +122,49 @@ export function extraText(t: Dictionary, b: Extra, locale: Locale): string {
     .filter(Boolean)
     .join(' · ');
 }
+
+export type HistoryFilter = 'all' | 'received' | 'spent';
+
+/** The history by month, in its order: "Grudzień", with the year when it is not this one. */
+export function historyMonths<R extends { entry: { createdAt: string } }>(
+  rows: R[],
+  locale: Locale,
+  now = new Date(),
+): { month: string; rows: R[] }[] {
+  const months: { key: string; month: string; rows: R[] }[] = [];
+  for (const row of rows) {
+    const date = new Date(parseInstant(row.entry.createdAt));
+    const valid = !Number.isNaN(date.getTime());
+    const key = valid ? `${date.getFullYear()}-${date.getMonth()}` : '';
+    if (months.at(-1)?.key !== key) {
+      const name = valid
+        ? new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
+            month: 'long',
+            ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+          }).format(date)
+        : '—';
+      months.push({
+        key,
+        month: name.charAt(0).toLocaleUpperCase(LOCALE_TAGS[locale]) + name.slice(1),
+        rows: [],
+      });
+    }
+    months.at(-1)!.rows.push(row);
+  }
+  return months.map(({ month, rows }) => ({ month, rows }));
+}
+
+/** What is open over the list of salons: a salon's card, or the history of its bonuses. */
+export type WalletPage = { organizationId: string; history?: boolean };
+
+/** Salons whose card can be shown. */
+export function walletSalons(items: ClientLoyaltyCard[]): ClientLoyaltyCard[] {
+  return Array.isArray(items)
+    ? items.filter(
+        (card) =>
+          card?.organization?.id &&
+          typeof card.organization.name === 'string' &&
+          card.organization.name.trim(),
+      )
+    : [];
+}

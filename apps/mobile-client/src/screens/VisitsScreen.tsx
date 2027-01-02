@@ -57,6 +57,7 @@ import { visitProductLists } from '../shop';
 import { withNetworkTimeout } from '../withNetworkTimeout';
 import { Button, Card, colors, ErrorText, Heading, LoadingCards, Pressable } from '../ui';
 import { BonusesView } from './BonusesView';
+import { walletSalons, type WalletPage } from '../bonus';
 import { VouchersView } from './VouchersView';
 import { WalletTabs, type WalletTab } from './WalletTabs';
 import { walletWords } from './walletWords';
@@ -318,6 +319,8 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   section: 'visits' | 'profile';
   /** Opens the wallet at this tab instead of the profile. */
   initialWallet?: WalletTab;
+  /** A visit of the bonuses' history, or the one that keeps some of them. */
+  onOpenVisit?: (id: string) => void;
   onVoucherOrder: (order: ClientVoucherOrder) => void;
   onBuyVoucher: () => void;
   /** "Buy again": what is still sold, for the basket of the Market. */
@@ -508,7 +511,27 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
 
   // The wallet is a page of its own inside the profile, with a way back.
   const wallet = profile && !profileOverview && (tab === 'bonuses' || tab === 'vouchers') && tab;
+  /** A salon's page in the wallet, or the history of its bonuses. */
+  const [walletPage, setWalletPage] = useState<WalletPage | null>(null);
+  const openWalletPage = useCallback((page: WalletPage | null) => {
+    setWalletPage(page);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, []);
+  const walletCards = panel?.tab === 'bonuses' ? walletSalons(panel.items) : [];
+  const walletSalon = walletCards.find((c) => c.organization.id === walletPage?.organizationId);
+  /** From the history back to the salon, from the salon to the wallet; with one salon they are one. */
+  const stepBack = useCallback(
+    () =>
+      openWalletPage(
+        walletPage?.history && walletCards.length > 1
+          ? { organizationId: walletPage.organizationId }
+          : null,
+      ),
+    [openWalletPage, walletPage, walletCards.length],
+  );
+  const inWallet = !!walletSalon;
   const closeWallet = useCallback(() => {
+    setWalletPage(null);
     setProfileOverview(true);
     setTab('bonuses');
     setError(null);
@@ -517,11 +540,12 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   useEffect(() => {
     if (!wallet || !visible || Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      closeWallet();
+      if (inWallet) stepBack();
+      else closeWallet();
       return true;
     });
     return () => sub.remove();
-  }, [wallet, visible, closeWallet]);
+  }, [wallet, visible, closeWallet, inWallet, stepBack]);
   // The salon may take the money while the client looks at the wallet.
   const waitingOrders = visible && panel?.tab === 'vouchers' ? (panel.orders?.length ?? 0) : 0;
   useEffect(() => {
@@ -567,6 +591,7 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
   function selectTab(next: Tab) {
     if (tab === next && !profileOverview) return;
     setProfileOverview(false);
+    setWalletPage(null);
     setOpenOrder(null);
     setLeaveId(null);
     setSalon(null);
@@ -684,7 +709,23 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
       }}
     />
   );
-  const heading = wallet ? (
+  const heading = walletSalon ? (
+    <>
+      <View style={{ alignItems: 'flex-start', marginLeft: -8, marginBottom: -12 }}>
+        <Button
+          kind="link"
+          label={`‹ ${walletPage!.history && walletCards.length > 1 ? walletSalon.organization.name : t.bonuses.tab}`}
+          a11yLabel={
+            walletPage!.history && walletCards.length > 1
+              ? walletSalon.organization.name
+              : t.bonuses.tab
+          }
+          onPress={stepBack}
+        />
+      </View>
+      <Heading>{walletPage!.history ? t.bonuses.history : walletSalon.organization.name}</Heading>
+    </>
+  ) : wallet ? (
     <>
       <View style={{ alignItems: 'flex-start', marginLeft: -8, marginBottom: -12 }}>
         <Button
@@ -810,6 +851,9 @@ export const VisitsScreen = memo(function VisitsScreen(props: {
           locale={locale}
           items={panel.items}
           onBook={props.onBook}
+          page={walletPage}
+          onPage={openWalletPage}
+          onOpenVisit={props.onOpenVisit}
           birthday={{ api, person: props.person }}
         />
       ) : null}

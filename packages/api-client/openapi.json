@@ -33942,6 +33942,11 @@
                   "description": "A location of the salon that takes online booking",
                   "type": "string"
                 },
+                "brandColor": {
+                  "description": "The salon’s brand colour, \"#A72B61\"; null = none (black). Always sent",
+                  "nullable": true,
+                  "type": "string"
+                },
                 "currency": {
                   "type": "string",
                   "description": "ISO 4217 of the bonuses; the amounts in earning are in hundredths of it"
@@ -34251,6 +34256,11 @@
                         "description": "The visit it was for, if any",
                         "type": "string"
                       },
+                      "appointmentId": {
+                        "description": "My visit it was for, to open it",
+                        "nullable": true,
+                        "type": "string"
+                      },
                       "expiresAt": {
                         "nullable": true,
                         "type": "string"
@@ -34292,6 +34302,58 @@
                         "type": "number",
                         "description": "Still to collect before these may be used; 0 = enough"
                       },
+                      "reserved": {
+                        "description": "Kept for coming visits; not in `balance`, which may be spent now",
+                        "type": "number"
+                      },
+                      "reservedFor": {
+                        "description": "The visits the reserved bonuses are kept for, the nearest first",
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "appointmentId": {
+                              "type": "string"
+                            },
+                            "amount": {
+                              "type": "number"
+                            },
+                            "date": {
+                              "type": "string",
+                              "description": "The day of the visit at the salon, YYYY-MM-DD"
+                            },
+                            "serviceName": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "appointmentId",
+                            "amount",
+                            "date",
+                            "serviceName"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "expiring": {
+                        "description": "What of `balance` goes off next; null = nothing has an end date",
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                          "amount": {
+                            "type": "number"
+                          },
+                          "date": {
+                            "type": "string",
+                            "description": "The last day at the salon, YYYY-MM-DD"
+                          }
+                        },
+                        "required": [
+                          "amount",
+                          "date"
+                        ],
+                        "additionalProperties": false
+                      },
                       "history": {
                         "type": "array",
                         "items": {
@@ -34320,6 +34382,11 @@
                             "serviceName": {
                               "nullable": true,
                               "description": "The visit it was for, if any",
+                              "type": "string"
+                            },
+                            "appointmentId": {
+                              "description": "My visit it was for, to open it",
+                              "nullable": true,
                               "type": "string"
                             },
                             "expiresAt": {

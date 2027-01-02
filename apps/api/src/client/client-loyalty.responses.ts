@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { brandColorField } from '../common/brand-color';
 import { responseSchema } from '../common/openapi';
 import {
   loyaltyTierStatusSchema,
@@ -44,6 +45,7 @@ const clientLoyaltyHistorySchema = z.strictObject({
   points: z.number().describe('Signed, in `currency`: + earned, − taken back or spent'),
   balanceAfter: z.number(),
   serviceName: z.string().nullable().describe('The visit it was for, if any'),
+  appointmentId: z.string().nullable().optional().describe('My visit it was for, to open it'),
   expiresAt: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -52,6 +54,7 @@ export const clientLoyaltyCardSchema = z.strictObject({
   // name: the salon as clients know it (its online-booking place), not the legal name.
   organization: z.strictObject({ id: z.string(), name: z.string() }),
   bookingSlug: z.string().nullable().describe('A location of the salon that takes online booking'),
+  brandColor: brandColorField.optional(),
   currency: z
     .string()
     .describe('ISO 4217 of the bonuses; the amounts in earning are in hundredths of it'),
@@ -107,6 +110,29 @@ export const clientLoyaltyCardSchema = z.strictObject({
         balance: z.number(),
         lifetimeEarned: z.number(),
         missing: z.number().describe('Still to collect before these may be used; 0 = enough'),
+        reserved: z
+          .number()
+          .optional()
+          .describe('Kept for coming visits; not in `balance`, which may be spent now'),
+        reservedFor: z
+          .array(
+            z.strictObject({
+              appointmentId: z.string(),
+              amount: z.number(),
+              date: z.string().describe('The day of the visit at the salon, YYYY-MM-DD'),
+              serviceName: z.string(),
+            }),
+          )
+          .optional()
+          .describe('The visits the reserved bonuses are kept for, the nearest first'),
+        expiring: z
+          .strictObject({
+            amount: z.number(),
+            date: z.string().describe('The last day at the salon, YYYY-MM-DD'),
+          })
+          .nullable()
+          .optional()
+          .describe('What of `balance` goes off next; null = nothing has an end date'),
         history: z.array(clientLoyaltyHistorySchema).describe('Newest first, at most 30'),
       }),
     )

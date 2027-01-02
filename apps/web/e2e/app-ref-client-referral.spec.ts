@@ -4,7 +4,7 @@ import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { referralWords } from '../../mobile-client/src/referralWords';
 import { expectAuditTextFits } from './audit-business';
 import { mockBookingAccount } from './booking-account';
-import { openClientTab } from './client-tabs';
+import { openClientTab, openWalletSalon } from './client-tabs';
 import { serveApp } from './mobile-app';
 
 /** "Poleć znajomego" inside a salon's card in "My bonuses" (owner 26.12.2026). */
@@ -158,8 +158,11 @@ test.describe('other states', () => {
     ]);
     const off = page.getByRole('region', { name: 'GESTALT Barbershop' });
     await expect(off.getByText(/65\s*zł/)).toBeVisible();
+    await openWalletSalon(page, 'GESTALT Barbershop');
     await expect(off.getByTestId('referral-card')).toHaveCount(0);
     await expect(off.getByText(w.title)).toHaveCount(0);
+    await page.getByRole('button', { name: t.tab, exact: true }).click();
+    await openWalletSalon(page, 'Studio Dwa');
     const on = page.getByRole('region', { name: 'Studio Dwa' });
     await expect(on.getByTestId('referral-code')).toHaveText('K7QM4XTB');
     await expect(on.getByTestId('referral-friends')).toHaveCount(0);
@@ -174,6 +177,7 @@ test.describe('other states', () => {
       [card, { ...card, organization: { id: 'two', name: 'Studio Dwa' }, bookingSlug: null }],
       'none',
     );
+    await openWalletSalon(page, 'GESTALT Barbershop');
     const box = page
       .getByRole('region', { name: 'GESTALT Barbershop' })
       .getByTestId('referral-card');
@@ -182,6 +186,8 @@ test.describe('other states', () => {
     const [text] = await copied(page);
     expect(text).toContain('ANNA7K2M');
     expect(text).toMatch(/\/pl\/b\/gestalt-barbershop\?ref=ANNA7K2M$/);
+    await page.getByRole('button', { name: t.tab, exact: true }).click();
+    await openWalletSalon(page, 'Studio Dwa');
     const second = page.getByRole('region', { name: 'Studio Dwa' }).getByTestId('referral-card');
     await expect(second.getByRole('button', { name: new RegExp('^' + w.share + ':') })).toHaveCount(
       0,
@@ -227,7 +233,7 @@ test.describe('in Russian, as on the approved picture', () => {
     await expect(box.getByRole('heading', { name: 'Приведи друга', exact: true })).toBeVisible();
     await expect(box).toContainText(/Друг получит −15\s*% на первый визит\./);
     await expect(box).toContainText(/Вы — 20\s*zł бонусами после этого визита\./);
-    await expect(box).toContainText('Ваш код');
+    await expect(box).toContainText(ru.link);
     await expect(box.getByTestId('referral-code')).toHaveText('ANNA7K2M');
     await expect(box.getByRole('button', { name: /^Поделиться:/ })).toBeVisible();
     await expect(box.getByRole('button', { name: /^Копировать:/ })).toBeVisible();
