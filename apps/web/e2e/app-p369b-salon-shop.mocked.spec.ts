@@ -95,16 +95,18 @@ test('owner reconciles the last pickup after a stock conflict and a lost verific
   const card = page.getByRole('group', { name: /#AB12CD34/ });
   const sheet = page.getByTestId('order-sheet');
   const hand = button(orders.confirmHand);
-  const delivery = { method: 'POST', body: { status: 'delivered' } };
+  const delivery = { method: 'POST', body: { status: 'delivered', pickupPaymentMethod: 'cash' } };
   await card.getByRole('button').click();
   await expect(sheet).toContainText(product.name);
   await expect(sheet.getByRole('status')).toHaveText(pickupDesk.pl.ready);
+  await page.getByRole('radio', { name: pl.visit.paymentMethods.cash, exact: true }).click();
   await doublePress(hand);
   await expect(page.getByText(pl.products.outOfStock, { exact: false })).toBeVisible();
   await expect(card.getByRole('button')).toBeEnabled();
   expect(writes).toEqual([delivery]);
 
   await card.getByRole('button').click();
+  await page.getByRole('radio', { name: pl.visit.paymentMethods.cash, exact: true }).click();
   await doublePress(hand);
   const retry = button(pl.offline.retry);
   await expect(retry).toBeVisible();
