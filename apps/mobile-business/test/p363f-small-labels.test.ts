@@ -25,7 +25,8 @@ const drinks = {
   uk: ['КАВА ЛАТЕ', 'ЧАЙ', 'ВОДА', 'СІК', 'ПИВО', 'ВИНО'],
   ru: ['КОФЕ ЛАТТЕ', 'ЧАЙ', 'ВОДА', 'СОК', 'ПИВО', 'ВИНО'],
 };
-it.each(LOCALES)(
+// The picture is guessed for these four languages; the others get the generic cup.
+it.each(Object.keys(drinks) as (keyof typeof drinks)[])(
   'recognizes %s drinks after a long prefix and prioritizes milk over coffee',
   (locale) => {
     const prefix = '🌿 '.repeat(250);
