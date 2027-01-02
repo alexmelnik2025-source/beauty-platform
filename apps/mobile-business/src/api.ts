@@ -1,4 +1,5 @@
 import { inUsa } from './american';
+import { hoursWarning, type HoursWarning } from '../../shared/hoursWarning';
 import { readServerClock } from './serverClock';
 import type { ShopStock, StockChange } from '../../shared/shopStock';
 import type { BusinessNetwork } from './network';
@@ -100,6 +101,8 @@ export type LocationCountry = components['schemas']['LocationCountries'][number]
 export type { LegalTemplates };
 export type Organization = components['schemas']['Organization'];
 export type StaffList = components['schemas']['StaffList'];
+type MergePreview = components['schemas']['CustomerMergePreview'];
+export type MergePair = MergePreview['pairs'][number];
 export type CustomerExport = components['schemas']['CustomerExport'];
 export type AnonymizedCustomer = components['schemas']['AnonymizedCustomer'];
 export type WorkingHours = components['schemas']['WorkingHours'];
@@ -313,6 +316,7 @@ export class ApiError extends Error {
     readonly details: { path: string; message: string }[] = [],
     /** 409 APPOINTMENTS_IN_THE_WAY: how many visits, when this person may know it. */
     readonly affectedCount?: number,
+    readonly hoursWarning?: HoursWarning,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -759,6 +763,19 @@ export class BusinessApi {
     );
   }
 
+  staffCalendarLink(
+    orgId: string,
+    locationId: string,
+    staffId: string,
+    change?: { otherStaffId: string; linked: boolean },
+  ) {
+    return this.authed<components['schemas']['StaffCalendarLink']>(
+      change ? 'PUT' : 'GET',
+      staffPath(orgId, locationId, staffId) + '/calendar-link',
+      change,
+    );
+  }
+
   /** Specialists of the salon; `userId` links one of them to the signed-in person. */
   staff(orgId: string, locationId: string, signal?: AbortSignal): Promise<StaffList> {
     return this.authed<StaffList>(
@@ -868,11 +885,12 @@ export class BusinessApi {
     locationId: string,
     staffId: string,
     days: { weekday: number; intervals: { start: string; end: string }[] }[],
+    confirmHours?: string,
   ): Promise<WorkingHours> {
     return this.authed<WorkingHours>(
       'PUT',
       `${staffPath(orgId, locationId, staffId)}/working-hours`,
-      { days },
+      { days, confirmHours },
     );
   }
 
@@ -883,11 +901,12 @@ export class BusinessApi {
     staffId: string,
     date: string,
     intervals: { start: string; end: string }[],
+    confirmHours?: string,
   ): Promise<WorkingHours> {
     return this.authed<WorkingHours>(
       'PUT',
       `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}`,
-      { intervals },
+      { intervals, confirmHours },
     );
   }
 
@@ -897,9 +916,11 @@ export class BusinessApi {
     locationId: string,
     staffId: string,
     date: string,
+    confirmHours?: string,
   ): Promise<void> {
     return this.remove(
-      `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}`,
+      `${staffPath(orgId, locationId, staffId)}/working-hours/overrides/${enc(date)}` +
+        (confirmHours ? `?confirmHours=${enc(confirmHours)}` : ''),
     );
   }
 
@@ -2225,6 +2246,18 @@ export class BusinessApi {
     );
   }
 
+  mergePreview(orgId: string, id: string, signal: AbortSignal) {
+    return this.authed<MergePreview>('GET', customerPath(orgId, id) + '/merge', undefined, signal);
+  }
+
+  mergeCards(orgId: string, id: string, confirmation: MergePair['confirmation']) {
+    return this.authed<components['schemas']['CustomerMergeResult']>(
+      'POST',
+      customerPath(orgId, id) + '/merge',
+      confirmation,
+    );
+  }
+
   /** One client card; a specialist gets only their own clients, contacts and notes by permission. */
   customer(orgId: string, id: string, signal?: AbortSignal): Promise<CustomerDetail> {
     return this.authed<CustomerDetail>('GET', customerPath(orgId, id), undefined, signal);
@@ -2875,11 +2908,25 @@ export class BusinessApi {
     id: string,
     version: number,
     reason: string,
+    cancelledBy: 'salon' | 'customer' = 'salon',
   ): Promise<AppointmentDetail> {
     return this.authed<AppointmentDetail>(
       'POST',
       `${appointmentPath(orgId, locationId, id)}/cancel`,
-      { version, reason },
+      { version, reason, ...(cancelledBy === 'customer' ? { cancelledBy } : {}) },
+    );
+  }
+
+  payNoShows(
+    orgId: string,
+    locationId: string,
+    id: string,
+    version: number,
+  ): Promise<AppointmentDetail> {
+    return this.authed<AppointmentDetail>(
+      'POST',
+      `${appointmentPath(orgId, locationId, id)}/no-shows-paid`,
+      { version },
     );
   }
 
@@ -3441,6 +3488,7 @@ function apiError(status: number, data: unknown): ApiError {
     typeof error?.code === 'string' ? error.code : undefined,
     details,
     typeof affected === 'number' && affected > 0 ? affected : undefined,
+    hoursWarning(data),
   );
 }
 

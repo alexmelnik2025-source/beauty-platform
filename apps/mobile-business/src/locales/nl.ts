@@ -314,7 +314,8 @@ export const nl: Dictionary = {
     contact: 'E-mail of telefoon',
     badContact: 'Vul een e-mailadres of telefoonnummer in, bijv. +48 600 100 200.',
     sendCode: 'Code versturen',
-    sentEmail: 'We hebben een 6-cijferige code gestuurd naar {to}.',
+    sentEmail: 'Als {to} geregistreerd is, ontvang je een code van 6 cijfers.',
+    createAccount: 'Account aanmaken',
     sentSms: 'We hebben een sms met een 6-cijferige code gestuurd naar {to}.',
     sentToInviteEmail:
       'Sms staat nog niet aan. We hebben de code naar het e-mailadres uit je uitnodiging gestuurd.',
@@ -637,6 +638,9 @@ export const nl: Dictionary = {
       'De afspraak is meer dan 12 uur geleden begonnen. Alleen de eigenaar kan hem annuleren.',
     badReason: 'Vul de reden van de annulering in.',
     cancelled: 'De afspraak is geannuleerd. De klant heeft de coupons terug.',
+    cancelledBy: 'Wie annuleert de afspraak?',
+    bySalon: 'Salon',
+    noShowsPaid: 'Betaald',
     cancelReasonLabel: 'Reden van de annulering',
     close: 'Sluiten',
     noTimes: 'Geen vrije tijden op deze dag.',
@@ -655,6 +659,11 @@ export const nl: Dictionary = {
       'Bij deze afspraak zijn producten verkocht. Verwijder die eerst (bij een betaalde afspraak: nadat je de betaling hebt teruggedraaid).',
   },
   clients: {
+    samePhone: 'Een andere kaart heeft hetzelfde telefoonnummer',
+    mergeCards: 'Kaarten samenvoegen',
+    mergeCheck:
+      'Controleer of het om dezelfde persoon gaat. De kaart met het e-mailadres blijft behouden.',
+    mergeConfirm: 'Samenvoegen bevestigen',
     guard: {
       rulesTitle: 'Boekingsregels voor de klant',
       ruleSaved: 'Boekingsregels voor de klant opgeslagen.',
@@ -957,6 +966,8 @@ export const nl: Dictionary = {
       mine: 'Jouw dag',
       syncFailed: 'Synchronisatie met Base mislukt',
       lowStock: 'Product bijna op',
+      reviewNew: 'Nieuwe review',
+      privateNew: 'Nieuw privébericht',
       orderNew: 'Nieuwe bestelling',
       orderCancelled: 'Klant heeft een bestelling geannuleerd',
       approval: 'Wacht op bevestiging',
@@ -2386,6 +2397,7 @@ export const nl: Dictionary = {
       'membership.permissions_changed': 'Rechten gewijzigd',
       'membership.removed': 'Uit het team verwijderd',
       'customer.created': 'Klant toegevoegd',
+      'customer.merged': 'Klantkaarten samengevoegd',
       'customer.updated': 'Klantgegevens gewijzigd',
       'customer.exported': 'Klantgegevens gedownload (AVG)',
       'customer.anonymized': 'Klantgegevens gewist (AVG)',

@@ -1,5 +1,8 @@
 import { addressText } from '../common/usa';
 import { plusTax } from '../reports/sales-tax';
+import { CancellationGuardService } from '../cancellation-guard/cancellation-guard.service';
+import { channelOpen } from '../common/platform-access';
+import { PLATFORM_ACCESS_MAIL, platformAccessMail } from '../admin/platform-access.mail';
 import { MASTER_PICKS } from '../shop/master-picks';
 import { safeError } from '../common/safe-error';
 import { masterPicksMail } from '../shop/master-picks-mail';
@@ -64,6 +67,7 @@ import {
 } from '../waitlist/waitlist-outbox';
 import { activeMembership } from '../organizations/membership-access';
 import { membershipPermissions } from '../organizations/permissions';
+import { PushService } from '../push/push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, localToday, zonedToInstant } from '../scheduling/time';
 import {
@@ -168,11 +172,15 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private lastAlertCheckAt = 0;
   private lastAlertAt = 0;
 
+  @Inject(CancellationGuardService)
+  private readonly guard!: CancellationGuardService;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly clientPush: ClientPushService,
+    private readonly push: PushService,
   ) {}
 
   onModuleInit(): void {
@@ -226,11 +234,13 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       version,
       change: { before, after },
     });
+    // Allow ten seconds to undo plus a margin for the response and return trip.
+    // Start at enqueue time, not the beginning of a potentially slow transaction.
     // The visit write serializes salon edits. Keep the first state until the worker
     // claims the email. A later edit then gets a fresh row and provider delivery key.
     await tx.$executeRaw`
       INSERT INTO notification_outbox AS q (id, type, payload, next_attempt_at, dedupe_key)
-      VALUES (gen_random_uuid(), 'client_changed', ${payload}::jsonb, now() + interval '2 seconds', ${'client_changed:' + previous.id})
+      VALUES (gen_random_uuid(), 'client_changed', ${payload}::jsonb, clock_timestamp() + interval '15 seconds', ${'client_changed:' + previous.id})
       ON CONFLICT (dedupe_key) DO UPDATE SET
         payload = CASE WHEN q.payload #> '{change,after}' = EXCLUDED.payload #> '{change,before}'
           THEN jsonb_set(EXCLUDED.payload, '{change,before}', q.payload #> '{change,before}')
@@ -525,7 +535,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Logs an error and emails the platform administrators when emails failed or are
+   * Logs an error and alerts platform administrators by email and Web Push when emails failed or are
    * stuck. At most once an hour per server; the hourly idempotency key makes a
    * provider like Resend drop the copies sent by other servers.
    */
@@ -536,7 +546,17 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
     this.lastAlertAt = now;
     const summary = `Email queue: ${stats.problems.join(', ')} — failed ${stats.failed}, due ${stats.due}, oldest due ${Math.round(stats.oldestDueSeconds / 60)} min`;
     this.logger.error(summary);
-    const hour = Math.floor(now / ALERT_REPEAT_MS);
+    // Neither channel should have to wait for the other (SMTP itself may be down).
+    await Promise.all([
+      this.push.alertOutbox(stats).catch((error: unknown) => {
+        this.logger.error('Could not push the queue alert', safeError(error));
+      }),
+      this.emailAlerts(summary, Math.floor(now / ALERT_REPEAT_MS)),
+    ]);
+    return true;
+  }
+
+  private async emailAlerts(summary: string, hour: number): Promise<void> {
     for (const to of this.config.PLATFORM_ADMIN_EMAILS) {
       try {
         await this.mail.sendWithDeadline(
@@ -551,7 +571,6 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
         this.logger.error('Could not send the queue alert', safeError(error));
       }
     }
-    return true;
   }
 
   /**
@@ -622,10 +641,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
   private async renderWaitlist(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
     const payload = row.payload as unknown as WaitlistNotification;
     const entry = await this.prisma.waitlistEntry.findUnique({
-      where: { id: payload.entryId },
+      where: { id: payload.entryId, location: channelOpen('booking') },
       include: { location: true, service: true, staff: true },
     });
     if (!entry || entry.anonymizedAt || entry.status === 'cancelled') return null;
+    if (row.type !== WAITLIST_JOINED && !(await this.guard.canOfferWaitlist(entry))) return null;
     const locale = entry.locale;
     const details = {
       salonName: entry.location.name,
@@ -679,7 +699,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
               first ? (payload.holdMinutes ?? holdMinutesFor(entry)) : null,
             )
           : null;
-      if (!deadline) {
+      if (!held || !deadline) {
         if (first)
           await this.prisma.$transaction((tx) => releaseUnsentOffer(tx, entry.id, appointmentId));
         return null;
@@ -690,7 +710,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       const ready = await this.prisma.$transaction(async (tx) => {
         if (first) {
           const updated = await tx.appointment.updateMany({
-            where: { id: appointmentId, status: 'held', holdExpiresAt: held!.holdExpiresAt },
+            where: { id: appointmentId, status: 'held', holdExpiresAt: held.holdExpiresAt },
             data: { holdExpiresAt: expiresAt },
           });
           if (!updated.count) return false;
@@ -723,7 +743,7 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
       const minutes = Math.max(1, Math.round((deadline - now) / 60_000));
       mail = renderWaitlistOfferEmail(
         locale,
-        { ...details, staffName: held?.staff.displayName ?? details.staffName },
+        { ...details, staffName: held.staff.displayName },
         payload.time ?? '',
         minutes,
         `${web}/${locale}/wo/${token}`,
@@ -746,7 +766,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           }),
       };
     } else {
-      if (entry.status !== 'notified') return null;
+      if (
+        entry.status !== 'notified' ||
+        (payload.notifiedAt !== undefined && payload.notifiedAt !== entry.notifiedAt?.getTime())
+      )
+        return null;
       const now = Date.now();
       const zone = entry.location.timezone;
       const times = (payload.times ?? []).filter(
@@ -765,7 +789,12 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
           }),
           this.prisma.waitlistEntry.updateMany({
             where: { id: entry.id, status: 'notified', notifiedAt: entry.notifiedAt },
-            data: { status: 'waiting', notifiedAt: null },
+            data: {
+              status: 'waiting',
+              notifiedAt: entry.previousNotifiedAt,
+              previousNotifiedAt: null,
+              notifiedStarts: [],
+            },
           }),
         ]);
         return null;
@@ -793,6 +822,11 @@ export class OutboxService implements OnModuleInit, OnModuleDestroy {
 
   /** Builds the emails from current data; null = nothing to send any more. */
   private async render(row: ClaimedRow, slot: PushSlot): Promise<MailMessage[] | null> {
+    if (row.type === PLATFORM_ACCESS_MAIL)
+      return platformAccessMail(
+        this.prisma,
+        (row.payload as unknown as { eventId: string }).eventId,
+      );
     if (row.type === POINTS_EXPIRING) return this.renderPointsExpiring(row);
     if (row.type === STAFF_DAILY_REPORT)
       return dailyMail(this.prisma, row.payload as unknown as DailyMailPayload);

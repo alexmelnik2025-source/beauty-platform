@@ -64,7 +64,8 @@ type Ids = Record<
   | 'cardId'
   | 'feedId'
   | 'orderId'
-  | 'reservationId',
+  | 'reservationId'
+  | 'stopId',
   string
 >;
 
@@ -118,6 +119,7 @@ function validBody(route: Route): object {
   if (p.endsWith('/sellers/:sellerId/profile')) return submission;
   if (p.endsWith('/sellers')) return { name: 'Shop', locationIds: [currentIds?.locationId] };
   if (p.endsWith('/shop/orders/:orderId/status')) return { status: 'accepted' };
+  if (p.endsWith('/result-photos')) return PNG;
   if (p.endsWith('/photos/order')) return { ids: [currentIds?.photoId] };
   if (
     p.endsWith('/photos/services/:serviceId') ||
@@ -165,6 +167,18 @@ function validBody(route: Route): object {
   if (p.endsWith('/appointments/:appointmentId/payment')) return { version: 1, paid: true };
   if (p.endsWith('/appointments/:appointmentId/tip')) return { version: 1, tipGrosze: 1000 };
   if (p.endsWith('/appointments/:appointmentId/payment-note')) return { paymentNote: 'x' };
+  if (p.endsWith('/customers/:customerId/merge'))
+    return {
+      sourceId: currentIds?.customerId,
+      targetId: currentIds?.appointmentId,
+      phone: '+48500600700',
+      email: 'card@example.com',
+      sourceVersion: 1,
+      targetVersion: 1,
+    };
+  if (p.endsWith('/platform-access/:stopId/reply')) return { text: 'Hacked' };
+  if (p.endsWith('/appointments/:appointmentId/no-shows-paid')) return { version: 1 };
+  if (p.endsWith('/appointments/:appointmentId/note')) return { version: 1, note: 'Visit' };
   if (p.endsWith('/reports/settlement/reminder'))
     return { date: DATE, staffId: currentIds?.staffId, action: 'unlock' };
   if (p.endsWith('/reports/settlement'))
@@ -323,6 +337,11 @@ function validBody(route: Route): object {
   if (p.endsWith('/services/:serviceId/staff')) return { staffIds: [] };
   if (p.endsWith('/staff/order')) return { staffIds: [currentIds?.staffId] };
   if (p.endsWith('/services/order')) return { serviceIds: [currentIds?.serviceId] };
+  if (p.endsWith('/staff/:staffId/leaving')) return { version: 1 };
+  if (p.endsWith('/staff/:staffId/calendar-link'))
+    return { otherStaffId: currentIds?.staffId, linked: true };
+  if (p.endsWith('/leaving/appointments/:appointmentId/transfer'))
+    return { version: 1, toStaffId: currentIds?.staffId };
   if (p.endsWith('/staff/:staffId/services')) return { serviceIds: [] };
   if (p.endsWith('/staff/:staffId')) return { version: 1, displayName: 'Hacked' };
   if (p.endsWith('/staff')) return { displayName: 'Hacked' };
@@ -404,6 +423,12 @@ function send(route: Route, url: string, user: SignedInUser) {
     case 'delete':
       return agent.delete(url).set(user.auth);
     case 'post':
+      if (route.path.endsWith('/result-photos')) {
+        return withType(
+          agent.post(url).query({ label: 'after', consent: 'true' }).set(user.auth),
+          validBody(route),
+        );
+      }
       if (route.path.endsWith('/sellers')) {
         return agent
           .post(url)
@@ -752,6 +777,16 @@ async function seedLocation(
     },
   });
   await ctx.prisma.giftVoucherSettings.create({ data: { locationId: org.locationId } });
+  const stop = await ctx.prisma.platformAccessEvent.create({
+    data: {
+      locationId: org.locationId,
+      channel: 'booking',
+      version: 1,
+      action: 'stop',
+      actorUserId: crypto.randomUUID(),
+      text: 'Checked by the platform',
+    },
+  });
   return {
     promoId: promo.id,
     orgId: org.orgId,
@@ -788,12 +823,16 @@ async function seedLocation(
     feedId: feed.id,
     orderId: order.id,
     reservationId: reservation.id,
+    stopId: stop.id,
   };
 }
 
 /** Everything organization B owns, to compare before and after the attack. */
 async function snapshotOf(ids: Ids) {
   return {
+    platform: await ctx.prisma.platformAccessEvent.findMany({
+      where: { locationId: ids.locationId },
+    }),
     organization: await ctx.prisma.organization.findUnique({ where: { id: ids.orgId } }),
     dossiers: await ctx.prisma.cosmeticCompliance.findMany({ where: { sellerId: ids.sellerId } }),
     sellers: await ctx.prisma.seller.findMany({
@@ -922,7 +961,7 @@ describe('tenant isolation', () => {
       name: "B's services and staff under A's own location",
       ids: () => ({ ...bobIds, orgId: aliceIds.orgId, locationId: aliceIds.locationId }),
       applies: (r) =>
-        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId)/.test(
+        /:(serviceId|staffId|appointmentId|customerId|categoryId|membershipId|blockId|seriesId|serviceCategoryId|invitationId|photoId|drinkId|rewardId|couponId|promoId|entryId|movementId|productId|saleId|orderId|stopId)/.test(
           r.path,
         ) ||
         r.path.endsWith('/availability') ||
@@ -1070,7 +1109,9 @@ describe('role separation inside own salon (audit 08.12)', () => {
     // Only for a visit they may settle themselves, see voucher-topup.spec.ts.
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-balance/:code',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/gift-voucher-payments',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/last-visit',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/photos',
+    'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos',
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/products',
     // AU-C8: whether «Umów nowy termin» can be sent for a visit they may see.
     'GET /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
@@ -1115,6 +1156,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
     // Only their own sales can be cancelled (counter-sales.spec.ts).
     'POST /v1/organizations/:orgId/locations/:locationId/counter-sales',
     'POST /v1/organizations/:orgId/locations/:locationId/counter-sales/:saleId/cancel',
+    'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos',
+    'DELETE /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/result-photos',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/approve',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/cancel',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/reschedule',
@@ -1122,6 +1165,7 @@ describe('role separation inside own salon (audit 08.12)', () => {
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment',
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/tip',
     'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/payment-note',
+    'PUT /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/note',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/rebook-offer',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons',
     'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/coupons/:couponId/remove',
@@ -1147,6 +1191,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
       'DELETE /v1/organizations/:orgId/locations/:locationId/photos/portfolio/:staffId/:photoId',
     ]),
     reception: new Set([
+      // Takes the payment of a visit, so also of the missed ones before it.
+      'POST /v1/organizations/:orgId/locations/:locationId/appointments/:appointmentId/no-shows-paid',
       ...SHARED_READS,
       ...VISIT_WRITES,
       // Front desk: the client list and every calendar, blocks included (permissions.ts RECEPTION).
@@ -1221,6 +1267,17 @@ describe('role separation inside own salon (audit 08.12)', () => {
       .set(specialist.auth)
       .send({ version: 1, reason: 'x' });
     expect([403, 404]).toContain(res.status);
+    await ctx
+      .http()
+      .get(`${base}/appointments/${visit.id}/last-visit`)
+      .set(specialist.auth)
+      .expect(403);
+    await ctx
+      .http()
+      .put(`${base}/appointments/${visit.id}/note`)
+      .set(specialist.auth)
+      .send({ version: 1, note: 'Visit' })
+      .expect(403);
     expect(
       (await ctx.prisma.appointment.findUniqueOrThrow({ where: { id: visit.id } })).status,
     ).toBe('confirmed');

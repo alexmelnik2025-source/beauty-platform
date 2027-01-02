@@ -262,3 +262,66 @@ it('locks a pending clear, keeps blank drafts on failure and clears both fields 
   expect(texts()).toEqual(expect.arrayContaining([c.saved, c.noNote, c.noVisits]));
   for (const old of [longNote, 'VIP', t.error.network]) expect(texts()).not.toContain(old);
 });
+
+it('reviews both cards at 320px before merging, and cancel leaves them alone', async () => {
+  const { api, customer, open } = setup();
+  const phone = '+48600000777';
+  const email = 'ada@example.com';
+  customer.mockResolvedValue({ ...empty, phone });
+  const confirmation = {
+    sourceId: 'a',
+    targetId: 'b',
+    sourceVersion: 7,
+    targetVersion: 2,
+    phone,
+    email,
+  };
+  jest.spyOn(api, 'mergePreview').mockResolvedValue({
+    pairs: [
+      {
+        keep: {
+          id: 'b',
+          email,
+          name: 'Ada B',
+          note: 'Tea',
+          vouchers: 2,
+          visits: 3,
+          bonuses: [{ balance: 301, currency: 'EUR' }],
+        },
+        move: {
+          id: 'a',
+          email: null,
+          name: 'Ada A',
+          note: 'Short',
+          vouchers: 0,
+          visits: 1,
+          bonuses: [],
+        },
+        confirmation,
+      },
+    ],
+  });
+  const merge = jest.spyOn(api, 'mergeCards').mockResolvedValue({ id: 'b' });
+  await open();
+  expect(texts()).toContain(c.samePhone);
+  expect(button(c.mergeConfirm)).toBeUndefined();
+  await press(c.mergeCards);
+  expect(texts().flat()).toEqual(
+    expect.arrayContaining(['Tea', 'Short', email, t.vouchers.title, t.day.bonusTender]),
+  );
+  await press(c.cancel);
+  expect(merge).not.toHaveBeenCalled();
+  await press(c.mergeCards);
+  await press(c.mergeConfirm);
+  expect(merge).toHaveBeenCalledTimes(1);
+  expect(merge).toHaveBeenCalledWith('org', 'a', confirmation);
+});
+
+it('does not request merge previews for staff even with contacts', async () => {
+  const { api, customer, open } = setup('staff');
+  customer.mockResolvedValue({ ...empty, phone: '+48600000777' });
+  const read = jest.spyOn(api, 'mergePreview');
+  await open();
+  expect(read).not.toHaveBeenCalled();
+  expect(button(c.mergeCards)).toBeUndefined();
+});

@@ -504,6 +504,7 @@ export const it: Dictionary = {
       'I Suoi amici lo inquadrano con la fotocamera: si apre la pagina del salone e prenotano da soli.',
   },
   salonReviews: {
+    disabled: 'Il salone ha disattivato le recensioni',
     empty: 'Nessuna recensione',
     title: 'Recensioni',
     summary: '★ {average} · recensioni: {count}',

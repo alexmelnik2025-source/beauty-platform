@@ -41,3 +41,34 @@ export function gridEditCancelled(t: Dictionary) {
 speakAmerican(cancelled, {
   en: 'Change canceled. The original time and specialist are unchanged.',
 });
+
+const undo = {
+  pl: 'Cofnij',
+  en: 'Undo',
+  ru: 'Вернуть',
+  uk: 'Повернути',
+  lt: 'Anuliuoti',
+  de: 'Rückgängig',
+  fr: 'Annuler',
+  es: 'Deshacer',
+  it: 'Annulla',
+  pt: 'Desfazer',
+  lv: 'Atsaukt',
+  et: 'Võta tagasi',
+  cs: 'Zpět',
+  sk: 'Späť',
+  nl: 'Ongedaan maken',
+  ro: 'Anulează',
+  bg: 'Върни',
+  hr: 'Poništi',
+  sl: 'Razveljavi',
+  da: 'Fortryd',
+  sv: 'Ångra',
+  fi: 'Kumoa',
+  el: 'Αναίρεση',
+  hu: 'Visszavonás',
+};
+
+export function gridUndo(t: Dictionary) {
+  return undo[LOCALES.find((locale) => DICTIONARIES[locale] === t) ?? 'pl'];
+}

@@ -102,7 +102,7 @@ export const appointmentSchema = responseSchema(
       .nullable()
       .optional()
       .describe(
-        "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+        'Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.',
       ),
     cancelledAt: z.string().nullable(),
     cancelledBy: cancelledBySchema.nullable(),
@@ -152,6 +152,32 @@ export const appointmentSchema = responseSchema(
 export type AppointmentResponse = z.infer<typeof appointmentSchema>;
 
 export const appointmentListSchema = responseSchema('AppointmentList', z.array(appointmentSchema));
+
+export const lastVisitSchema = responseSchema(
+  'LastVisit',
+  z.strictObject({
+    lastVisit: z
+      .strictObject({
+        start: z.string(),
+        date: z.string().describe('Location-local date, YYYY-MM-DD'),
+        service: appointmentSchema.shape.service,
+        staff: appointmentSchema.shape.staff,
+        note: z.string().nullable(),
+        usedProducts: z.array(z.strictObject({ id: z.string(), name: z.string() })),
+        rhythmDays: z
+          .number()
+          .int()
+          .nullable()
+          .describe('Median gap between earlier visible completed visits, or null below two gaps'),
+        wishes: visitWishesSchema
+          .nullable()
+          .describe('Remembered customer wishes, only with viewClientNotes'),
+      })
+      .nullable()
+      .describe('Latest earlier completed visit at this location visible to the caller, or null'),
+  }),
+);
+export type LastVisitResponse = z.infer<typeof lastVisitSchema>;
 
 export const appointmentDetailSchema = responseSchema(
   'AppointmentDetail',
@@ -551,6 +577,10 @@ export const calendarSchema = responseSchema(
       .describe('A shift that is over and that this specialist has not settled yet'),
     pickupTimes: z.array(z.string()).optional(),
     staff: z.array(calendarStaffSchema),
+    linkedBusy: z
+      .array(z.strictObject({ staffId: z.string(), start: z.string(), end: z.string() }))
+      .optional()
+      .describe('Read-only busy times for local staff, without details from the other branch'),
     timeOff: z.array(
       z.strictObject({
         id: z.string(),

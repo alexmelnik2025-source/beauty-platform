@@ -206,6 +206,7 @@ export class NotificationsService {
       AND EXISTS (
         SELECT 1 ${salons}
           AND m.organization_id = n.organization_id AND l.id::text = n.data->>'locationId'
+          AND (n.type NOT IN ('review.new', 'review.private') OR m.role IN ('owner', 'manager'))
           AND (${assigned} OR n.type IN (${Prisma.join(Object.values(KINDS))}))
       )`;
   }

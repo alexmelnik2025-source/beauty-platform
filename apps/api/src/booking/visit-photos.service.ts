@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import { safeError } from '../common/safe-error';
 import {
   HttpStatus,
@@ -16,6 +15,8 @@ import { APP_CONFIG, type AppConfig } from '../config/config';
 import type { Appointment, Prisma, VisitPhoto } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { resizePhoto } from '../scheduling/photos.service';
+import { PhotoLinks } from './photo-links';
+import { ResultPhotosService } from './result-photos.service';
 import { AppointmentsService } from './appointments.service';
 import type { VisitPhotoListResponse, VisitPhotoResponse } from './visit-photos.responses';
 
@@ -23,8 +24,6 @@ import type { VisitPhotoListResponse, VisitPhotoResponse } from './visit-photos.
 export const MAX_VISIT_PHOTOS = 3;
 /** Photos are deleted this many days after the visit ends. */
 export const KEEP_DAYS = 90;
-/** A signed link to a picture works this long. */
-const LINK_SECONDS = 60 * 60;
 const DAY_MS = 86_400_000;
 const EVERY_MS = 60 * 60_000;
 
@@ -44,6 +43,13 @@ const fields = {
   createdAt: true,
 } as const;
 type PhotoRow = Pick<VisitPhoto, 'id' | 'contentType' | 'sizeBytes' | 'createdAt'>;
+
+export const visiblePhotoRows = (appointmentId?: string) =>
+  ({
+    where: { appointmentId, appointment: { NOT: dueForDeletion(Date.now()) } },
+    select: { ...fields, locationId: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  }) satisfies Prisma.VisitPhotoFindManyArgs;
 
 const notAsked = (): AppException =>
   new AppException(
@@ -82,6 +88,8 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly appointments: AppointmentsService,
+    private readonly links: PhotoLinks,
+    private readonly results: ResultPhotosService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -190,22 +198,17 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
   // ── The picture by its signed link ────────────────────
 
   signedUrl(photoId: string, now = Date.now()): string {
-    const exp = Math.floor(now / 1000) + LINK_SECONDS;
-    return `/v1/public/visit-photos/${photoId}?exp=${exp}&sig=${this.sign(photoId, exp)}`;
+    return this.links.url('visit-photo', photoId, now);
+  }
+
+  /** A downloaded JSON file has no base URL to resolve a relative path against. */
+  exportPhoto(p: PhotoRow): VisitPhotoResponse {
+    const photo = this.toResponse(p);
+    return { ...photo, url: new URL(photo.url, this.config.APP_WEB_URL).href };
   }
 
   async file(photoId: string, exp: string, sig: string): Promise<VisitPhoto> {
-    const expires = Number(exp);
-    const expected = Buffer.from(this.sign(photoId, expires));
-    const given = Buffer.from(String(sig));
-    if (
-      !Number.isInteger(expires) ||
-      expires * 1000 <= Date.now() ||
-      expected.length !== given.length ||
-      !timingSafeEqual(expected, given)
-    ) {
-      throw notFound('Photo');
-    }
+    this.links.verify('visit-photo', photoId, exp, sig);
     const photo = await this.prisma.visitPhoto.findUnique({
       where: { id: photoId, appointment: { NOT: dueForDeletion(Date.now()) } },
     });
@@ -217,22 +220,16 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Deletes the photos of visits that ended 90 days ago, of holds that were never confirmed
-   * and of cancelled visits. Returns how many were deleted. Tests call it directly.
+   * and of cancelled visits. Salon results have a separate 24-month retention policy.
    */
   async purge(now = Date.now()): Promise<number> {
     const result = await this.prisma.visitPhoto.deleteMany({
       where: { appointment: dueForDeletion(now) },
     });
-    return result.count;
+    return result.count + (await this.results.purge(now));
   }
 
   // ── Helpers ───────────────────────────────────────────
-
-  private sign(photoId: string, exp: number): string {
-    return createHmac('sha256', this.config.JWT_ACCESS_SECRET)
-      .update(`visit-photo:${photoId}:${exp}`)
-      .digest('hex');
-  }
 
   private toResponse(p: PhotoRow): VisitPhotoResponse {
     return {
@@ -245,11 +242,7 @@ export class VisitPhotosService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async list(appointmentId: string): Promise<VisitPhotoResponse[]> {
-    const rows = await this.prisma.visitPhoto.findMany({
-      where: { appointmentId, appointment: { NOT: dueForDeletion(Date.now()) } },
-      select: fields,
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
+    const rows = await this.prisma.visitPhoto.findMany(visiblePhotoRows(appointmentId));
     return rows.map((p) => this.toResponse(p));
   }
 

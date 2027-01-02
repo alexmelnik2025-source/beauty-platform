@@ -27,6 +27,7 @@ export function onlyColumn(day: Calendar, staffId: string | null, fallbackName?:
       .map((person) => completeColumn(person, fallbackName)),
     appointments: summaryAppointments(day.appointments ?? [], staffId),
     blocks: day.blocks?.filter((block) => !block.staffId || block.staffId === staffId),
+    ...(day.linkedBusy ? { linkedBusy: day.linkedBusy.filter((b) => b.staffId === staffId) } : {}),
     timeOff: day.timeOff?.filter((off) => off.staffId === staffId),
   };
 }

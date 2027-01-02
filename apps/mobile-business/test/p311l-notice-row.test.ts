@@ -42,6 +42,15 @@ describe.each(LOCALES)('notice details in %s', (locale) => {
     return vi.mocked(NoticeCard).mock.calls[0]![0];
   }
 
+  it('opens reviews for both kinds of feedback without showing client details', () => {
+    for (const type of ['review.new', 'review.private'] as const) {
+      const card = row(type, { customerName: 'Ewa' });
+      expect(card.title).toBe(type === 'review.new' ? w.reviewNew : w.privateNew);
+      expect(card.label).not.toContain('Ewa');
+      expect(card.target).toEqual({ screen: 'reviews' });
+    }
+  });
+
   it('keeps real zero totals when the month is impossible', () => {
     const card = row('summary.monthly', {
       monthly: { month: '2026-13', visits: 0, revenueGrosze: 0, currency: 'PLN' },

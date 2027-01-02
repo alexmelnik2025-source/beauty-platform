@@ -26,6 +26,7 @@ export function alertSwitches(row: StaffAlertSettings | null | undefined): Staff
     syncFailure: row?.syncFailure ?? DEFAULT_STAFF_ALERT_SETTINGS.syncFailure,
     lowStock: row?.lowStock ?? DEFAULT_STAFF_ALERT_SETTINGS.lowStock,
     shopOrders: row?.shopOrders ?? DEFAULT_STAFF_ALERT_SETTINGS.shopOrders,
+    newReviews: row?.newReviews ?? DEFAULT_STAFF_ALERT_SETTINGS.newReviews,
     awaitingApproval: row?.awaitingApproval ?? DEFAULT_STAFF_ALERT_SETTINGS.awaitingApproval,
     awaitingApprovalHours:
       row?.awaitingApprovalHours ?? DEFAULT_STAFF_ALERT_SETTINGS.awaitingApprovalHours,

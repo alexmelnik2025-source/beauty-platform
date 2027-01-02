@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { MembershipContext } from '../common/request-context';
 import { LocationAccessService } from '../organizations/location-access.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { linkedIntervals } from '../scheduling/linked-calendar';
 import { settleWindow } from '../reports/settle-window';
 import { addDays, datesBetween, formatClock, isoWeekday, zonedToInstant } from '../scheduling/time';
 import { AppointmentsService } from './appointments.service';
@@ -93,6 +94,15 @@ export class CalendarService {
     // A specialist finds their own column first, then the salon's order.
     if (m.role === 'staff') shown.sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id)));
 
+    // A linked profile only consumes space in the local grid. It must not be
+    // exposed as an editable absence, a client visit or another staff column.
+    const linked = await linkedIntervals(
+      this.prisma,
+      shown.filter((s) => s.calendarPersonId).map((s) => s.id),
+      rangeStart,
+      rangeEnd,
+      new Date(),
+    );
     const dates = datesBetween(query.from, query.to);
     const body: CalendarResponse = {
       location: {
@@ -121,6 +131,15 @@ export class CalendarService {
           };
         }),
       })),
+      ...(linked.length
+        ? {
+            linkedBusy: linked.map(({ staffId, start, end }) => ({
+              staffId,
+              start: start.toISOString(),
+              end: end.toISOString(),
+            })),
+          }
+        : {}),
       timeOff: timeOff
         .filter((t) => visible.has(t.staffId))
         .map((t) => ({

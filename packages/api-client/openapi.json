@@ -4540,6 +4540,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "confirmHours": {
+                    "description": "Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent.",
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
                   "days": {
                     "maxItems": 7,
                     "type": "array",
@@ -4633,6 +4638,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoursConflict"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4682,6 +4697,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "confirmHours": {
+                    "description": "Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent.",
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
                   "intervals": {
                     "minItems": 1,
                     "maxItems": 6,
@@ -4740,6 +4760,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoursConflict"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4778,11 +4808,30 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "confirmHours",
+            "required": false,
+            "in": "query",
+            "description": "Only after explicit consent, repeat the edit with confirmHours from 409 APPOINTMENTS_IN_THE_WAY. Visits stay unchanged. A different affected list requires fresh consent.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": ""
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoursConflict"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -4888,7 +4937,7 @@
                     "maxLength": 200
                   },
                   "checkAppointments": {
-                    "description": "Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to save anyway.",
+                    "description": "Save only if no visits overlap (including cleanup). Requires access to these visits. On overlap, 409 APPOINTMENTS_IN_THE_WAY returns affectedCount and affectedVisits (startAt, endAt in UTC) without saving. Omit to allow local visits. Conflicts in a linked branch always return 409 SLOT_TAKEN.",
                     "type": "boolean"
                   }
                 },
@@ -5024,6 +5073,117 @@
           }
         ],
         "summary": "Set the order of the staff on the booking page, in the apps and the calendar",
+        "tags": [
+          "staff"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/calendar-link": {
+      "get": {
+        "operationId": "StaffCalendarLinkController_get",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCalendarLink"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Other branch profiles and existing calendar overlaps in local time",
+        "tags": [
+          "staff"
+        ]
+      },
+      "put": {
+        "operationId": "StaffCalendarLinkController_set",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "otherStaffId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "linked": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "otherStaffId",
+                  "linked"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCalendarLink"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link or unlink two calendars without moving any visits or granting access",
         "tags": [
           "staff"
         ]
@@ -6512,7 +6672,7 @@
     },
     "/v1/public/photos/{photoId}": {
       "get": {
-        "description": "A new photo always gets a new link, so browsers may keep it for a year.",
+        "description": "Portfolio images require a fresh access check. Other photo URLs are immutable.",
         "operationId": "PublicPhotosController_get",
         "parameters": [
           {
@@ -8514,6 +8674,129 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/last-visit": {
+      "get": {
+        "description": "Requires access to the full appointment. History with other specialists requires both viewClientHistory and viewClientNotes.",
+        "operationId": "AppointmentsController_lastVisit",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastVisit"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Last completed visit before this appointment, at this location",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/note": {
+      "put": {
+        "description": "Send the appointment version. A change increments it and adds a history entry without the text. 409 NOT_COMPLETED or VERSION_CONFLICT.",
+        "operationId": "AppointmentsController_setVisitNote",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "note"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change the salon note on a completed visit (null or blank clears it)",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/reschedule": {
       "post": {
         "operationId": "AppointmentsController_reschedule",
@@ -8627,6 +8910,14 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "cancelledBy": {
+                    "default": "salon",
+                    "type": "string",
+                    "enum": [
+                      "customer",
+                      "salon"
+                    ]
+                  },
                   "version": {
                     "type": "integer",
                     "minimum": 1,
@@ -8664,6 +8955,71 @@
           }
         ],
         "summary": "Cancel with a reason; the client gets an email",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/no-shows-paid": {
+      "post": {
+        "operationId": "AppointmentsController_payNoShows",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppointmentDetail"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark the missed visits on this booking as paid separately",
         "tags": [
           "appointments"
         ]
@@ -9811,6 +10167,143 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/customers/{customerId}/merge": {
+      "get": {
+        "operationId": "CustomersController_previewMerge",
+        "parameters": [
+          {
+            "name": "customerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerMergePreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Review phone-only and email cards with the same number",
+        "tags": [
+          "customers"
+        ]
+      },
+      "post": {
+        "operationId": "CustomersController_merge",
+        "parameters": [
+          {
+            "name": "customerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sourceId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "targetId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "sourceVersion": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "targetVersion": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "phone": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "email": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "sourceId",
+                  "targetId",
+                  "sourceVersion",
+                  "targetVersion",
+                  "phone",
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerMergeResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Merge a reviewed pair into the card with email",
+        "tags": [
+          "customers"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/customers/{customerId}": {
       "get": {
         "description": "Staff members: clients they have (had) an appointment with; contacts, history and notes depend on their permissions.",
@@ -9923,14 +10416,10 @@
                     ]
                   },
                   "note": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 1000
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "Up to 1000 characters or the current length of a longer merged note",
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "tags": {
@@ -10238,7 +10727,7 @@
                     "maxLength": 200
                   },
                   "allowAppointments": {
-                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "description": "Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
                     "type": "boolean"
                   }
                 },
@@ -10276,7 +10765,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/time-blocks/series": {
       "post": {
-        "description": "start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.",
+        "description": "start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true only weeks with conflicts in the linked branch are skipped.",
         "operationId": "TimeBlocksController_createSeries",
         "parameters": [
           {
@@ -10327,7 +10816,7 @@
                     "maximum": 26
                   },
                   "allowAppointments": {
-                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "description": "Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
                     "type": "boolean"
                   }
                 },
@@ -10469,7 +10958,7 @@
                     ]
                   },
                   "allowAppointments": {
-                    "description": "Block the time although visits are booked then (owner 26.12.2026). The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
+                    "description": "Allow overlap with visits at this location only. Busy time in a linked branch is never overridden. The visits stay as they are and nobody is notified. Without it: 409 APPOINTMENTS_IN_THE_WAY with affectedCount (only for people who may see these visits).",
                     "type": "boolean"
                   }
                 },
@@ -11175,6 +11664,66 @@
         ]
       }
     },
+    "/v1/public/result-photos/{photoId}": {
+      "get": {
+        "operationId": "PublicVisitPhotosController_resultFile",
+        "parameters": [
+          {
+            "name": "photoId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Read one private result photo with its one-hour signature",
+        "tags": [
+          "public booking"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/photos": {
       "get": {
         "description": "Seen by whoever may open the visit (like its note); deleted 90 days after it.",
@@ -11215,6 +11764,212 @@
           }
         ],
         "summary": "The client's example photos for the visit",
+        "tags": [
+          "appointments"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/appointments/{appointmentId}/result-photos": {
+      "get": {
+        "operationId": "ResultPhotosController_list",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultPhotoList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Private before/after photos for staff with full visit access",
+        "tags": [
+          "appointments"
+        ]
+      },
+      "post": {
+        "description": "Requires permission to change the visit and explicit consent. Without a key, repeating the same image and label returns the existing photo. 409 if full, withdrawn or expired.",
+        "operationId": "ResultPhotosController_add",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One key per upload (8–100 letters, digits, - or _)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "consent",
+            "required": true,
+            "in": "query",
+            "description": "The client agreed to store this result photo",
+            "schema": {
+              "enum": [
+                "true"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "label",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "before",
+                "after"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The picture itself (not a form), at most 3 MB; the app shrinks it first",
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultPhoto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Add a private result photo (up to 6 per visit)",
+        "tags": [
+          "appointments"
+        ]
+      },
+      "delete": {
+        "operationId": "ResultPhotosController_revoke",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Withdraw consent for this visit and erase all its result photos",
         "tags": [
           "appointments"
         ]
@@ -12740,6 +13495,219 @@
         "summary": "Products sold on a day without a visit: over the counter and in orders handed over",
         "tags": [
           "products"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/leaving": {
+      "get": {
+        "operationId": "StaffLeavingController_summary",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffLeavingSummary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upcoming visits and portfolio before departure. Only the owner sees pending invitations sent by this specialist.",
+        "tags": [
+          "staff"
+        ]
+      },
+      "post": {
+        "description": "Send the staff version from the summary. 409 STAFF_HAS_UPCOMING_VISITS includes futureVisitCount. Access to other locations is preserved.",
+        "operationId": "StaffLeavingController_finish",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "portfolio": {
+                    "default": "keep",
+                    "type": "string",
+                    "enum": [
+                      "keep",
+                      "delete"
+                    ]
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "End access and bookings at this location. Keep works unless explicitly deleted.",
+        "tags": [
+          "staff"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/staff/{staffId}/leaving/appointments/{appointmentId}/transfer": {
+      "post": {
+        "operationId": "StaffLeavingController_transfer",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "staffId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "toStaffId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "start": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  }
+                },
+                "required": [
+                  "version",
+                  "toStaffId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Transfer one future visit to another specialist at this location, keeping its time unless a new start is supplied.",
+        "tags": [
+          "staff"
         ]
       }
     },
@@ -22868,6 +23836,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse the same key to retry one import batch within 24 hours.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -23222,6 +24199,15 @@
             "name": "feedId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Reuse the same key to retry one import batch within 24 hours.",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -26450,6 +27436,217 @@
         ]
       }
     },
+    "/v1/admin/locations/{locationId}/platform-access": {
+      "get": {
+        "operationId": "PlatformAccessController_history",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAccessHistory"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Access history, newest first. Highest non-reply version per channel determines status, initially open at version 0.",
+        "tags": [
+          "platform admin"
+        ]
+      },
+      "patch": {
+        "operationId": "PlatformAccessController_change",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "booking",
+                      "market",
+                      "invib"
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "stopped": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "channel",
+                  "version",
+                  "stopped",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAccessDecision"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop or restore one channel without changing salon settings",
+        "tags": [
+          "platform admin"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/platform-access": {
+      "get": {
+        "operationId": "SalonAccessController_history",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonAccessHistory"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decisions and replies for this salon, newest first",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/v1/organizations/{orgId}/locations/{locationId}/platform-access/{stopId}/reply": {
+      "post": {
+        "operationId": "SalonAccessController_reply",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stopId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalonAccessReply"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One owner reply per stop, identified by channel and version in history",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
     "/v1/admin/outbox": {
       "get": {
         "operationId": "AdminOutboxController_stats",
@@ -26633,6 +27830,136 @@
           }
         ],
         "summary": "Where clients leave the booking: steps per salon or day, app and web, new and not",
+        "tags": [
+          "platform admin"
+        ]
+      }
+    },
+    "/v1/admin/salons": {
+      "get": {
+        "operationId": "PanelController_list",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "filter",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "all",
+                "call",
+                "new",
+                "booking_off"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Part of the salon name, city or NIP",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelSalonList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Salon activity by location, including reasons to call",
+        "tags": [
+          "platform admin"
+        ]
+      }
+    },
+    "/v1/admin/salons/{id}": {
+      "get": {
+        "operationId": "PanelController_card",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelSalon"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Salon activity card",
+        "tags": [
+          "platform admin"
+        ]
+      }
+    },
+    "/v1/admin/system": {
+      "get": {
+        "operationId": "PanelController_system",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanelSystem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Database, email queue and last successful backup",
         "tags": [
           "platform admin"
         ]
@@ -26932,6 +28259,10 @@
                   },
                   "shopOrders": {
                     "description": "A new shop order, or one its client cancelled: to those who may see the orders",
+                    "type": "boolean"
+                  },
+                  "newReviews": {
+                    "description": "New reviews and private messages for owners and location managers",
                     "type": "boolean"
                   },
                   "awaitingApproval": {
@@ -27727,7 +29058,7 @@
             "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
           },
           "owedGrosze": {
-            "description": "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+            "description": "Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.",
             "nullable": true,
             "type": "integer",
             "minimum": -9007199254740991,
@@ -28185,7 +29516,7 @@
             "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
           },
           "owedGrosze": {
-            "description": "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+            "description": "Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.",
             "nullable": true,
             "type": "integer",
             "minimum": -9007199254740991,
@@ -28818,7 +30149,7 @@
               "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
             },
             "owedGrosze": {
-              "description": "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+              "description": "Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.",
               "nullable": true,
               "type": "integer",
               "minimum": -9007199254740991,
@@ -30552,6 +31883,30 @@
               "additionalProperties": false
             }
           },
+          "linkedBusy": {
+            "description": "Read-only busy times for local staff, without details from the other branch",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "staffId": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "staffId",
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            }
+          },
           "timeOff": {
             "type": "array",
             "items": {
@@ -30910,7 +32265,7 @@
                   "description": "Task 161b: booked online by a client the cancellation guard marks; the salon accepts (approve) or cancels it"
                 },
                 "owedGrosze": {
-                  "description": "Task Q9: booked online after the notice 'you pay the missed visits and this one in the salon' — what the missed visits cost then; null = no notice",
+                  "description": "Unpaid amount from the missed-visit notice accepted at booking. Null when absent, settled or hidden.",
                   "nullable": true,
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -33211,6 +34566,59 @@
                   },
                   "description": "Oldest first"
                 },
+                "counterSales": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "salon": {
+                        "type": "string"
+                      },
+                      "products": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unitPriceGrosze": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "currency": {
+                              "nullable": true,
+                              "description": "Unknown for some historical sales",
+                              "type": "string"
+                            },
+                            "soldAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "quantity",
+                            "unitPriceGrosze",
+                            "currency",
+                            "soldAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "salon",
+                      "products"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "visits": {
                   "type": "array",
                   "items": {
@@ -33300,6 +34708,138 @@
                       },
                       "bookedAt": {
                         "type": "string"
+                      },
+                      "wishPhotos": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string",
+                              "description": "Signed link to the picture, valid for an hour (for <img>)"
+                            },
+                            "contentType": {
+                              "type": "string"
+                            },
+                            "sizeBytes": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "url",
+                            "contentType",
+                            "sizeBytes",
+                            "createdAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "Client-visible example photos, signed for one hour"
+                      },
+                      "purchasedProducts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "quantity": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "unitPriceGrosze": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "currency": {
+                              "nullable": true,
+                              "description": "Unknown for some historical sales",
+                              "type": "string"
+                            },
+                            "soldAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "quantity",
+                            "unitPriceGrosze",
+                            "currency",
+                            "soldAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "usedProducts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "variantLabel": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "variantLabel"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "recommendation": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                          "sharedAt": {
+                            "type": "string"
+                          },
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "marketOfferId": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "nullable": true,
+                                  "description": "Null if the original offer no longer matches",
+                                  "type": "string"
+                                },
+                                "variantLabel": {
+                                  "nullable": true,
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "marketOfferId",
+                                "name",
+                                "variantLabel"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "sharedAt",
+                          "items"
+                        ],
+                        "additionalProperties": false
                       },
                       "wishes": {
                         "type": "object",
@@ -33427,6 +34967,10 @@
                       "cancelledBy",
                       "cancelReason",
                       "bookedAt",
+                      "wishPhotos",
+                      "purchasedProducts",
+                      "usedProducts",
+                      "recommendation",
                       "wishes",
                       "review",
                       "products"
@@ -33608,6 +35152,7 @@
                 "company",
                 "client",
                 "consents",
+                "counterSales",
                 "visits",
                 "loyalty",
                 "waitlist"
@@ -37624,16 +39169,6 @@
                   "hu"
                 ]
               },
-              "note": {
-                "nullable": true,
-                "type": "string"
-              },
-              "tags": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
               "birthday": {
                 "nullable": true,
                 "description": "\"MM-DD\", no year (task 240)",
@@ -37649,8 +39184,6 @@
               "phone",
               "email",
               "language",
-              "note",
-              "tags",
               "birthday",
               "createdAt"
             ],
@@ -37683,11 +39216,196 @@
               "additionalProperties": false
             }
           },
+          "counterSales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "salon": {
+                  "type": "string"
+                },
+                "products": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "unitPriceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "currency": {
+                        "nullable": true,
+                        "description": "Unknown for some historical sales",
+                        "type": "string"
+                      },
+                      "soldAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "quantity",
+                      "unitPriceGrosze",
+                      "currency",
+                      "soldAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "salon",
+                "products"
+              ],
+              "additionalProperties": false
+            }
+          },
           "visits": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
+                "wishPhotos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string",
+                        "description": "Signed link to the picture, valid for an hour (for <img>)"
+                      },
+                      "contentType": {
+                        "type": "string"
+                      },
+                      "sizeBytes": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "createdAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "url",
+                      "contentType",
+                      "sizeBytes",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Client-visible example photos, signed for one hour"
+                },
+                "purchasedProducts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "unitPriceGrosze": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "currency": {
+                        "nullable": true,
+                        "description": "Unknown for some historical sales",
+                        "type": "string"
+                      },
+                      "soldAt": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "quantity",
+                      "unitPriceGrosze",
+                      "currency",
+                      "soldAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "usedProducts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "variantLabel": {
+                        "nullable": true,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "variantLabel"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "recommendation": {
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "sharedAt": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "marketOfferId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "nullable": true,
+                            "description": "Null if the original offer no longer matches",
+                            "type": "string"
+                          },
+                          "variantLabel": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "marketOfferId",
+                          "name",
+                          "variantLabel"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sharedAt",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                },
                 "start": {
                   "type": "string"
                 },
@@ -37727,20 +39445,16 @@
                 "paid": {
                   "type": "boolean"
                 },
-                "note": {
-                  "nullable": true,
-                  "type": "string"
-                },
-                "paymentNote": {
-                  "nullable": true,
-                  "type": "string"
-                },
                 "cancelReason": {
                   "nullable": true,
                   "type": "string"
                 }
               },
               "required": [
+                "wishPhotos",
+                "purchasedProducts",
+                "usedProducts",
+                "recommendation",
                 "start",
                 "place",
                 "service",
@@ -37750,7 +39464,6 @@
                 "discountGrosze",
                 "currency",
                 "paid",
-                "note",
                 "cancelReason"
               ],
               "additionalProperties": false
@@ -37784,17 +39497,12 @@
                       },
                       "at": {
                         "type": "string"
-                      },
-                      "note": {
-                        "nullable": true,
-                        "type": "string"
                       }
                     },
                     "required": [
                       "type",
                       "points",
-                      "at",
-                      "note"
+                      "at"
                     ],
                     "additionalProperties": false
                   }
@@ -38093,6 +39801,7 @@
           "salon",
           "client",
           "consents",
+          "counterSales",
           "visits",
           "loyalty",
           "vouchers",
@@ -38199,6 +39908,211 @@
           ],
           "additionalProperties": false
         }
+      },
+      "CustomerMergePreview": {
+        "type": "object",
+        "properties": {
+          "pairs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "keep": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "note": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "visits": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "vouchers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "bonuses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "balance": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "balance"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "email",
+                    "note",
+                    "visits",
+                    "vouchers",
+                    "bonuses"
+                  ],
+                  "additionalProperties": false
+                },
+                "move": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "note": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "visits": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "vouchers": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "bonuses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "balance": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "balance"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "email",
+                    "note",
+                    "visits",
+                    "vouchers",
+                    "bonuses"
+                  ],
+                  "additionalProperties": false
+                },
+                "confirmation": {
+                  "type": "object",
+                  "properties": {
+                    "sourceId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "targetId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "sourceVersion": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991
+                    },
+                    "targetVersion": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991
+                    },
+                    "phone": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "email": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "sourceId",
+                    "targetId",
+                    "sourceVersion",
+                    "targetVersion",
+                    "phone",
+                    "email"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "keep",
+                "move",
+                "confirmation"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "pairs"
+        ],
+        "additionalProperties": false
+      },
+      "CustomerMergeResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
       },
       "CustomerSegments": {
         "type": "object",
@@ -41808,7 +43722,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What the missed visits cost (price after discounts), in hundredths of the currency"
+            "description": "Unpaid missed visits after discounts, in hundredths of the currency"
           },
           "releasedAt": {
             "nullable": true,
@@ -41964,7 +43878,7 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991,
-                  "description": "What the missed visits cost (price after discounts), in hundredths of the currency"
+                  "description": "Unpaid missed visits after discounts, in hundredths of the currency"
                 },
                 "releasedAt": {
                   "nullable": true,
@@ -42231,6 +44145,70 @@
         ],
         "additionalProperties": false
       },
+      "HoursConflict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "APPOINTMENTS_IN_THE_WAY",
+                  "VERSION_CONFLICT"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "confirmHours": {
+            "type": "string"
+          },
+          "affectedCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "affectedVisits": {
+            "description": "Only for visible visits, times in UTC.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "startAt": {
+                  "type": "string"
+                },
+                "endAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "startAt",
+                "endAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
       "Invitation": {
         "type": "object",
         "properties": {
@@ -42423,6 +44401,151 @@
           "email",
           "status",
           "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "LastVisit": {
+        "type": "object",
+        "properties": {
+          "lastVisit": {
+            "nullable": true,
+            "description": "Latest earlier completed visit at this location visible to the caller, or null",
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string",
+                "description": "Location-local date, YYYY-MM-DD"
+              },
+              "service": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "staff": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "displayName"
+                ],
+                "additionalProperties": false
+              },
+              "note": {
+                "nullable": true,
+                "type": "string"
+              },
+              "usedProducts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "rhythmDays": {
+                "nullable": true,
+                "description": "Median gap between earlier visible completed visits, or null below two gaps",
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "wishes": {
+                "nullable": true,
+                "description": "Remembered customer wishes, only with viewClientNotes",
+                "type": "object",
+                "properties": {
+                  "mood": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "chat",
+                      "quiet",
+                      "relax"
+                    ]
+                  },
+                  "drink": {
+                    "nullable": true,
+                    "type": "string",
+                    "enum": [
+                      "coffee",
+                      "tea",
+                      "water",
+                      "none"
+                    ]
+                  },
+                  "drinkId": {
+                    "nullable": true,
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "drinkName": {
+                    "type": "string"
+                  },
+                  "drinkPhotoUrl": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "note": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mood",
+                  "drink",
+                  "note"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "start",
+              "date",
+              "service",
+              "staff",
+              "note",
+              "usedProducts",
+              "rhythmDays",
+              "wishes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "lastVisit"
         ],
         "additionalProperties": false
       },
@@ -46641,11 +48764,13 @@
               "shop.order_new",
               "shop.order_cancelled",
               "voucher.order_new",
+              "review.new",
+              "review.private",
               "appointment.awaiting_approval",
               "summary.monthly",
               "statement.monthly"
             ],
-            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+            "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), review.new and review.private (new review or private message), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
           },
           "appointmentId": {
             "nullable": true,
@@ -47177,11 +49302,13 @@
                 "shop.order_new",
                 "shop.order_cancelled",
                 "voucher.order_new",
+                "review.new",
+                "review.private",
                 "appointment.awaiting_approval",
                 "summary.monthly",
                 "statement.monthly"
               ],
-              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
+              "description": "booked = online by a client, created = by the salon, rescheduled, cancelled, product_added = the client added a product to a booked visit (NB-2); automation (08.12.2026): summary.morning (08:30 plan of the day), summary.daily (open daily-report for the local date), visits.unclosed (22:00), settlement.reminder (controlled accounting), shop.sync_failed (Base failed twice in a row), shop.low_stock («Kończy się»), shop.order_new and shop.order_cancelled (a shop order came in / its client cancelled it), review.new and review.private (new review or private message), voucher.order_new (a client ordered a gift voucher and will pay for it here), appointment.awaiting_approval (an online booking waits too long), summary.monthly (the 1st, owners), statement.monthly (the 1st, each specialist their own)"
             },
             "appointmentId": {
               "nullable": true,
@@ -48493,6 +50620,290 @@
         ],
         "additionalProperties": false
       },
+      "PanelSalon": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "nip": {
+            "nullable": true,
+            "type": "string"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "firstOnlineVisitAt": {
+            "nullable": true,
+            "description": "Start of the first completed online visit",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastLoginAt": {
+            "nullable": true,
+            "description": "Last sign-in by a current member with access to this location",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "weeklyVisits": {
+            "minItems": 4,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "description": "Completed visits in rolling 7-day periods, oldest first"
+          },
+          "visits28d": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "onlineBookingEnabled": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "active",
+              "booking_off"
+            ],
+            "description": "Booking off takes precedence. New means no completed visits yet."
+          },
+          "callReasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "visits_halved",
+                "no_login_10d",
+                "booking_off"
+              ]
+            },
+            "description": "Week 4 at most half of week 1 (when week 1 was nonzero), no team login for 10 days, or booking off"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "city",
+          "nip",
+          "registeredAt",
+          "firstOnlineVisitAt",
+          "lastLoginAt",
+          "weeklyVisits",
+          "visits28d",
+          "onlineBookingEnabled",
+          "status",
+          "callReasons"
+        ],
+        "additionalProperties": false
+      },
+      "PanelSalonList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "city": {
+                  "type": "string"
+                },
+                "nip": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "registeredAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "firstOnlineVisitAt": {
+                  "nullable": true,
+                  "description": "Start of the first completed online visit",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "lastLoginAt": {
+                  "nullable": true,
+                  "description": "Last sign-in by a current member with access to this location",
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "weeklyVisits": {
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "description": "Completed visits in rolling 7-day periods, oldest first"
+                },
+                "visits28d": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "onlineBookingEnabled": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "active",
+                    "booking_off"
+                  ],
+                  "description": "Booking off takes precedence. New means no completed visits yet."
+                },
+                "callReasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "visits_halved",
+                      "no_login_10d",
+                      "booking_off"
+                    ]
+                  },
+                  "description": "Week 4 at most half of week 1 (when week 1 was nonzero), no team login for 10 days, or booking off"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "city",
+                "nip",
+                "registeredAt",
+                "firstOnlineVisitAt",
+                "lastLoginAt",
+                "weeklyVisits",
+                "visits28d",
+                "onlineBookingEnabled",
+                "status",
+                "callReasons"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "hasMore"
+        ],
+        "additionalProperties": false
+      },
+      "PanelSystem": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ]
+          },
+          "emails": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "warning"
+                ]
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "failed = some emails were given up on; stuck = a due email waits too long"
+              },
+              "pending": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "due": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "oldestDueSeconds": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "sentLast24h": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "status",
+              "problems",
+              "pending",
+              "due",
+              "oldestDueSeconds",
+              "failed",
+              "sentLast24h"
+            ],
+            "additionalProperties": false
+          },
+          "lastBackupAt": {
+            "nullable": true,
+            "description": "Last successful local dump, null if unknown",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "database",
+          "emails",
+          "lastBackupAt"
+        ],
+        "additionalProperties": false
+      },
       "PermissionCatalog": {
         "type": "object",
         "properties": {
@@ -49295,6 +51706,117 @@
           "basket"
         ],
         "additionalProperties": false
+      },
+      "PlatformAccessDecision": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "booking",
+              "market",
+              "invib"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "stop",
+              "resume",
+              "reply"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "version",
+          "action",
+          "text",
+          "createdAt",
+          "actorUserId"
+        ],
+        "additionalProperties": false
+      },
+      "PlatformAccessHistory": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "channel": {
+              "type": "string",
+              "enum": [
+                "booking",
+                "market",
+                "invib"
+              ]
+            },
+            "version": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "stop",
+                "resume",
+                "reply"
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "actorUserId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "id",
+            "channel",
+            "version",
+            "action",
+            "text",
+            "createdAt",
+            "actorUserId"
+          ],
+          "additionalProperties": false
+        }
       },
       "PortfolioPhotos": {
         "type": "array",
@@ -52575,6 +55097,96 @@
         ],
         "additionalProperties": false
       },
+      "ResultPhoto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Signed link to the picture, valid for an hour (for <img>)"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "enum": [
+              "before",
+              "after"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "contentType",
+          "sizeBytes",
+          "createdAt",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "ResultPhotoList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Signed link to the picture, valid for an hour (for <img>)"
+                },
+                "contentType": {
+                  "type": "string"
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string",
+                  "enum": [
+                    "before",
+                    "after"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "url",
+                "contentType",
+                "sizeBytes",
+                "createdAt",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
       "ReviewSettings": {
         "type": "object",
         "properties": {
@@ -52620,6 +55232,105 @@
           "configured",
           "servicePercent",
           "productPercent"
+        ],
+        "additionalProperties": false
+      },
+      "SalonAccessHistory": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "channel": {
+              "type": "string",
+              "enum": [
+                "booking",
+                "market",
+                "invib"
+              ]
+            },
+            "version": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "stop",
+                "resume",
+                "reply"
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            }
+          },
+          "required": [
+            "id",
+            "channel",
+            "version",
+            "action",
+            "text",
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "SalonAccessReply": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "booking",
+              "market",
+              "invib"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "stop",
+              "resume",
+              "reply"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "version",
+          "action",
+          "text",
+          "createdAt"
         ],
         "additionalProperties": false
       },
@@ -58322,6 +61033,9 @@
           "shopOrders": {
             "type": "boolean"
           },
+          "newReviews": {
+            "type": "boolean"
+          },
           "awaitingApproval": {
             "type": "boolean"
           },
@@ -58357,6 +61071,7 @@
           "syncFailure",
           "lowStock",
           "shopOrders",
+          "newReviews",
           "awaitingApproval",
           "awaitingApprovalHours",
           "tillDifferenceGrosze",
@@ -58364,6 +61079,84 @@
           "masterStatement",
           "noShowRebookOffer",
           "version"
+        ],
+        "additionalProperties": false
+      },
+      "StaffCalendarLink": {
+        "type": "object",
+        "properties": {
+          "linked": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "locationName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "displayName",
+              "locationName"
+            ],
+            "additionalProperties": false
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "locationName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "displayName",
+                "locationName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "overlaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "linked",
+          "choices",
+          "timezone",
+          "overlaps"
         ],
         "additionalProperties": false
       },
@@ -58548,6 +61341,130 @@
         },
         "required": [
           "staff"
+        ],
+        "additionalProperties": false
+      },
+      "StaffLeavingSummary": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "futureVisitCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "futureVisits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "start": {
+                  "type": "string"
+                },
+                "end": {
+                  "type": "string"
+                },
+                "serviceId": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "start",
+                "end",
+                "serviceId",
+                "serviceName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "workCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "works": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "caption": {
+                  "type": "string"
+                },
+                "serviceName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "url",
+                "caption",
+                "serviceName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "pendingInvitations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "owner",
+                    "manager",
+                    "staff"
+                  ]
+                },
+                "expiresAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "email",
+                "role",
+                "expiresAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "version",
+          "futureVisitCount",
+          "futureVisits",
+          "workCount",
+          "works"
         ],
         "additionalProperties": false
       },

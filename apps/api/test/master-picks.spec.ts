@@ -388,6 +388,31 @@ it('compares only visible offers for the same variant and never transfers attrib
   await buy(first.id).expect(404);
 });
 
+it('exports the original picks only to their recipient and the owner of the matching card', async () => {
+  await share().expect(201);
+  const mine = async (auth: typeof client) =>
+    (await ctx.http().get('/v1/client/export').set(auth).expect(200)).body.salons[0].visits[0]
+      .recommendation;
+  const salon = async () =>
+    (
+      await ctx
+        .http()
+        .get(`/v1/organizations/${orgId}/customers/${customerId}/export`)
+        .set(owner.auth)
+        .expect(200)
+    ).body.visits[0].recommendation;
+  const expected = {
+    sharedAt: expect.any(String),
+    items: [{ marketOfferId: product.marketOfferId, name: 'Comb', variantLabel: null }],
+  };
+  expect(await mine(client)).toEqual(expected);
+  expect(await salon()).toEqual(expected);
+  const replacement = 'replacement@example.com';
+  await ctx.prisma.customer.update({ where: { id: customerId }, data: { email: replacement } });
+  expect(await mine(await login(replacement))).toBeNull();
+  expect(await salon()).toBeNull();
+});
+
 it('keeps recommendations private after a contact change and skips email when the client opted out', async () => {
   await consent(true);
   await ctx.prisma.person.update({ where: { email }, data: { receiveVisitSummary: false } });

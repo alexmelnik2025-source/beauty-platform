@@ -5,6 +5,7 @@ import { AuditService } from '../common/audit.service';
 import type { MembershipContext } from '../common/request-context';
 import type { CancellationGuard, CustomerGuardRule, Prisma } from '../generated/prisma/client';
 import { LocationAccessService } from '../organizations/location-access.service';
+import { localToday, zonedToInstant } from '../scheduling/time';
 import { PrismaService } from '../prisma/prisma.service';
 import { BookingBansService } from './booking-bans.service';
 import type {
@@ -67,6 +68,8 @@ export interface GuardIncident {
   /** The visit's start (for a cancellation — the time that was cancelled). */
   visitStart: Date;
   appointmentId: string;
+  /** Time left before the original slot when it was moved on the cancellation day. */
+  moveNoticeMs?: number;
   /** For a no-show: the price of the missed visit after discounts. */
   amountGrosze: number;
 }
@@ -84,8 +87,41 @@ export function isLate(settings: GuardSettings, incident: GuardIncident): boolea
   return (
     incident.type === 'cancelled' &&
     settings.lateCancelMinutes !== null &&
-    incident.visitStart.getTime() - incident.at.getTime() < settings.lateCancelMinutes * MINUTE
+    Math.min(
+      incident.visitStart.getTime() - incident.at.getTime(),
+      incident.moveNoticeMs ?? Infinity,
+    ) <
+      settings.lateCancelMinutes * MINUTE
   );
+}
+
+/** Capture the shortest notice only on new cancellations. A later move must not mask
+ * an earlier one, and changing the specialist or duration alone is not a time change. */
+export async function sameDayMoveNotice(
+  tx: Prisma.TransactionClient,
+  appointmentId: string,
+  timezone: string,
+  cancelledAt: Date,
+): Promise<{ moveNoticeMs?: number }> {
+  const today = localToday(+cancelledAt, timezone);
+  const moves = await tx.appointmentEvent.findMany({
+    where: {
+      appointmentId,
+      type: 'rescheduled',
+      createdAt: { gte: new Date(zonedToInstant(today, 0, timezone)), lte: cancelledAt },
+    },
+    select: { data: true, createdAt: true },
+  });
+  let shortest = Infinity;
+  for (const { data, createdAt } of moves) {
+    if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.from !== 'string')
+      continue;
+    const from = Date.parse(data.from);
+    const to = rescheduleTarget(data);
+    if (Number.isFinite(from) && to && from !== +to)
+      shortest = Math.min(shortest, from - +createdAt);
+  }
+  return Number.isFinite(shortest) ? { moveNoticeMs: shortest } : {};
 }
 
 /**
@@ -363,6 +399,28 @@ export class CancellationGuardService {
     return this.client(m, actorUserId, locationId, customerId);
   }
 
+  /** Waitlist links can request salon approval but cannot collect a payment notice. */
+  async canOfferWaitlist(entry: {
+    location: { id: string; organizationId: string; onlineBookingEnabled: boolean };
+    email: string;
+    phone: string | null;
+  }): Promise<boolean> {
+    if (!entry.location.onlineBookingEnabled) return false;
+    const cards = await this.prisma.customer.findMany({
+      where: {
+        organizationId: entry.location.organizationId,
+        anonymizedAt: null,
+        OR: [{ email: entry.email }, ...(entry.phone ? [{ phone: entry.phone }] : [])],
+      },
+      select: { id: true },
+    });
+    for (const card of cards) {
+      const mark = await this.check(entry.location.id, card.id);
+      if (mark && mark.action !== 'approval') return false;
+    }
+    return true;
+  }
+
   /**
    * Whether the guard stops this client at the location now (for bookings, task 161b): the
    * salon's rules, or the client's own rule (Q9). null when nothing stops the client.
@@ -423,14 +481,16 @@ export class CancellationGuardService {
     const [events, noShows, lastReleases] = await Promise.all([
       this.prisma.appointmentEvent.findMany({
         where: {
-          actor: 'customer',
-          type: { in: ['cancelled', 'rescheduled'] },
+          OR: [
+            { actor: 'customer', type: { in: ['cancelled', 'rescheduled'] } },
+            { actor: 'staff', type: 'cancelled', appointment: { cancelledBy: 'customer' } },
+          ],
           createdAt: { gte: since, lte: now },
           appointment: { locationId, customerId: customer },
         },
         select: {
           type: true,
-          data: customerId !== null,
+          data: true,
           createdAt: true,
           appointmentId: true,
           appointment: { select: { customerId: true, startAt: true } },
@@ -449,6 +509,7 @@ export class CancellationGuardService {
           startAt: true,
           priceGrosze: true,
           discountGrosze: true,
+          noShowPaidAt: true,
         },
       }),
       this.prisma.cancellationGuardRelease.groupBy({
@@ -476,6 +537,13 @@ export class CancellationGuardService {
       add(e.appointment.customerId, {
         type: e.type === 'cancelled' ? 'cancelled' : 'rescheduled',
         at: e.createdAt,
+        moveNoticeMs:
+          e.data &&
+          typeof e.data === 'object' &&
+          !Array.isArray(e.data) &&
+          typeof e.data.moveNoticeMs === 'number'
+            ? e.data.moveNoticeMs
+            : undefined,
         visitStart:
           e.type === 'rescheduled'
             ? (rescheduleTarget(e.data) ?? e.appointment.startAt)
@@ -491,7 +559,7 @@ export class CancellationGuardService {
         at: a.startAt,
         visitStart: a.startAt,
         appointmentId: a.id,
-        amountGrosze: Math.max(0, a.priceGrosze - a.discountGrosze),
+        amountGrosze: a.noShowPaidAt ? 0 : Math.max(0, a.priceGrosze - a.discountGrosze),
       });
     }
     return { incidents, releases, all };

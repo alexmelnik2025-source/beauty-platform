@@ -1,3 +1,4 @@
+import { channelOpen } from '../common/platform-access';
 import { Injectable } from '@nestjs/common';
 import { sameText } from '../common/same-text';
 import { PrismaService } from '../prisma/prisma.service';
@@ -213,6 +214,7 @@ export class OffersService {
           languages: true,
           photo: { select: { id: true } },
           portfolio: {
+            where: { location: channelOpen('invib') },
             select: { id: true, caption: true, exampleServiceId: true },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           },

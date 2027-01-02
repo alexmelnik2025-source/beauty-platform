@@ -313,7 +313,8 @@ export const hu: Dictionary = {
     contact: 'E-mail vagy telefon',
     badContact: 'Adjon meg egy e-mail-címet vagy telefonszámot, pl. +48 600 100 200.',
     sendCode: 'Kód küldése',
-    sentEmail: '6 jegyű kódot küldtünk ide: {to}.',
+    sentEmail: 'Ha már regisztrált ezzel a címmel, 6 jegyű kódot kap erre a címre: {to}.',
+    createAccount: 'Fiók létrehozása',
     sentSms: 'SMS-ben 6 jegyű kódot küldtünk ide: {to}.',
     sentToInviteEmail:
       'Az SMS-küldés még nincs bekapcsolva, ezért a kódot a meghívóban megadott e-mail-címre küldtük.',
@@ -638,6 +639,9 @@ export const hu: Dictionary = {
       'Az időpont kezdete óta több mint 12 óra telt el. Már csak a tulajdonos mondhatja le.',
     badReason: 'Adja meg a lemondás okát.',
     cancelled: 'Az időpontot lemondtuk. A vendég visszakapta a kuponjait.',
+    cancelledBy: 'Ki mondja le az időpontot?',
+    bySalon: 'Szalon',
+    noShowsPaid: 'Fizetve',
     cancelReasonLabel: 'A lemondás oka',
     close: 'Bezárás',
     noTimes: 'Ezen a napon nincs szabad időpont.',
@@ -656,6 +660,11 @@ export const hu: Dictionary = {
       'Ehhez az időponthoz eladott termékek tartoznak. Előbb törölje őket (ha az időpont ki van fizetve, a fizetés visszavonása után).',
   },
   clients: {
+    samePhone: 'Egy másik kártyán is ez a telefonszám szerepel',
+    mergeCards: 'Kártyák egyesítése',
+    mergeCheck:
+      'Ellenőrizze, hogy ugyanarról a személyről van-e szó. Az e-mail-címet tartalmazó kártya marad meg.',
+    mergeConfirm: 'Egyesítés megerősítése',
     guard: {
       rulesTitle: 'Foglalási szabályok a vendégnek',
       ruleSaved: 'A vendég foglalási szabályait mentettük.',
@@ -962,6 +971,8 @@ export const hu: Dictionary = {
       mine: 'Az Ön napja',
       syncFailed: 'A Base szinkronizálása sikertelen',
       lowStock: 'Fogyóban lévő termék',
+      reviewNew: 'Új értékelés',
+      privateNew: 'Új privát üzenet',
       orderNew: 'Új rendelés',
       orderCancelled: 'A vendég törölt egy rendelést',
       approval: 'Visszaigazolásra vár',
@@ -2385,6 +2396,7 @@ export const hu: Dictionary = {
       'membership.permissions_changed': 'Jogosultságok módosítva',
       'membership.removed': 'Eltávolítva a csapatból',
       'customer.created': 'Vendég hozzáadva',
+      'customer.merged': 'Ügyfélkártyák egyesítve',
       'customer.updated': 'Vendég adatai módosítva',
       'customer.exported': 'Vendég adatai letöltve (GDPR)',
       'customer.anonymized': 'Vendég adatai törölve (GDPR)',

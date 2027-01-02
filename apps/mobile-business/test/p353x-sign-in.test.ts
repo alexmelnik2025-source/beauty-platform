@@ -26,6 +26,7 @@ function group({ children }: { children: ReactNode }) {
 }
 
 vi.mock('react-native', () => ({
+  Platform: { OS: 'web' },
   StyleSheet: { create: (styles: object) => styles },
   useWindowDimensions: () => ({ width: 320, height: 480, fontScale: 2 }),
   View: group,

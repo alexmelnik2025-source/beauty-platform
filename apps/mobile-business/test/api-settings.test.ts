@@ -637,3 +637,46 @@ it('rejects a response interrupted after the HTTP success headers', async () => 
   );
   await expect(api.publicHours('salon')).rejects.toBe(offline);
 });
+
+it('N29 sends confirmation only after reviewing the excluded visits, including on DELETE', async () => {
+  const confirmHours = 'f'.repeat(64);
+  const affectedVisits = [
+    { id: 'one', startAt: '2027-01-04T08:00:00Z', endAt: '2027-01-04T08:45:00Z' },
+  ];
+  const fetchFn = vi
+    .fn<(url: string, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ accessToken: 'access', refreshToken: 'refresh' }))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          error: { code: 'APPOINTMENTS_IN_THE_WAY' },
+          confirmHours,
+          affectedVisits,
+          affectedCount: 1,
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json({}));
+  const api = new BusinessApi(
+    'https://api.test',
+    { get: async () => null, set: async () => {} },
+    fetchFn,
+  );
+  await api.verifyCode({ email: 'salon@example.com' }, '123456', 'pl');
+  await expect(api.removeSpecialDay(orgId, salonId, staffId, date)).rejects.toMatchObject({
+    hoursWarning: { confirmHours, affectedVisits },
+  });
+  await api.removeSpecialDay(orgId, salonId, staffId, date, confirmHours);
+  expect(fetchFn.mock.calls[2]![0]).toBe(
+    fetchFn.mock.calls[1]![0] + '?confirmHours=' + confirmHours,
+  );
+  await api.setSpecialDay(orgId, salonId, staffId, date, intervals, confirmHours);
+  await api.setWorkingHours(orgId, salonId, staffId, days, confirmHours);
+  expect(fetchFn.mock.calls.slice(3).map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+    { intervals, confirmHours },
+    { days, confirmHours },
+  ]);
+});

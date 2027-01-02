@@ -82,7 +82,7 @@ export class TimeBlocksController {
   @ApiOperation({
     summary: 'Block the same time every week, for 2–26 weeks (e.g. while moving from Booksy)',
     description:
-      'start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true every week is blocked and the visits stay as they are.',
+      'start/end are the first week; the following weeks keep the same local time. Weeks with live appointments in the way are left free and listed in skippedDates; 409 APPOINTMENTS_IN_THE_WAY when no week is free. With allowAppointments: true only weeks with conflicts in the linked branch are skipped.',
   })
   @ApiZodBody(createBlockSeriesSchema)
   @ApiZodResponse(timeBlockSeriesSchema, HttpStatus.CREATED)

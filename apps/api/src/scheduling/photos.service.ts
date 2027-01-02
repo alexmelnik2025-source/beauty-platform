@@ -1,3 +1,4 @@
+import { channelOpen, publicationAllowed } from '../common/platform-access';
 import sharp from 'sharp';
 import { workFields, workPhoto } from './profile-photos.schemas';
 import { HttpStatus, Injectable } from '@nestjs/common';
@@ -280,10 +281,11 @@ export class PhotosService {
     const data = 'req' in change ? await resizePhoto(change.req, 1600) : null;
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<
-        { user_id: string | null }[]
-      >`SELECT user_id FROM staff_member WHERE id=${artistId}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
+        { user_id: string | null; left_at: Date | null }[]
+      >`SELECT user_id, left_at FROM staff_member WHERE id=${artistId}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
       if (!locked[0]) throw notFound('Staff');
       if (m.role === 'staff' && locked[0].user_id !== userId) throw forbidden();
+      if (locked[0].left_at && !('remove' in change)) throw forbidden();
       if ('remove' in change) {
         if (
           !(await tx.photo.deleteMany({ where: { locationId, artistId, id: change.remove } })).count
@@ -291,6 +293,7 @@ export class PhotosService {
           throw notFound('Photo');
         return;
       }
+      if (!(await publicationAllowed(tx, locationId, 'invib'))) throw forbidden();
       if (
         !(await tx.service.findFirst({
           where: { id: change.serviceId, locationId, staff: { some: { staffId: artistId } } },
@@ -456,10 +459,16 @@ export class PhotosService {
   }
 
   /** The picture itself, for the public link. */
-  async file(photoId: string): Promise<{ contentType: string; data: Uint8Array }> {
+  async file(
+    photoId: string,
+  ): Promise<{ contentType: string; data: Uint8Array; artistId: string | null }> {
     const photo = await this.prisma.photo.findUnique({
-      where: { id: photoId, staged: false },
-      select: { contentType: true, data: true },
+      where: {
+        id: photoId,
+        staged: false,
+        OR: [{ artistId: null }, { location: channelOpen('invib') }],
+      },
+      select: { contentType: true, data: true, artistId: true },
     });
     if (!photo) throw notFound('Photo');
     return photo;

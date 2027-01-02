@@ -1,10 +1,13 @@
 'use client';
+import { StaffCalendarLink } from './StaffCalendarLink';
 import { PortfolioEditor } from '@/components/ProfileImages';
 
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { can } from '@/lib/access';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { todayIn, formatMoment } from '@/lib/time';
+import { saveHours, type HoursQuestion } from '../../../shared/hoursWarning';
+import { hoursWarningWords } from '../../../shared/hoursWarningWords';
+import { formatMoment, todayIn, toLocal } from '@/lib/time';
 import { useSubmitLock } from '@/lib/submit-lock';
 import { errorText, fill, useI18n } from '@/lib/i18n';
 import { PHOTO_ACCEPT, shrinkPhoto, STAFF_PHOTO_SIDE } from '@/lib/photos';
@@ -92,7 +95,7 @@ export function StaffSheet({
   /** The photo and account link are saved independently of the form; the list behind refreshes. */
   onImmediateChange: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const tag = useSalonTag();
   const clock = useClock();
   useEffect(() => {
@@ -128,7 +131,8 @@ export function StaffSheet({
   const unconfirmedWeek = useRef<DayHours[] | null>(null);
   const unconfirmedSpecial = useRef<{ date: string; intervals: Interval[] } | null>(null);
   const absenceLock = useSubmitLock();
-  const specialLock = useSubmitLock();
+  // Weekly and special hours share one confirmation dialog and submit lock.
+  const [question, setQuestion] = useState<HoursQuestion | null>(null);
   const [affectedCount, setAffectedCount] = useState<number | null>(null);
   const scheduleError = (err: unknown) =>
     isConflict(err) ? t.team.hoursChanged : errorText(t, err);
@@ -325,11 +329,17 @@ export function StaffSheet({
         unconfirmedWeek.current = null;
       }
       hoursSent = true;
-      await api(hoursPath, {
-        method: 'PUT',
-        body: { ...(staff ? { expectedHours: originalWeek.current } : {}), days },
-      });
-      onSaved();
+      const expectedHours = staff ? originalWeek.current : undefined;
+      const saved = await saveHours(
+        (confirmHours?: string) =>
+          api<void>(hoursPath, {
+            method: 'PUT',
+            body: { expectedHours, days, confirmHours },
+          }),
+        setQuestion,
+      );
+      if (saved) onSaved();
+      else unlock();
     } catch (err) {
       if (staff && hoursSent) {
         if (isUnconfirmed(err)) unconfirmedWeek.current = days;
@@ -404,7 +414,7 @@ export function StaffSheet({
     if (!special.start) found.start = t.onboarding.fieldRequired;
     if (!special.end) found.end = t.onboarding.fieldRequired;
     else if (special.start && special.end <= special.start) found.end = t.team.specialBadTime;
-    if (showProblems(found, setSpecialProblems, e) || !specialLock.lock()) return;
+    if (showProblems(found, setSpecialProblems, e) || !lock()) return;
     const { date } = special;
     const intervals = [{ start: special.start, end: special.end }];
     const hoursPath = `${base}/staff/${staff.id}/working-hours`;
@@ -422,10 +432,18 @@ export function StaffSheet({
         unconfirmedSpecial.current = null;
       }
       sent = true;
-      await api(`${hoursPath}/overrides/${date}`, {
-        method: 'PUT',
-        body: { expectedHours: originalSpecial.current, intervals },
-      });
+      const expectedHours = originalSpecial.current;
+      if (
+        !(await saveHours(
+          (confirmHours?: string) =>
+            api<void>(`${hoursPath}/overrides/${date}`, {
+              method: 'PUT',
+              body: { expectedHours, intervals, confirmHours },
+            }),
+          setQuestion,
+        ))
+      )
+        return;
       setSpecial({ date: '', start: '10:00', end: '14:00' });
       setSpecialNote(t.team.specialSaved);
       await loadSchedule();
@@ -442,23 +460,33 @@ export function StaffSheet({
       }
       setSpecialError({ key: ADD, text: scheduleError(err) });
     } finally {
-      specialLock.unlock();
+      unlock();
     }
   }
 
   /** Task 336: the date gets the usual weekly hours back. */
   async function removeSpecial(date: string) {
-    if (!staff) return;
+    if (!staff || !lock()) return;
     setSpecialError(null);
     setSpecialNote('');
     try {
-      await api(`${base}/staff/${staff.id}/working-hours/overrides/${date}`, {
-        method: 'DELETE',
-      });
+      if (
+        !(await saveHours(
+          (confirmHours?: string) =>
+            api<void>(`${base}/staff/${staff.id}/working-hours/overrides/${date}`, {
+              method: 'DELETE',
+              query: { confirmHours },
+            }),
+          setQuestion,
+        ))
+      )
+        return;
       setSpecialNote(t.team.specialRemoved);
       await loadSchedule();
     } catch (err) {
       setSpecialError({ key: date, text: errorText(t, err) });
+    } finally {
+      unlock();
     }
   }
 
@@ -536,6 +564,46 @@ export function StaffSheet({
       day: 'numeric',
       month: 'long',
     }).format(new Date(`${date}T12:00:00Z`));
+
+  if (question) {
+    const words =
+      hoursWarningWords[locale === 'pl' || locale === 'ru' || locale === 'uk' ? locale : 'en'];
+    const visits = question.visits;
+    const back = () => question.answer(false);
+    return (
+      <Sheet
+        key="hours-warning"
+        title={visits ? words.title + ' (' + visits.length + ')' : words.title}
+        onClose={back}
+      >
+        <div className="form">
+          {visits?.map(({ id, startAt, endAt }) => {
+            const start = toLocal(startAt, location.timezone);
+            const label =
+              start.date + ' · ' + start.time + '–' + toLocal(endAt, location.timezone).time;
+            return (
+              <a
+                key={id}
+                className="btn btn--quiet"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={words.open + ', ' + label}
+                href={`/${locale}/app/calendar?date=${start.date}&visit=${encodeURIComponent(id)}`}
+              >
+                {label}
+              </a>
+            );
+          })}
+          <button type="button" className="btn btn--primary" onClick={() => question.answer(true)}>
+            {words.save}
+          </button>
+          <button type="button" className="btn btn--quiet" onClick={back}>
+            {t.common.cancel}
+          </button>
+        </div>
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet title={staff ? staff.displayName : t.team.addStaff} onClose={onClose}>
@@ -785,6 +853,7 @@ export function StaffSheet({
                 <button
                   type="button"
                   className="link-btn small"
+                  disabled={busy}
                   aria-label={`${t.actions.delete}: ${dayName(d.date)}`}
                   aria-describedby={
                     specialError?.key === d.date ? `special-remove-error-${d.date}` : undefined
@@ -813,7 +882,7 @@ export function StaffSheet({
                   required
                   min={todayIn(location.timezone)}
                   name="date"
-                  disabled={specialLock.busy || week === null}
+                  disabled={busy || week === null}
                   value={special.date}
                   {...invalid(specialProblems, 'date', 'special')}
                   onChange={(e) => {
@@ -833,7 +902,7 @@ export function StaffSheet({
                   step={300}
                   required
                   name="start"
-                  disabled={specialLock.busy || week === null}
+                  disabled={busy || week === null}
                   value={special.start}
                   {...invalid(specialProblems, 'start', 'special')}
                   onChange={(e) => {
@@ -851,7 +920,7 @@ export function StaffSheet({
                   step={300}
                   required
                   name="end"
-                  disabled={specialLock.busy || week === null}
+                  disabled={busy || week === null}
                   value={special.end}
                   {...invalid(specialProblems, 'end', 'special')}
                   onChange={(e) => {
@@ -865,7 +934,7 @@ export function StaffSheet({
             </div>
             <button
               className="btn btn--quiet"
-              disabled={specialLock.busy || week === null}
+              disabled={busy || week === null}
               aria-describedby={specialError?.key === ADD ? 'special-add-error' : undefined}
             >
               {t.team.specialSave}
@@ -984,6 +1053,9 @@ export function StaffSheet({
         </section>
       ) : null}
 
+      {staff && (role === 'owner' || role === 'manager') && (
+        <StaffCalendarLink key={staff.id} path={`${base}/staff/${staff.id}/calendar-link`} />
+      )}
       {staff && (role !== 'staff' || me.user.id === staff.userId) && (
         <PortfolioEditor
           staffId={staff.id}

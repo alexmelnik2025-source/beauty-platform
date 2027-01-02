@@ -90,6 +90,23 @@ const interval = z.strictObject({
   end: z.string().describe('HH:MM; 24:00 = end of day'),
 });
 
+export const hoursConflictSchema = responseSchema(
+  'HoursConflict',
+  z.object({
+    error: z.object({
+      code: z.enum(['APPOINTMENTS_IN_THE_WAY', 'VERSION_CONFLICT']),
+      message: z.string(),
+      requestId: z.string().optional(),
+    }),
+    confirmHours: z.string().optional(),
+    affectedCount: z.number().int().optional(),
+    affectedVisits: z
+      .array(z.object({ id: z.string(), startAt: z.string(), endAt: z.string() }))
+      .optional()
+      .describe('Only for visible visits, times in UTC.'),
+  }),
+);
+
 export const workingHoursSchema = responseSchema(
   'WorkingHours',
   z.strictObject({

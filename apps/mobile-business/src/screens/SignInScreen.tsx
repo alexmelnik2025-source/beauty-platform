@@ -7,7 +7,7 @@ import {
   FormScrollView as ScrollView,
 } from '../FormScrollView';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { useWindowDimensions, Text, TextInput, View } from 'react-native';
+import { Linking, useWindowDimensions, Text, TextInput, View } from 'react-native';
 import {
   ApiError,
   parseContact,
@@ -16,6 +16,7 @@ import {
   type Locale,
   type LoginCodeSent,
 } from '../api';
+import { WEB_URL } from '../config';
 import { errorText } from '../errors';
 import { fill, type Dictionary } from '../i18n';
 import { LanguagePicker } from './LanguagePicker';
@@ -34,7 +35,7 @@ function deliveryMessage({ contact, channel }: Challenge, t: Dictionary) {
 
 /**
  * Sign-in without a password: email or phone from the invitation → 6-digit code.
- * There is no sign-up here — only the owner gives access, by invitation.
+ * New owners register on the website. Joining an existing team still requires an invitation.
  */
 export function SignInScreen(props: {
   api: BusinessApi;
@@ -234,6 +235,21 @@ export function SignInScreen(props: {
                 setError(null);
               }}
             />
+            {'email' in challenge.contact && (
+              <Button
+                kind="link"
+                accessibilityRole="link"
+                label={t.signIn.createAccount}
+                disabled={busy}
+                onPress={async () => {
+                  try {
+                    await Linking.openURL(`${WEB_URL.replace(/\/+$/, '')}/${locale}/register`);
+                  } catch (request) {
+                    setError({ request });
+                  }
+                }}
+              />
+            )}
           </View>
         </FormSection>
       )}

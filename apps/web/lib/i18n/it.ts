@@ -112,6 +112,8 @@ export const it: Dict = {
     SMS_UNAVAILABLE: 'I codici via SMS non sono disponibili ora. Scelga l’e-mail.',
   },
   auth: {
+    resendVerification: 'Invia di nuovo',
+    verificationRequested: 'Richiesta ricevuta. Controlli la posta.',
     confirmEmail: 'Conferma l’indirizzo e-mail',
     loginTitle: 'Pannello del salone',
     loginLead: 'Calendario, clienti e prenotazioni online in un unico posto.',
@@ -428,6 +430,7 @@ export const it: Dict = {
     keep: 'No, mantieni',
   },
   reviews: {
+    disabled: 'Il salone ha disattivato le recensioni',
     yours: 'La Sua recensione',
     ask: 'Com’è andato l’appuntamento con {staff}?',
     rating: 'Voto',

@@ -2013,7 +2013,9 @@ test('a client books online; the visit is in the salon and staff calendars; emai
       await phone.getByLabel('E-mail lub telefon').fill(email);
       await shot(phone, `${name}-sign-in`);
       await phone.getByRole('button', { name: 'Wyślij kod' }).click();
-      await expect(phone.getByText(`Wysłaliśmy 6-cyfrowy kod na ${email}.`)).toBeVisible();
+      await expect(
+        phone.getByText(`Jeśli adres ${email} jest zarejestrowany, otrzymasz 6-cyfrowy kod.`),
+      ).toBeVisible();
       const mail = await waitForEmail(email, /Kod logowania do aplikacji salonu/);
       await phone.getByLabel('Kod', { exact: true }).fill(/\b(\d{6})\b/.exec(mail.text)![1]!);
       await shot(phone, `${name}-code`);

@@ -98,7 +98,7 @@ async function download(page: Page, id: string) {
   await control.click();
   const file = await pending;
   expect(file.suggestedFilename()).toBe('client-' + id + '.json');
-  return JSON.parse(await readFile(await file.path(), 'utf8')) as unknown;
+  return JSON.parse(await readFile(await file.path(), 'utf8')) as { client: object };
 }
 
 test('J015: save notes and tags, export and erase a long card without email or visits', async ({
@@ -122,11 +122,15 @@ test('J015: save notes and tags, export and erase a long card without email or v
   await expect(page.getByText(note, { exact: true })).toBeVisible();
   for (const tag of tags) await expect(page.getByText(tag, { exact: true })).toBeVisible();
   await button(t.navigation.more).click();
-  expect(await download(page, id)).toMatchObject({
-    client: { id, name, phone, email: null, note, tags },
+  const file = await download(page, id);
+  expect(file).toMatchObject({
+    client: { id, name, phone, email: null },
     consents: [],
     visits: [],
   });
+  // N103: the salon's own notes and tags are not in the client's file.
+  expect(file.client).not.toHaveProperty('note');
+  expect(file.client).not.toHaveProperty('tags');
   await button(privacy.erase).click();
   await expectAuditTextFits(button(privacy.yes));
   await button(privacy.yes).click();

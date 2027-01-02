@@ -1,3 +1,4 @@
+import { openSql } from '../common/platform-access';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { safeError } from '../common/safe-error';
@@ -125,6 +126,7 @@ export class BookingFunnelService implements OnModuleInit, OnModuleDestroy {
         SELECT ${attemptId}::uuid, l.id, (now() AT TIME ZONE l.timezone)::date, ${source},
           ${returning ?? null}::boolean, ${STEP[step]}
         FROM location l WHERE l.slug = ${slug.toLowerCase()} AND l.online_booking_enabled
+          AND ${openSql('booking')}
         ON CONFLICT (id) DO UPDATE SET steps = b.steps | EXCLUDED.steps,
           "returning" = coalesce(EXCLUDED."returning", b."returning"), updated_at = now()
         WHERE b.location_id = EXCLUDED.location_id`,

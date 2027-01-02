@@ -1,3 +1,4 @@
+import { deliverPush } from './audit-notif-helpers';
 import { clientResponse } from './client-contract';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
@@ -6,6 +7,7 @@ import {
   createTestApp,
   expectError,
   LEGAL_TEXTS,
+  LOCATION,
   resetState,
   signUp,
   type SignedInUser,
@@ -223,6 +225,7 @@ describe('writing a review', () => {
     await tookPlace(visit.id, 1);
     await Promise.all([review(visit.token, { rating: 5 }), review(visit.token, { rating: 5 })]);
     expect(await ctx.prisma.visitReview.count({ where: { appointmentId: visit.id } })).toBe(1);
+    expect(await ctx.prisma.notification.count({ where: { type: 'review.new' } })).toBe(1);
   });
 
   it('only after the visit took place, while the salon collects reviews, for 30 days', async () => {
@@ -295,7 +298,7 @@ describe('writing a review', () => {
     await review(unanswered.token, { rating: 5 });
   });
 
-  it('task 609: a review of a visit later marked no-show or cancelled leaves the public page and the stars', async () => {
+  it('keeps a review and its stars after a later no-show, but hides a cancelled visit', async () => {
     await switchOn();
     const kept = await book(10, kasiaId);
     const noShow = await book(11, kasiaId, BOB);
@@ -317,11 +320,12 @@ describe('writing a review', () => {
     });
 
     const page = await ctx.http().get(`/v1/public/locations/${slug}/reviews`).expect(200);
-    expect(page.body).toMatchObject({ count: 1, average: 5, stars: [0, 0, 0, 0, 1] });
+    expect(page.body).toMatchObject({ count: 2, average: 3, stars: [1, 0, 0, 0, 1] });
     expect(page.body.staff).toEqual([
-      { staffId: kasiaId, displayName: 'Kasia', count: 1, average: 5 },
+      { staffId: kasiaId, displayName: 'Kasia', count: 2, average: 3 },
     ]);
-    expect(page.body.items.map((r: { rating: number }) => r.rating)).toEqual([5]);
+    expect(page.body.items.map((r: { rating: number }) => r.rating)).toEqual([1, 5]);
+    expect(page.body.items[0].text).toBe('Nie było mnie');
     const salonPage = await ctx.http().get(`/v1/public/locations/${slug}`).expect(200);
     expect(
       salonPage.body.staff.map((s: { id: string; rating: number | null; reviewCount: number }) => [
@@ -330,13 +334,13 @@ describe('writing a review', () => {
         s.reviewCount,
       ]),
     ).toEqual([
-      [kasiaId, 5, 1],
+      [kasiaId, 3, 2],
       [olaId, null, 0],
     ]);
     const directory = await ctx.http().get('/v1/public/locations').expect(200);
     expect(directory.body.items.find((s: { slug: string }) => s.slug === slug)).toMatchObject({
-      rating: 5,
-      reviewCount: 1,
+      rating: 3,
+      reviewCount: 2,
     });
 
     // The salon still sees all three in its own list (to answer or to know what happened).
@@ -653,7 +657,7 @@ describe('showing reviews', () => {
       .trim()
       .split('\r\n');
     expect(lines[0]).toBe(
-      '"Data opinii";"Ocena";"Specjalista";"Usługa";"Data wizyty";"Klient";"Opinia";"Odpowiedź salonu";"Data odpowiedzi"',
+      '"Data opinii";"Ocena";"Specjalista";"Usługa";"Data wizyty";"Klient";"Opinia";"Odpowiedź salonu";"Data odpowiedzi";"Prywatna"',
     );
     expect(lines).toHaveLength(3);
     expect(lines[1]).toContain('"3";"Ola";"Strzyżenie"');
@@ -672,6 +676,8 @@ describe('showing reviews', () => {
       .expect(200);
     const fiveLines = (fives.body as string).trim().split('\r\n');
     expect(fiveLines[0]).toContain('"Review date";"Stars"');
+    expect(fiveLines[0]).toMatch(/;"Private"$/);
+    expect(fiveLines[1]).toMatch(/;"No"$/);
     expect(fiveLines).toHaveLength(2);
     expect(fiveLines[1]).toContain('"Anna Kowalska"');
     const logged = await ctx.prisma.auditLog.count({ where: { action: 'reviews.exported' } });
@@ -856,6 +862,107 @@ describe('«Napisz tylko do salonu» — a private review (owner, 28.11.2026)', 
     return user;
   }
 
+  it('alerts only the owner and current location managers on first submission of each kind', async () => {
+    await switchOn();
+    const manager = await member('manager@example.com', 'manager');
+    const branch = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, name: 'West' })
+      .expect(201);
+    const elsewhere = await member('west@example.com', 'manager');
+    await ctx.prisma.membershipLocation.updateMany({
+      where: { membership: { userId: elsewhere.userId } },
+      data: { locationId: branch.body.id },
+    });
+    await createOrgWithLocation(ctx, await signUp(ctx, 'other@example.com'), 'Other');
+    await member('reception@example.com', 'staff', 'reception');
+    await member('staff@example.com', 'staff');
+    const pro = await member('pro@example.com', 'staff', 'specialist_pro');
+    await ctx.prisma.membership.updateMany({
+      where: { userId: pro.userId },
+      data: { permissionOverrides: { manageSettings: true, manageAllAppointments: true } },
+    });
+    const removed = await member('former@example.com', 'manager');
+    await ctx.prisma.membership.deleteMany({ where: { userId: removed.userId } });
+    const shared = await book(10);
+    const secret = await book(11, kasiaId, BOB);
+    await tookPlace(shared.id, 1);
+    await tookPlace(secret.id, 2);
+    await review(shared.token, { rating: 5 });
+    await review(secret.token, { rating: 2, text: 'Tylko dla was', private: true });
+    await review(secret.token, { rating: 3 });
+    const rows = await ctx.prisma.notification.findMany({
+      where: { type: { startsWith: 'review.' } },
+    });
+    expect(rows).toHaveLength(4);
+    for (const { userId } of [owner, manager]) {
+      expect(
+        rows
+          .filter((row) => row.userId === userId)
+          .map((row) => row.type)
+          .sort(),
+      ).toEqual(['review.new', 'review.private']);
+    }
+    for (const row of rows) {
+      expect(row.appointmentId).toBeNull();
+      expect(row.data).toEqual({ locationId, date: expect.any(String), time: expect.any(String) });
+    }
+  });
+
+  it('rechecks access before reading and pushing, and respects the salon switch', async () => {
+    await switchOn();
+    const manager = await member('manager@example.com', 'manager');
+    const removed = await member('former@example.com', 'manager');
+    const secret = await book(10);
+    const next = await book(11, kasiaId, BOB);
+    await tookPlace(secret.id, 1);
+    await tookPlace(next.id, 2);
+    for (const user of [owner, manager, removed]) {
+      await ctx
+        .http()
+        .post('/v1/me/push-subscriptions')
+        .set(user.auth)
+        .send({
+          endpoint: `https://fcm.googleapis.com/fcm/send/${user.userId}`,
+          keys: { p256dh: 'BPublicKeyForTests123', auth: 'AuthSecret123' },
+        })
+        .expect(204);
+    }
+    await review(secret.token, { rating: 1, text: 'Tylko dla was', private: true });
+    const feed = async (user: SignedInUser) =>
+      (await ctx.http().get('/v1/me/notifications').set(user.auth).expect(200)).body.filter(
+        (n: { type: string }) => n.type.startsWith('review.'),
+      );
+    expect(await feed(manager)).toHaveLength(1);
+    await ctx
+      .http()
+      .put(`${base}/staff-alert-settings`)
+      .set(manager.auth)
+      .send({ version: 0, newReviews: false })
+      .expect(200);
+    await review(next.token, { rating: 5 });
+    expect(await feed(owner)).toHaveLength(1);
+    await ctx.prisma.membership.updateMany({
+      where: { userId: manager.userId },
+      data: { role: 'staff' },
+    });
+    await ctx.prisma.membership.deleteMany({ where: { userId: removed.userId } });
+    expect(await feed(manager)).toEqual([]);
+    expect(await feed(removed)).toEqual([]);
+    await deliverPush(ctx);
+    const sent = ctx.push.sent.filter((n) => n.url.endsWith('/reviews'));
+    expect(sent).toEqual([
+      {
+        endpoint: `https://fcm.googleapis.com/fcm/send/${owner.userId}`,
+        title: 'Nowa prywatna wiadomość',
+        body: 'Otwórz opinie',
+        url: '/pl/app/reviews',
+      },
+    ]);
+  });
+
   it('only owners and managers see it; never on the salon page or in the public stars', async () => {
     await switchOn();
     const shared = await book(10, kasiaId);
@@ -905,6 +1012,23 @@ describe('«Napisz tylko do salonu» — a private review (owner, 28.11.2026)', 
         expect.not.objectContaining({ private: expect.anything() }),
       ]);
     }
+
+    const csv = await ctx
+      .http()
+      .get(`${base}/reviews/export.csv`)
+      .set(manager.auth)
+      .buffer(true)
+      .parse((res, done) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => (text += chunk));
+        res.on('end', () => done(null, text));
+      })
+      .expect(200);
+    const [header, privateRow, sharedRow] = (csv.body as string).trim().split('\r\n');
+    expect(header).toMatch(/;"Prywatna"$/);
+    expect(privateRow).toMatch(/"Za długo czekałem";.*;"Tak"$/);
+    expect(sharedRow).toMatch(/"Super";.*;"Nie"$/);
 
     // Reception, Specjalista Pro and the specialist of the visit (Kasia): never.
     const reception = await member('reception@example.com', 'staff', 'reception');

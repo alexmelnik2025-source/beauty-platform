@@ -509,6 +509,7 @@ export const fr: Dictionary = {
       'Vos amis le scannent avec l’appareil photo : la page du salon s’ouvre et ils réservent eux-mêmes.',
   },
   salonReviews: {
+    disabled: 'Le salon a désactivé les avis',
     empty: 'Aucun avis',
     title: 'Avis',
     summary: '★ {average} · avis : {count}',

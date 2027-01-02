@@ -314,7 +314,8 @@ export const fr: Dictionary = {
     contact: 'E-mail ou téléphone',
     badContact: 'Saisissez un e-mail ou un numéro, par ex. +48 600 100 200.',
     sendCode: 'Envoyer le code',
-    sentEmail: 'Un code à 6 chiffres a été envoyé à {to}.',
+    sentEmail: 'Si l’adresse {to} est enregistrée, vous recevrez un code à 6 chiffres.',
+    createAccount: 'Créer un compte',
     sentSms: 'Un SMS avec un code à 6 chiffres a été envoyé à {to}.',
     sentToInviteEmail:
       'Les SMS ne sont pas encore activés. Le code a été envoyé à l’adresse e-mail de votre invitation.',
@@ -632,6 +633,9 @@ export const fr: Dictionary = {
       'Le rendez-vous a commencé il y a au moins 12 heures. Seul le propriétaire peut l’annuler.',
     badReason: 'Saisissez le motif de l’annulation.',
     cancelled: 'Rendez-vous annulé. Les coupons ont été restitués au client.',
+    cancelledBy: 'Qui annule le rendez-vous ?',
+    bySalon: 'Salon',
+    noShowsPaid: 'Payé',
     cancelReasonLabel: 'Motif d’annulation',
     close: 'Fermer',
     noTimes: 'Aucun créneau libre ce jour-là.',
@@ -650,6 +654,11 @@ export const fr: Dictionary = {
       'Des produits ont été vendus lors de ce rendez-vous. Retirez-les d’abord. Si le rendez-vous est payé, annulez le paiement avant de les retirer.',
   },
   clients: {
+    samePhone: 'Une autre fiche a le même numéro de téléphone',
+    mergeCards: 'Fusionner les fiches',
+    mergeCheck:
+      'Vérifiez qu’il s’agit de la même personne. La fiche avec l’adresse e-mail sera conservée.',
+    mergeConfirm: 'Confirmer la fusion',
     guard: {
       rulesTitle: 'Règles de réservation du client',
       ruleSaved: 'Règles de réservation du client enregistrées.',
@@ -947,6 +956,8 @@ export const fr: Dictionary = {
       mine: 'Votre journée',
       syncFailed: 'Échec de la synchronisation avec Base',
       lowStock: 'Stock faible',
+      reviewNew: 'Nouvel avis',
+      privateNew: 'Nouveau message privé',
       orderNew: 'Nouvelle commande',
       orderCancelled: 'Le client a annulé une commande',
       approval: 'En attente de confirmation',
@@ -2478,6 +2489,7 @@ export const fr: Dictionary = {
       'membership.permissions_changed': 'Autorisations modifiées',
       'membership.removed': 'Membre retiré de l’équipe',
       'customer.created': 'Client ajouté',
+      'customer.merged': 'Fiches client fusionnées',
       'customer.updated': 'Informations du client modifiées',
       'customer.exported': 'Données du client téléchargées (RGPD)',
       'customer.anonymized': 'Données du client effacées (RGPD)',

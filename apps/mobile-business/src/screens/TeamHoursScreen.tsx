@@ -14,6 +14,7 @@ import { nextSortOrder, teamForProfiles } from '../staffProfile';
 import { canMoveSpecialist, uncertainWrite } from '../team';
 import { Button, Card, colors, ErrorText, Heading, Pressable } from '../ui';
 import { ScheduleScreen } from './ScheduleScreen';
+import type { MyRights } from '../newVisit';
 import type { SalonChoice } from './SalonsScreen';
 import { themedStyles } from '../theme';
 
@@ -64,6 +65,7 @@ export function TeamHoursScreen(props: {
   salon: SalonChoice;
   today: string;
   mineId?: string | null;
+  rights?: MyRights | null;
   onBack: () => void;
 }) {
   const { api, t, salon, onBack } = props;
@@ -269,6 +271,8 @@ export function TeamHoursScreen(props: {
   if (open) {
     return (
       <ScheduleScreen
+        rights={props.rights}
+        mineId={props.mineId}
         api={api}
         t={t}
         locale={props.locale}

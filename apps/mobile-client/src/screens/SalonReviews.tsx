@@ -26,7 +26,7 @@ import { themedStyles, useBranded, useTheme } from '../theme';
 /**
  * Task 212: "Opinie" on the salon page — the average, the specialists' averages as chips (tap —
  * only their reviews), then the reviews: stars, words, with whom, what and when, and the salon's
- * answer under a review. Nothing is shown while the salon does not collect reviews.
+ * answer under a review. Explain when the salon has disabled reviews.
  * Task 381: "★ 5 (12)" chips — only the reviews with that many stars.
  */
 type ReviewsProps = {
@@ -379,7 +379,12 @@ function ReviewsList({ api, t, locale, slug }: ReviewsProps) {
     };
   }, [all, slug]);
 
-  if (all && !all.enabled) return null;
+  if (all && !all.enabled)
+    return (
+      <Text role="status" aria-live="polite" style={styles.muted}>
+        {r.disabled}
+      </Text>
+    );
   function selectFilter(choice: Parameters<typeof changedReviewFilter>[1]) {
     const changed = changedReviewFilter({ staffId, rating }, choice);
     if (!changed) {

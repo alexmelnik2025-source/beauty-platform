@@ -10,6 +10,7 @@ import { SettlementScreen } from './SettlementScreen';
 import { NoticeDayScreen } from './NoticeDayScreen';
 import { MyShopScreen } from './MyShopScreen';
 import { shippingCache, ShopOrdersScreen } from './ShopOrdersScreen';
+import { invalidateReviewPages, ReviewsScreen } from './ReviewsScreen';
 import { VouchersScreen } from './VouchersScreen';
 import { ShopSettingsScreen } from './ShopSettingsScreen';
 import { StaffAlertSettingsSection } from './StaffAlertSettingsSection';
@@ -346,6 +347,7 @@ function Inbox(props: InboxProps) {
         if (target.screen !== 'day') days.clear(salon);
         // The list kept from before may not have this order yet.
         if (target.screen === 'orders') shippingCache.clear(salon);
+        if (target.screen === 'reviews') invalidateReviewPages(salon);
         opening.current = true;
         if (target.screen === 'visit') setOpenId(target.id);
         else setDestination(target);
@@ -508,6 +510,8 @@ function Inbox(props: InboxProps) {
         onBack={closeDestination}
       />
     );
+  if (destination?.screen === 'reviews')
+    return <ReviewsScreen {...props} onBack={closeDestination} />;
   if (destination?.screen === 'vouchers')
     return <VouchersScreen {...props} canSell={access.sellVouchers} onBack={closeDestination} />;
   if (destination?.screen === 'orders')

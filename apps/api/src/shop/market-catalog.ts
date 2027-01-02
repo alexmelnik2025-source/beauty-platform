@@ -1,3 +1,4 @@
+import { openSql } from '../common/platform-access';
 import { AppException } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { likeText } from '../common/same-text';
@@ -149,7 +150,7 @@ export async function catalogPage(
       LEFT JOIN (SELECT product_id, sum(quantity) AS held FROM stock_hold GROUP BY product_id) h
         ON h.product_id = p.id
       WHERE p.active AND p.status = 'active' AND p.in_salon_shop AND p.in_marketplace
-        AND so.variant_id IS NOT NULL AND l.online_booking_enabled
+        AND so.variant_id IS NOT NULL AND l.online_booking_enabled AND ${openSql('market')}
         AND p.country = ${market.country} AND p.currency = ${market.currency}
         AND l.country = p.country AND l.currency = p.currency
         AND (p.stock_quantity IS NULL OR p.stock_quantity > 0)

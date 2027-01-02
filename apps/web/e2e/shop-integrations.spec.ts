@@ -135,14 +135,14 @@ async function json<T>(res: APIResponse): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function ownerWithSalon(api: APIRequestContext) {
+async function ownerWithSalon(api: APIRequestContext, email = OWNER) {
   await json(
     await api.post('/v1/auth/register', {
       headers: freshAddress(),
-      data: { email: OWNER, password: PASSWORD, name: 'Aleksander Owner' },
+      data: { email, password: PASSWORD, name: 'Aleksander Owner' },
     }),
   );
-  const mail = await waitForEmail(OWNER, /Potwierdź adres/);
+  const mail = await waitForEmail(email, /Potwierdź adres/);
   const token = /token=([^\s&]+)/.exec(mail.text)?.[1];
   expect(token, 'verification link').toBeTruthy();
   await json(
@@ -151,7 +151,7 @@ async function ownerWithSalon(api: APIRequestContext) {
   const login = await json<{ accessToken: string }>(
     await api.post('/v1/auth/login', {
       headers: freshAddress(),
-      data: { email: OWNER, password: PASSWORD, clientType: 'mobile' },
+      data: { email, password: PASSWORD, clientType: 'mobile' },
     }),
   );
   const auth = { Authorization: `Bearer ${login.accessToken}` };
@@ -337,4 +337,69 @@ test('the owner imports products from Base and from a CSV file', async ({ browse
   await expect(products.getByLabel('Nazwa — Wosk matowy')).toBeVisible();
   await expect(products.getByLabel('W magazynie — Reuzel Pink Pomade 113 g')).toHaveValue('12');
   await context.close();
+});
+
+test.describe('N93 interrupted file import', () => {
+  // Keep the request visible to Playwright across reloads, even on an installed cabinet.
+  test.use({ serviceWorkers: 'block' });
+
+  test('resumes the selected file batches after a lost response and reload', async ({
+    page,
+    request,
+  }) => {
+    const email = `batches-${run}@example.com`;
+    await ownerWithSalon(request, email);
+    await page.setExtraHTTPHeaders(freshAddress());
+    await page.goto('/pl/login');
+    await page.getByLabel('E-mail').fill(email);
+    await page.getByLabel('Hasło').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Zaloguj się' }).click();
+    await page.waitForURL(/\/pl\/app\/calendar/);
+    await page.goto('/pl/app/shop/settings');
+    await page.setViewportSize({ width: 320, height: 800 });
+    const card = page.getByTestId('integration-feed');
+    const batches: { key: string; items: { key: string; online: boolean }[] }[] = [];
+    await page.route('**/shop/integrations/feed/*/import', async (route) => {
+      const req = route.request();
+      const items = req.postDataJSON().items;
+      batches.push({ key: req.headers()['idempotency-key']!, items });
+      if (batches.length !== 2) return route.continue();
+      // Drop the reply only after PostgreSQL has committed the second batch.
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      expect((await response.json()).created).toBe(200);
+      return route.abort('connectionreset');
+    });
+    const keys = Array.from({ length: 401 }, (_, i) => `row-${i}`);
+    await card.getByLabel('Plik CSV lub XML').setInputFiles({
+      name: 'partie.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        ['Symbol;Nazwa;Cena', ...keys.map((k) => `${k};Produkt ${k};12`), 'skip;Bez ceny;'].join(
+          '\n',
+        ),
+      ),
+    });
+    await card.getByRole('button', { name: 'Zaznacz wszystkie z ceną' }).click();
+    await card.getByLabel('też online w Sklepie').last().check();
+    await card.getByRole('button', { name: 'Importuj zaznaczone (401)' }).click();
+    await expect(card.getByRole('status')).toContainText('200 / 401');
+    await expect(card.getByRole('button', { name: 'Wznów import' })).toBeEnabled({
+      timeout: 45000,
+    });
+    await page.reload();
+    await card.getByRole('button', { name: 'Wznów import' }).click();
+    await expect(card.getByRole('status')).toContainText(
+      'Gotowe: nowych 401, zaktualizowanych 0, pominiętych 0.',
+    );
+    expect(batches.map((b) => b.items.length)).toEqual([200, 200, 200, 1]);
+    expect(batches[1]).toEqual(batches[2]);
+    expect(new Set(batches.map((b) => b.key)).size).toBe(3);
+    expect(batches.filter((_, i) => i !== 1).flatMap((b) => b.items)).toEqual(
+      keys.map((key, i) => ({ key, online: i === 400 })),
+    );
+    await page.reload();
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Wznów import' })).toHaveCount(0);
+  });
 });

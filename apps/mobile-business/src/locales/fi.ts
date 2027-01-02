@@ -311,7 +311,8 @@ export const fi: Dictionary = {
     contact: 'Sähköposti tai puhelin',
     badContact: 'Anna sähköposti tai puhelinnumero, esim. +48 600 100 200.',
     sendCode: 'Lähetä koodi',
-    sentEmail: 'Lähetimme 6-numeroisen koodin osoitteeseen {to}.',
+    sentEmail: 'Jos osoite {to} on rekisteröity, saat 6-numeroisen koodin.',
+    createAccount: 'Luo tili',
     sentSms: 'Lähetimme 6-numeroisen koodin tekstiviestillä numeroon {to}.',
     sentToInviteEmail:
       'Tekstiviestit eivät ole vielä käytössä – koodi lähetettiin kutsussa olleeseen sähköpostiin.',
@@ -629,6 +630,9 @@ export const fi: Dictionary = {
     cancelTooLate: 'Käynnin alusta on yli 12 tuntia. Vain omistaja voi perua sen.',
     badReason: 'Anna peruutuksen syy.',
     cancelled: 'Varaus on peruttu. Kupongit palautettiin asiakkaalle.',
+    cancelledBy: 'Kuka peruu ajan?',
+    bySalon: 'Salonki',
+    noShowsPaid: 'Maksettu',
     cancelReasonLabel: 'Peruutuksen syy',
     close: 'Sulje',
     noTimes: 'Ei vapaita aikoja tänä päivänä.',
@@ -647,6 +651,11 @@ export const fi: Dictionary = {
       'Käynnillä on myyty tuotteita. Poista ne ensin (jos käynti on maksettu, kumoa maksu sitä ennen).',
   },
   clients: {
+    samePhone: 'Toisella kortilla on sama puhelinnumero',
+    mergeCards: 'Yhdistä kortit',
+    mergeCheck:
+      'Tarkista, että kyseessä on sama henkilö. Sähköpostiosoitteen sisältävä kortti säilyy.',
+    mergeConfirm: 'Vahvista yhdistäminen',
     guard: {
       rulesTitle: 'Asiakkaan varaussäännöt',
       ruleSaved: 'Asiakkaan varaussäännöt tallennettu.',
@@ -949,6 +958,8 @@ export const fi: Dictionary = {
       mine: 'Oma päiväsi',
       syncFailed: 'Base-synkronointi epäonnistui',
       lowStock: 'Tuote on loppumassa',
+      reviewNew: 'Uusi arvostelu',
+      privateNew: 'Uusi yksityisviesti',
       orderNew: 'Uusi tilaus',
       orderCancelled: 'Asiakas perui tilauksen',
       approval: 'Odottaa vahvistusta',
@@ -2361,6 +2372,7 @@ export const fi: Dictionary = {
       'membership.permissions_changed': 'Oikeuksia muutettu',
       'membership.removed': 'Henkilö poistettu tiimistä',
       'customer.created': 'Asiakas lisätty',
+      'customer.merged': 'Asiakaskortit yhdistetty',
       'customer.updated': 'Asiakkaan tietoja muutettu',
       'customer.exported': 'Asiakkaan tiedot ladattu (GDPR)',
       'customer.anonymized': 'Asiakkaan tiedot poistettu (GDPR)',

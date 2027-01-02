@@ -158,7 +158,8 @@ test('large calendar reuses time formatters on open, next day and drag', async (
   const flipped = await scriptMs();
   const second = await formats();
   await expect(page.getByTestId(/^calendar-column-/)).toHaveCount(15);
-  await source.scrollIntoViewIfNeeded();
+  // Away from the edges, where a lifted card scrolls the day (N28).
+  await source.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const box = (await source.boundingBox())!;
   const point = { x: box.x + 30, y: box.y + 9 };
   await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });

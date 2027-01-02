@@ -27,6 +27,7 @@ function delivery(addresses: string[]) {
     mail,
     {} as never,
     {} as never,
+    {} as never,
   );
   worker['render'] = async () => addresses.map((to) => ({ to, subject: 'Visit', text: 'Visit' }));
   const attempt = (attempts: number, payload: unknown = { appointmentId: 'visit', version: 1 }) => {

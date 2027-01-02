@@ -313,7 +313,8 @@ export const es: Dictionary = {
     contact: 'Correo o teléfono',
     badContact: 'Introduzca un correo o teléfono, p. ej., +48 600 100 200.',
     sendCode: 'Enviar código',
-    sentEmail: 'Enviamos un código de 6 dígitos a {to}.',
+    sentEmail: 'Si la dirección {to} está registrada, recibirá un código de 6 dígitos.',
+    createAccount: 'Crear cuenta',
     sentSms: 'Enviamos un SMS con un código de 6 dígitos a {to}.',
     sentToInviteEmail:
       'Los SMS aún no están activados. Enviamos el código al correo de su invitación.',
@@ -633,6 +634,9 @@ export const es: Dictionary = {
       'Han pasado 12 horas desde el inicio de la cita. Solo el propietario puede cancelarla.',
     badReason: 'Indique el motivo de la cancelación.',
     cancelled: 'Cita cancelada. Se han devuelto los cupones al cliente.',
+    cancelledBy: '¿Quién cancela la cita?',
+    bySalon: 'Salón',
+    noShowsPaid: 'Pagado',
     cancelReasonLabel: 'Motivo de cancelación',
     close: 'Cerrar',
     noTimes: 'No hay horas libres este día.',
@@ -651,6 +655,11 @@ export const es: Dictionary = {
       'Se vendieron productos en esta cita. Quítelos primero. Si la cita está pagada, antes debe anular el pago.',
   },
   clients: {
+    samePhone: 'Otra ficha tiene el mismo teléfono',
+    mergeCards: 'Unir fichas',
+    mergeCheck:
+      'Comprueba que sea la misma persona. Se conservará la ficha con correo electrónico.',
+    mergeConfirm: 'Confirmar unión',
     guard: {
       rulesTitle: 'Reglas de reserva del cliente',
       ruleSaved: 'Reglas de reserva del cliente guardadas.',
@@ -956,6 +965,8 @@ export const es: Dictionary = {
       mine: 'Su día',
       syncFailed: 'Error de sincronización con Base',
       lowStock: 'Quedan pocas unidades',
+      reviewNew: 'Nueva opinión',
+      privateNew: 'Nuevo mensaje privado',
       orderNew: 'Nuevo pedido',
       orderCancelled: 'El cliente canceló un pedido',
       approval: 'Pendiente de confirmación',
@@ -2497,6 +2508,7 @@ export const es: Dictionary = {
       'membership.permissions_changed': 'Permisos modificados',
       'membership.removed': 'Miembro retirado del equipo',
       'customer.created': 'Cliente añadido',
+      'customer.merged': 'Fichas de cliente unidas',
       'customer.updated': 'Datos del cliente modificados',
       'customer.exported': 'Datos del cliente descargados (RGPD)',
       'customer.anonymized': 'Datos del cliente borrados (RGPD)',

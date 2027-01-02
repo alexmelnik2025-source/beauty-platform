@@ -146,6 +146,10 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
     );
     staff[name] = s.id;
   }
+  const phone = await browser.newContext({ viewport: PHONE, locale: 'pl-PL' });
+  const page = await phone.newPage();
+  await page.goto(`/pl/b/${location.slug}`);
+  await expect(page.getByText('Salon wyłączył opinie', { exact: true })).toBeVisible();
   const settings = await json<{ enabled: boolean; version: number }>(
     await request.put(`${base}/review-settings`, {
       headers: owner,
@@ -206,8 +210,6 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
 
   // ── The client opens the visit link from the "Jak było?" email ─────────
   const piotr = await book('Ilya', `reviews-piotr-${run}@example.com`, 'Piotr Zieliński');
-  const phone = await browser.newContext({ viewport: PHONE, locale: 'pl-PL' });
-  const page = await phone.newPage();
   await page.goto(`/pl/m/${piotr}#review`);
   const form = page.getByRole('region', { name: 'Twoja opinia' });
   await expect(form).toBeVisible();
@@ -289,7 +291,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
           json: { error: { code: 'RATE_LIMITED', message: 'slow down' } },
         });
       } else {
-        await route.fulfill({ json: { items: [], nextBefore: null } });
+        await route.fulfill({ json: { enabled: true, items: [], nextBefore: null } });
       }
       return;
     }
@@ -422,6 +424,7 @@ test('a client reviews the visit; the salon page shows the reviews', async ({
   expect(reviewsText).toContain('"Data opinii";"Ocena";"Specjalista"');
   expect(reviewsText).toContain('"Najlepszy fade w Warszawie. Polecam!"');
   expect(reviewsText).toContain('"Marta Nowak"');
+  expect(reviewsText.split('\r\n')[0]).toMatch(/;"Prywatna"$/);
   await shot(cabinet, '385-cabinet-reviews-csv');
   // Task 731 (owner's rule: errors where the action is): a failed file is said under
   // "Pobierz CSV opinii", not as a line above the list.

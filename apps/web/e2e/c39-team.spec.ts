@@ -30,6 +30,12 @@ async function team(page: Page, role = 'owner') {
       permissions: [],
     },
     staff: [staff],
+    'calendar-link': {
+      choices: [{ id: 'peer', displayName: 'Kasia', locationName: 'Studio Południe' }],
+      linked: null,
+      timezone: 'Europe/Warsaw',
+      overlaps: [],
+    },
     'working-hours': {
       weekly: [{ weekday: 1, intervals: [{ start: '09:00', end: '18:00' }] }],
       overrides,
@@ -172,4 +178,26 @@ test('a refused deactivation leaves the card open and does not change services o
   await expect(page.locator('#staff-save-error')).toBeVisible();
   await expect(active).not.toBeChecked();
   expect(writes).toEqual(['PATCH']);
+});
+
+test('N101: a manager links calendars and can review the existing overlaps', async ({ page }) => {
+  await team(page, 'manager');
+  await page.addStyleTag({ content: 'html {font-size:200% !important}' });
+  await page.route('**/staff/s/calendar-link', (route) => {
+    expect(route.request().method()).toBe('PUT');
+    expect(route.request().postDataJSON()).toEqual({ otherStaffId: 'peer', linked: true });
+    return route.fulfill({
+      json: {
+        choices: [],
+        linked: { id: 'peer', displayName: 'Kasia', locationName: 'Studio Południe' },
+        timezone: 'Europe/Warsaw',
+        overlaps: [{ start: '2027-01-08 10:00', end: '2027-01-08 10:30' }],
+      },
+    });
+  });
+  await page.getByText('Pracuje też w:', { exact: true }).click();
+  await page.getByRole('radio', { name: 'Studio Południe · Kasia' }).check();
+  await page.getByRole('button', { name: 'Połącz kalendarze' }).click();
+  await expect(page.getByText('2027-01-08 10:00 – 2027-01-08 10:30')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rozłącz kalendarze' })).toBeVisible();
 });

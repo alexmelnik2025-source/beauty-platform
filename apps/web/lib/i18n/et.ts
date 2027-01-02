@@ -110,6 +110,8 @@ export const et: Dict = {
     SMS_UNAVAILABLE: 'SMS-iga koode praegu saata ei saa. Valige e-post.',
   },
   auth: {
+    resendVerification: 'Saada uuesti',
+    verificationRequested: 'Taotlus on kätte saadud. Kontrollige postkasti.',
     confirmEmail: 'Kinnita e-posti aadress',
     loginTitle: 'Salongi juhtpaneel',
     loginLead: 'Kalender, kliendid ja veebibroneeringud ühes kohas.',
@@ -422,6 +424,7 @@ export const et: Dict = {
     keep: 'Ei, jäta alles',
   },
   reviews: {
+    disabled: 'Salong on arvustused välja lülitanud',
     yours: 'Teie arvustus',
     ask: 'Kuidas jäite visiidiga rahule? Spetsialist: {staff}',
     rating: 'Hinnang',
