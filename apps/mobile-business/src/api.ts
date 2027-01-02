@@ -1092,6 +1092,15 @@ export class BusinessApi {
     return visits;
   }
 
+  counterVoucherBalance(org: string, loc: string, code: string, signal?: AbortSignal) {
+    return this.authed<VisitVoucherBalance>(
+      'GET',
+      `${counterPath(org, loc)}/gift-voucher-balance/${enc(code)}`,
+      undefined,
+      signal,
+    );
+  }
+
   /** The same key never sells twice, so a sale without an answer is repeated with it. */
   sellOverCounter(
     orgId: string,

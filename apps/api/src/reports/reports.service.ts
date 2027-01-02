@@ -1562,7 +1562,13 @@ export class ReportsService {
         appointmentId: true,
         counterSaleId: true,
         appointment: { select: { startAt: true, staff: staffName, productTaxGrosze: true } },
-        counterSale: { select: { paymentMethod: true, productTaxGrosze: true } },
+        counterSale: {
+          select: {
+            paymentMethod: true,
+            productTaxGrosze: true,
+            voucherUse: { select: { id: true } },
+          },
+        },
         orderItem: {
           select: { orderId: true, order: { select: { productTaxGrosze: true } } },
         },
@@ -1598,6 +1604,7 @@ export class ReportsService {
           vatGrosze: rules(local.date).products.vat(s.quantity * s.unitPriceGrosze),
           counterMethod: s.counterSale?.paymentMethod ?? null,
           ...(taxes ? { salesTaxGrosze: taxes[index] } : {}),
+          counterVoucher: !!s.counterSale?.voucherUse,
         };
       }),
       locale,
@@ -2697,7 +2704,7 @@ export class ReportsService {
           name: line.name,
           quantity: line.quantity,
           staff: line.saleStaff,
-          methods: amount ? [sale.paymentMethod] : [],
+          methods: amount ? sale.methods : [],
           cost: line.unitCostGrosze === null ? null : line.quantity * line.unitCostGrosze,
           from: { kind: 'counter', customerName },
         });
@@ -2711,11 +2718,9 @@ export class ReportsService {
         row.productsGrosze += amount;
         row.totalGrosze += amount;
       }
-      if (sale.totalGrosze)
-        payments.set(
-          sale.paymentMethod,
-          (payments.get(sale.paymentMethod) ?? 0) + sale.totalGrosze,
-        );
+    }
+    for (const [method, amount] of counter.byMethod) {
+      if (amount) payments.set(method, (payments.get(method) ?? 0) + amount);
     }
     // Shop orders are the salon's: no specialist sees or earns them. Paid as the till counts them.
     let ordersGrosze = 0;

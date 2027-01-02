@@ -782,7 +782,10 @@ function Reports() {
                   {report.counterSales?.payments.map((p) => (
                     <li key={`counter-${p.method}`}>
                       <span className="small">
-                        {t.reports.counterSale} · {t.appointment.paymentMethods[p.method]}
+                        {t.reports.counterSale} ·{' '}
+                        {p.method === 'voucher'
+                          ? t.daySummary.voucher
+                          : t.appointment.paymentMethods[p.method]}
                       </span>
                       <span className="small">{money(p.amountGrosze)}</span>
                     </li>

@@ -18,6 +18,7 @@ import { ApiZodBody, ApiZodResponse } from '../common/openapi';
 import type { AuthContext, MembershipContext } from '../common/request-context';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { CurrentMembership, MembershipGuard } from '../organizations/membership.guard';
+import { giftVoucherCodeSchema, visitVoucherBalanceSchema } from '../vouchers/vouchers.schemas';
 import {
   cancelledCounterSaleSchema,
   counterClientsSchema,
@@ -69,12 +70,28 @@ export class CounterSalesController {
     return this.sales.clients(m, auth.userId, locationId);
   }
 
+  @Get('counter-sales/gift-voucher-balance/:code')
+  @ApiOperation({
+    summary: 'Check a voucher for a counter sale',
+    description:
+      'Sellers at this location only. Unknown code → 404. Shares the staff limit of 20 checks per hour.',
+  })
+  @ApiZodResponse(visitVoucherBalanceSchema)
+  balance(
+    @CurrentAuth() auth: AuthContext,
+    @CurrentMembership() m: MembershipContext,
+    @Param('locationId', uuid('Location')) locationId: string,
+    @Param('code', new ZodValidationPipe(giftVoucherCodeSchema)) code: string,
+  ) {
+    return this.sales.balance(m, auth.userId, locationId, code);
+  }
+
   @Post('counter-sales')
   @ApiHeader({ name: 'Idempotency-Key', required: true })
   @ApiOperation({
     summary: 'Sell products over the counter',
     description:
-      "Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet.",
+      "Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet. For voucher payment send voucherCode, the displayed voucherGrosze and restMethod only for a shortfall. Balance changes → 409 VOUCHER_BALANCE_CHANGED. Voucher attempts share the staff check limit.",
   })
   @ApiZodBody(counterSaleInputSchema)
   @ApiZodResponse(counterSaleSchema, HttpStatus.CREATED)
@@ -93,7 +110,7 @@ export class CounterSalesController {
   @ApiOperation({
     summary: 'Cancel a whole counter sale: the money goes and the pieces come back',
     description:
-      'Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED.',
+      'Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED. Refunds the voucher portion unless cancelled (409 VOUCHER_CANCELLED).',
   })
   @ApiZodResponse(cancelledCounterSaleSchema)
   cancel(

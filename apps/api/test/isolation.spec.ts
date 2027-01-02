@@ -1154,6 +1154,8 @@ describe('role separation inside own salon (audit 08.12)', () => {
   ];
   /** Their own visit (changeOwnAppointments, on by default) and their own profile. */
   const VISIT_WRITES = [
+    // Every seller may be paid with a voucher; 20 checks an hour (counter-sales.spec.ts).
+    'GET /v1/organizations/:orgId/locations/:locationId/counter-sales/gift-voucher-balance/:code',
     // Only their own sales can be cancelled (counter-sales.spec.ts).
     'POST /v1/organizations/:orgId/locations/:locationId/counter-sales',
     'POST /v1/organizations/:orgId/locations/:locationId/counter-sales/:saleId/cancel',

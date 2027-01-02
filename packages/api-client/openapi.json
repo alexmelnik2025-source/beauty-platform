@@ -13251,9 +13251,54 @@
         ]
       }
     },
+    "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/gift-voucher-balance/{code}": {
+      "get": {
+        "description": "Sellers at this location only. Unknown code → 404. Shares the staff limit of 20 checks per hour.",
+        "operationId": "CounterSalesController_balance",
+        "parameters": [
+          {
+            "name": "locationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitVoucherBalance"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Check a voucher for a counter sale",
+        "tags": [
+          "products"
+        ]
+      }
+    },
     "/v1/organizations/{orgId}/locations/{locationId}/counter-sales": {
       "post": {
-        "description": "Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet.",
+        "description": "Everyone who works at the location. The price comes from the server: another price or stock than on the screen → 409 PRICE_CHANGED or STOCK_CHANGED and nothing is written. Repeating the request with the same Idempotency-Key returns the first sale. Owners and managers choose who is credited; a specialist (saleStaffId → 403) earns commission only from the client of their own visit of today, otherwise it is the salon's sale. `paymentMethod: null` adds the products to the bill of a visit that is not paid yet. For voucher payment send voucherCode, the displayed voucherGrosze and restMethod only for a shortfall. Balance changes → 409 VOUCHER_BALANCE_CHANGED. Voucher attempts share the staff check limit.",
         "operationId": "CounterSalesController_sell",
         "parameters": [
           {
@@ -13337,11 +13382,19 @@
                   "paymentMethod": {
                     "anyOf": [
                       {
-                        "type": "string",
-                        "enum": [
-                          "cash",
-                          "card",
-                          "blik"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cash",
+                              "card",
+                              "blik"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "const": "voucher"
+                          }
                         ]
                       },
                       {
@@ -13349,6 +13402,25 @@
                       }
                     ],
                     "description": "null = the client pays with the visit in `appointmentId`, which is not paid yet"
+                  },
+                  "voucherCode": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 20
+                  },
+                  "voucherGrosze": {
+                    "description": "The amount covered by the voucher as shown at checkout, in grosze",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000000
+                  },
+                  "restMethod": {
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "card",
+                      "blik"
+                    ]
                   },
                   "saleStaffId": {
                     "description": "Owner and manager only: an active specialist, or null for the salon (default)",
@@ -13416,7 +13488,7 @@
     },
     "/v1/organizations/{orgId}/locations/{locationId}/counter-sales/{saleId}/cancel": {
       "post": {
-        "description": "Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED.",
+        "description": "Owners and managers; a specialist only a sale they recorded (404 otherwise). Repeating it changes nothing. The till of that day counted after the sale → 409 DAY_CLOSED. Refunds the voucher portion unless cancelled (409 VOUCHER_CANCELLED).",
         "operationId": "CounterSalesController_cancel",
         "parameters": [
           {
@@ -38535,6 +38607,30 @@
           },
           "paymentMethod": {
             "nullable": true,
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cash",
+                  "card",
+                  "blik"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "voucher"
+                ]
+              }
+            ]
+          },
+          "voucherGrosze": {
+            "description": "The amount covered by the voucher as shown at checkout, in grosze",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "restMethod": {
             "type": "string",
             "enum": [
               "cash",
@@ -42371,6 +42467,12 @@
                   "maximum": 9007199254740991,
                   "description": "Sales tax in totalGrosze; left out when there is none, in grosze"
                 },
+                "voucherGrosze": {
+                  "description": "The amount covered by the voucher as shown at checkout, in grosze",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000000
+                },
                 "paymentMethod": {
                   "type": "string",
                   "enum": [
@@ -42378,9 +42480,10 @@
                     "card",
                     "blik",
                     "transfer",
-                    "other"
+                    "other",
+                    "voucher"
                   ],
-                  "description": "Pickup tender as recorded at handover. Courier and legacy orders count as \"other\""
+                  "description": "Payment of the remainder, voucher for full coverage. Pickup tender as recorded at handover; courier and legacy orders count as \"other\""
                 },
                 "sellerName": {
                   "nullable": true,
@@ -55975,7 +56078,8 @@
                         "card",
                         "blik",
                         "transfer",
-                        "other"
+                        "other",
+                        "voucher"
                       ]
                     },
                     "amountGrosze": {
