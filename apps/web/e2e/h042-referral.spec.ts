@@ -210,7 +210,7 @@ test('H042: a friend gets a discount and only a completed paid visit rewards the
     await refresh();
     await expect(friends).toHaveCount(1);
     await expect(friends).toContainText([/Marta.*\+20\s*zł/s]);
-    await expect(card.getByText(/^20\s*zł$/)).toBeVisible();
+    await expect(card.getByText(/^20\s*zł$/).first()).toBeVisible();
     await salon.totals(1);
   } finally {
     app.server.close();
