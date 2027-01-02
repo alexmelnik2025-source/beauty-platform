@@ -307,7 +307,7 @@ const sheet = themedStyles(() => ({
     maxWidth: '100%',
   },
   secondary: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
-  link: { backgroundColor: 'transparent', paddingHorizontal: 8 },
+  link: { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 8 },
   buttonText: {
     color: colors.onAccent,
     fontSize: 16,
