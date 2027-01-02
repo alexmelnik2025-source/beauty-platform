@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { firstLocale, pickLocale } from './i18n';
 import type { Locale, TokenStore } from './api';
+import { isTheme, type ThemeName } from './palette';
 
 const KEY = 'beauty.business.refreshToken';
 
@@ -113,5 +114,43 @@ export async function saveOwnCalendar(userId: string, locationId: string, own: b
   unsavedCalendars.set(key, choice);
   const saved = await writePreference(key, own ? '1' : null);
   if (saved && unsavedCalendars.get(key) === choice) unsavedCalendars.delete(key);
+  return saved;
+}
+
+/** The colours each person chose on this device; another person on the same phone has their own. */
+const themeKey = (userId: string) => `beauty.business.theme.${userId}`;
+/** The colours of whoever is signed in now: the first paint, before the server names the person. */
+const openThemeKey = 'beauty.business.theme';
+
+/** Read at once, so that a dark theme does not start with a white flash. */
+function readThemeNow(key: string): ThemeName {
+  try {
+    const saved =
+      Platform.OS === 'web' ? globalThis.localStorage?.getItem(key) : SecureStore.getItem(key);
+    return isTheme(saved) ? saved : 'Classic';
+  } catch {
+    return 'Classic';
+  }
+}
+
+export const readOpenTheme = () => readThemeNow(openThemeKey);
+
+export async function readTheme(userId: string): Promise<ThemeName> {
+  try {
+    const saved = await readPreference(themeKey(userId));
+    return isTheme(saved) ? saved : 'Classic';
+  } catch {
+    return 'Classic';
+  }
+}
+
+/** `null`: nobody is signed in, the next person starts with their own colours. */
+export function saveOpenTheme(theme: ThemeName | null) {
+  return writePreference(openThemeKey, theme === 'Classic' ? null : theme);
+}
+
+export async function saveTheme(userId: string, theme: ThemeName) {
+  const saved = writePreference(themeKey(userId), theme);
+  void saveOpenTheme(theme);
   return saved;
 }

@@ -4,6 +4,7 @@ import {
   contrast,
   DARK_TEXT,
   mix,
+  readableOn,
   textOn,
   type BasePalette,
   type ThemeName,
@@ -113,30 +114,38 @@ function tokens(base: BasePalette): Palette {
     blockedBorder: base.line,
     gridHour: mix(base.line, base.ink, 0.08),
     gridQuarter: mix(base.card, base.line, 0.6),
+    success: readableOn(classic.success, base.page),
     loyaltyPanel: base.page,
     grip: base.line,
   };
   if (!base.dark) return light;
   const tint = (color: string, share: number) => mix(base.card, color, share);
   const success = '#7fd49b';
+  const danger = '#ff8a80';
+  /** The surface of a state: as much of its colour as the quietest text on it allows. */
+  const state = (color: string, share: number, quiet = base.muted) => {
+    let part = share;
+    while (contrast(quiet, tint(color, part)) < 4.5) part -= 0.01;
+    return tint(color, part);
+  };
   return {
     ...light,
     knob: base.muted,
-    danger: '#ff8a80',
-    now: '#ff8a80',
+    danger,
+    now: danger,
     tabSurface: base.card,
     tabLens: 'rgba(255,255,255,0.1)',
     tabHighlight: 'rgba(255,255,255,0.12)',
     overlay: 'rgba(0,0,0,0.6)',
     visitInk: base.ink,
     onVisitInk: DARK_TEXT,
-    visitPaid: tint('#a9a69a', 0.2),
+    visitPaid: state('#a9a69a', 0.2),
     paidBorder: '#a9a69a',
     paidText: '#dad8d0',
-    visitWaiting: tint('#e0924a', 0.22),
+    visitWaiting: state('#e0924a', 0.22),
     waitingBorder: '#e0924a',
     waitingText: '#f5c594',
-    visitCancelled: tint('#e07a72', 0.22),
+    visitCancelled: state('#e07a72', 0.22, danger),
     cancelledText: '#f5b9b4',
     cancelledBorder: '#c98680',
     gridHour: mix(base.line, base.ink, 0.1),
@@ -170,12 +179,9 @@ export const PALETTES: Record<ThemeName, Palette> = {
 
 /** The shades of the load map: numbers stay readable on all of them. */
 function loadShades(p: Palette) {
-  const shade = (share: number) => {
-    let result = mix(p.card, p.accent, share);
-    for (let s = share; contrast(p.ink, result) < 4.5 && s > 0; s -= 0.02)
-      result = mix(p.card, p.accent, s);
-    return result;
-  };
+  let most = 0.56;
+  while (contrast(p.ink, mix(p.card, p.accent, most)) < 4.5) most -= 0.02;
+  const shade = (part: number) => mix(p.card, p.accent, most * part);
   return {
     background: p.background,
     card: p.card,
@@ -183,9 +189,9 @@ function loadShades(p: Palette) {
     muted: p.muted,
     danger: p.danger,
     empty: p.soft,
-    low: shade(0.18),
-    medium: shade(0.36),
-    high: shade(0.56),
+    low: shade(0.33),
+    medium: shade(0.66),
+    high: shade(1),
     full: p.accent,
     onFull: p.onAccent,
     today: p.accent,

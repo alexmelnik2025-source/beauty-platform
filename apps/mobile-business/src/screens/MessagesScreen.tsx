@@ -62,11 +62,11 @@ type MessageEdits = Partial<MessagesForm> & { customText?: boolean };
 type MessageRow = NotificationKind | 'hold';
 type FieldError = MessagesProblem | 'emptyText';
 
-const switchColors = {
-  trackColor: { true: colors.ink, false: colors.line },
-  thumbColor: colors.card,
-  ...Platform.select({ web: { activeThumbColor: colors.card } }),
-};
+const switchColors = (on: boolean) => ({
+  trackColor: { true: colors.accent, false: colors.line },
+  thumbColor: on ? colors.onAccent : colors.knob,
+  ...Platform.select({ web: { activeThumbColor: colors.onAccent } }),
+});
 const switches = {
   days: 'reminderDaysOn',
   hours: 'reminderHoursBefore',
@@ -322,7 +322,7 @@ export function MessagesScreen(props: {
             style={switchTouchTarget}
             value={!!enabled}
             disabled={busy}
-            {...switchColors}
+            {...switchColors(!!enabled)}
             onValueChange={() => {
               if (enabled) void save({ ...savedForm!, [key]: kind === 'hours' ? 0 : false });
               else open();
@@ -632,7 +632,7 @@ export function MessagesScreen(props: {
                             if (invalidText) setFieldError(null);
                             edit({ customText: enabled });
                           }}
-                          {...switchColors}
+                          {...switchColors(customTextEnabled)}
                         />
                       </View>
                       {customTextEnabled && (

@@ -2,7 +2,7 @@
  * The colours of the personal themes and the maths that keeps every pair readable.
  * Plain numbers only, no react-native: unit tests and browser tests read this file too.
  */
-export const THEMES = ['Classic', 'Matcha', 'Lagoon', 'Midnight', 'Graphite'] as const;
+export const THEMES = ['Classic', 'Midnight', 'Graphite', 'Matcha', 'Lagoon'] as const;
 export type ThemeName = (typeof THEMES)[number];
 
 /** What a salon owner can pick. The first one means "no colour": the app stays as it is. */

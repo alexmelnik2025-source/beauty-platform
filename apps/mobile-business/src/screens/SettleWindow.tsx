@@ -197,7 +197,7 @@ export function SettleStrip({
   );
 }
 
-const icon = { borderColor: colors.card, borderWidth: 2 } as const;
+const icon = () => ({ borderColor: colors.onAccent, borderWidth: 2 }) as const;
 const s = themedStyles(() => ({
   shade: {
     position: 'absolute',
@@ -257,18 +257,18 @@ const s = themedStyles(() => ({
     backgroundColor: colors.soft,
   },
   x: { fontSize: 18, color: colors.ink },
-  bankCard: { ...icon, width: 28, height: 21, borderRadius: 5 },
-  stripe: { height: 2, marginTop: 4, backgroundColor: colors.card },
-  digits: { height: 2, width: 7, marginTop: 4, marginLeft: 3, backgroundColor: colors.card },
+  bankCard: { ...icon(), width: 28, height: 21, borderRadius: 5 },
+  stripe: { height: 2, marginTop: 4, backgroundColor: colors.onAccent },
+  digits: { height: 2, width: 7, marginTop: 4, marginLeft: 3, backgroundColor: colors.onAccent },
   shackle: {
-    ...icon,
+    ...icon(),
     width: 13,
     height: 11,
     borderBottomWidth: 0,
     borderTopLeftRadius: 7,
     borderTopRightRadius: 7,
   },
-  lock: { ...icon, width: 21, height: 15, borderRadius: 4 },
+  lock: { ...icon(), width: 21, height: 15, borderRadius: 4 },
   strip: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -12,7 +12,7 @@ import { errorText } from '../errors';
 import type { Dictionary } from '../i18n';
 import { Pressable } from '../ui';
 import { monthStart, weekStart } from '../week';
-import { colors, loadThemes } from '../colors';
+import { colors, loadTheme } from '../colors';
 import { LoadGrid } from './LoadGrid';
 import type { SalonChoice } from './SalonsScreen';
 import { themedStyles } from '../theme';
@@ -59,7 +59,7 @@ export function WeekScreen({
     onOpenDay(date);
   }
   const w = t.week;
-  const theme = loadThemes.light;
+  const theme = loadTheme();
   const month = mode === 'month';
   const start = month ? monthStart : weekStart;
   const { orgId, locationId, role } = salon;

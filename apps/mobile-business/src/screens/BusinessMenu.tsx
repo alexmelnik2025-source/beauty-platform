@@ -10,6 +10,7 @@ import { badge } from '../notifications';
 import { Button, Card, colors, Pressable } from '../ui';
 import type { SalonChoice } from './SalonsScreen';
 import { MenuBookingLink } from './BookingLinkScreen';
+import { lookWords } from '../locales/lookWords';
 import { LanguagePicker } from './LanguagePicker';
 import { themedStyles } from '../theme';
 
@@ -33,6 +34,8 @@ export type MenuDestination =
   | 'history'
   | 'messages'
   | 'settings'
+  | 'look'
+  | 'brand'
   | 'orders'
   | 'profile'
   | 'changeSalon'
@@ -150,7 +153,7 @@ export function BusinessMenu({
           salon={salon}
         />
       )}
-      {businessMenuSections(t, access, hasProfile).map(
+      {businessMenuSections(t, access, hasProfile, lookWords[locale]).map(
         (rows, index) =>
           rows.length > 0 && (
             <View key={index} style={{ gap: 8 }}>
@@ -162,10 +165,10 @@ export function BusinessMenu({
           ),
       )}
       {mine ? (
-        (hasProfile || canChangeSalon) &&
         group(
           <>
-            {row('profile', t.profile.open, hasProfile, !canChangeSalon)}
+            {row('profile', t.profile.open, hasProfile)}
+            {row('look', lookWords[locale].look, true, !canChangeSalon)}
             {row('changeSalon', t.changeSalon, canChangeSalon, true)}
           </>,
         )

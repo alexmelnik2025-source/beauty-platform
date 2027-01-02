@@ -136,7 +136,7 @@ export const LoadGrid = memo(function LoadGrid({
             style={[
               s.date,
               { color },
-              !month && current && { color: theme.card, backgroundColor: theme.ink },
+              !month && current && { color: theme.onToday, backgroundColor: theme.today },
             ]}
           >
             {Number(date.slice(-2))}

@@ -8,5 +8,7 @@ import type { ThemeName } from './palette';
 export const ThemeContext = createContext<{
   theme: ThemeName;
   choose: (theme: ThemeName) => void;
+  /** The phone did not keep the choice. */
+  unsaved?: boolean;
 }>({ theme: 'Classic', choose: () => undefined });
 export const useTheme = () => useContext(ThemeContext);

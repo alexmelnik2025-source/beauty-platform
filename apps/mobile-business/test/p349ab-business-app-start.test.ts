@@ -54,7 +54,13 @@ vi.mock('../src/api', () => ({
     }
   },
 }));
-vi.mock('../src/storage', () => ({ readLocale: screen.readLocale, tokenStore: {} }));
+vi.mock('../src/storage', () => ({
+  readLocale: screen.readLocale,
+  tokenStore: {},
+  readOpenTheme: () => 'Classic',
+  readTheme: async () => 'Classic',
+  saveOpenTheme: async () => true,
+}));
 vi.mock('../src/ui', async () => ({
   BusinessNetworkContext: (await import('react')).createContext(null),
   colors: {},

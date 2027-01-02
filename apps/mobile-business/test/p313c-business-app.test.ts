@@ -41,7 +41,13 @@ vi.mock('react', async (importOriginal) => {
 vi.mock('react-native', async () => vi.importActual('react-native-web'));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'div', SafeAreaProvider: 'div' }));
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }));
-vi.mock('../src/storage', () => ({ readLocale: async () => 'pl', tokenStore: {} }));
+vi.mock('../src/storage', () => ({
+  readLocale: async () => 'pl',
+  tokenStore: {},
+  readOpenTheme: () => 'Classic',
+  readTheme: async () => 'Classic',
+  saveOpenTheme: async () => true,
+}));
 vi.mock('../src/api', () => ({
   ApiError: class extends Error {},
   BusinessApi: class {
