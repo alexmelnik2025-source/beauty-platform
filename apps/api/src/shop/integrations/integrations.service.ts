@@ -5,7 +5,7 @@ import type { MembershipContext } from '../../common/request-context';
 import type { ShopIntegration, ShopSyncRun, ShopSyncTrigger } from '../../generated/prisma/client';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { cardIdsByEan, conflictReason, eanCards, requestReview } from '../catalog-ean';
+import { conflictReason, eanCards, requestReview } from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { productMarket } from '../country-settings';
 import {
@@ -40,6 +40,7 @@ import {
   plainText,
   productConflict,
   sellerMarket,
+  sellerPreview,
   stockMoved,
   upsertSellerProduct,
 } from './seller-products';
@@ -347,36 +348,21 @@ export class ShopIntegrationsService {
       integration.inventoryId,
       query.page,
     );
-    const refs = listed.map((p) => baseRef(integration.inventoryId, p.id));
-    const [imported, cardOf] = await Promise.all([
-      this.prisma.product.findMany({
-        where: { locationId, externalRef: { in: refs } },
-        select: { id: true, externalRef: true, catalogProductId: true },
-      }),
-      cardIdsByEan(
-        this.prisma,
-        listed.map((p) => normalEan(p.ean)),
-      ),
-    ]);
-    const byRef = new Map(imported.map((p) => [p.externalRef, p]));
+    const preview = await sellerPreview(this.prisma, locationId, listed, (p) =>
+      baseRef(integration.inventoryId, p.id),
+    );
     return {
       page: query.page,
       hasMore: listed.length >= BASE_PAGE_SIZE,
       // Base may list one product under two keys: the seller ticks it once.
-      products: [...new Map(listed.map((p) => [p.id, p])).values()].map((p: BaseListedProduct) => {
-        const mine = byRef.get(baseRef(integration.inventoryId, p.id));
-        const ean = normalEan(p.ean);
-        return {
-          externalId: p.id,
-          name: p.name,
-          ean,
-          sku: p.sku,
-          priceGrosze: toGrosze(p.prices[integration.priceGroupId]),
-          stock: toStock(p.stock, integration.warehouseId),
-          importedProductId: mine?.id ?? null,
-          catalogProductId: mine?.catalogProductId ?? cardOf(ean),
-        };
-      }),
+      products: [...new Map(listed.map((p) => [p.id, p])).values()].map((p) => ({
+        externalId: p.id,
+        name: p.name,
+        ...preview(p),
+        sku: p.sku,
+        priceGrosze: toGrosze(p.prices[integration.priceGroupId]),
+        stock: toStock(p.stock, integration.warehouseId),
+      })),
     };
   }
 
@@ -489,7 +475,7 @@ export class ShopIntegrationsService {
           brand: product.manufacturerId
             ? cut(makers.get(product.manufacturerId) ?? '', 60) || null
             : null,
-          ean: normalEan(product.ean),
+          ean: product.ean,
           description: plainText(product.description, 2000),
           priceGrosze,
           stockQuantity: withOpenOrders(
@@ -732,6 +718,7 @@ export class ShopIntegrationsService {
           });
           if (!current) return false;
           const ean = normalEan(found?.ean ?? null);
+          if (ean === undefined) return false;
           if (found && ean && current.catalogProductId) {
             const matches = await eanCards(tx, ean);
             const reason = await conflictReason(tx, matches, found, current.catalogProductId);

@@ -3,7 +3,15 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import { AppException } from '../../common/app-exception';
 import { storable } from '../../common/same-text';
 import { serializable } from '../../common/serializable';
-import { conflictReason, eanCards, gtinCodes, rememberEan, requestReview } from '../catalog-ean';
+import {
+  cardIdsByEan,
+  conflictReason,
+  eanCards,
+  gtinCodes,
+  rememberEan,
+  requestReview,
+  validGtin,
+} from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { clientShopOpened, productMarket } from '../country-settings';
 import { lockConnection } from './sync-runs';
@@ -31,11 +39,57 @@ export interface SellerProductInput {
 /**
  * The code on the package as the catalogue keeps it (digits of EAN-8/UPC/EAN-13/GTIN-14), also
  * from '590… or ="590…", as spreadsheets keep a leading zero. Only zeros = "no code".
+ * Keep invalid input (undefined) distinct from a missing code (null).
  */
-export const normalEan = (value: string | null): string | null => {
+export const normalEan = (value: string | null): string | null | undefined => {
   const digits = value?.replace(/[\s\-'="]+/g, '') ?? '';
-  return /^(\d{8}|\d{12,14})$/.test(digits) && !/^0+$/.test(digits) ? digits : null;
+  if (!value?.trim() || /^0+$/.test(digits)) return null;
+  return validGtin(digits) ? digits : undefined;
 };
+
+// Match the same active salon offers as the import, in bulk for the whole preview.
+export async function sellerPreview<T extends { ean: string | null }>(
+  db: Prisma.TransactionClient,
+  locationId: string,
+  rows: T[],
+  refOf: (row: T) => string,
+) {
+  const eans = rows.map((row) => normalEan(row.ean) ?? null);
+  const codes = eans.flatMap((code) => (code ? gtinCodes(code) : []));
+  const [offers, cardOf] = await Promise.all([
+    db.product.findMany({
+      where: {
+        locationId,
+        OR: [
+          { externalRef: { in: rows.map(refOf) } },
+          { status: 'active', barcode: { in: codes } },
+        ],
+      },
+      select: { id: true, externalRef: true, catalogProductId: true, barcode: true, status: true },
+    }),
+    cardIdsByEan(db, eans),
+  ]);
+  const byRef = new Map(offers.map((offer) => [offer.externalRef, offer]));
+  const byCode = new Map(
+    offers.filter((offer) => offer.status === 'active').map((offer) => [offer.barcode, offer]),
+  );
+  return (row: T) => {
+    const ean = normalEan(row.ean);
+    if (ean === undefined) return { ean: null, importedProductId: null, catalogProductId: null };
+    const mine =
+      byRef.get(refOf(row)) ??
+      (ean
+        ? gtinCodes(ean)
+            .map((code) => byCode.get(code))
+            .find(Boolean)
+        : null);
+    return {
+      ean,
+      importedProductId: mine?.id ?? null,
+      catalogProductId: mine?.catalogProductId ?? cardOf(ean),
+    };
+  };
+}
 
 export const cut = (value: string, max: number) => storable(value.trim().slice(0, max)).trim();
 
@@ -84,23 +138,26 @@ export async function upsertSellerProduct(
   prisma: PrismaService,
   userId: string,
   locationId: string,
-  p: SellerProductInput,
+  input: SellerProductInput,
   base?: { integrationId: string; stockBefore: ReadonlyMap<string, number | null> },
 ): Promise<{
   product: 'created' | 'updated';
   card: 'created' | 'matched' | 'kept';
   catalogProductId: string;
 }> {
+  const ean = normalEan(input.ean);
+  if (ean === undefined) throw new AppException(400, 'INVALID_EAN', 'Invalid GTIN');
+  const p = { ...input, ean };
   // Another import may make the same card or product at this moment: the next try finds it.
   const result = await serializable(prisma, async (tx) => {
     if (base) await lockConnection(tx, base.integrationId);
     const codes = p.ean ? gtinCodes(p.ean) : [];
-    // The same product imported before, or the salon's own product with the same code.
+    // A different source can already own this barcode in the same salon.
     const existing =
       (await tx.product.findFirst({ where: { locationId, externalRef: p.externalRef } })) ??
       (p.ean
         ? await tx.product.findFirst({
-            where: { locationId, barcode: { in: codes }, externalRef: null, status: 'active' },
+            where: { locationId, barcode: { in: codes }, status: 'active' },
           })
         : null);
     const managed = await offerFields(tx, existing);
@@ -122,8 +179,11 @@ export async function upsertSellerProduct(
       }
     }
     const market = await sellerMarket(tx, locationId, existing, p.currency);
-    // Another imported product of this salon already carries the code: this one goes without it.
-    const code = found?.matchedEan ?? p.ean;
+    // Keep an existing spelling of the GTIN and never take a reserved barcode.
+    const code =
+      existing?.barcode && codes.includes(existing.barcode)
+        ? existing.barcode
+        : (found?.matchedEan ?? p.ean);
     const barcodeFree =
       code &&
       !(await tx.product.findFirst({
@@ -172,14 +232,15 @@ export async function upsertSellerProduct(
       priceGrosze: p.priceGrosze,
       stockQuantity: stockChanged ? existing.stockQuantity : p.stockQuantity,
       barcode,
-      externalRef: p.externalRef,
+      // Orders and scheduled stock updates rely on the Base reference.
+      externalRef: p.source === 'Base' ? p.externalRef : (existing?.externalRef ?? p.externalRef),
       catalogProductId,
       inSalonShop: p.inSalonShop || !!existing?.inSalonShop,
       inMarketplace:
         (p.online && (await clientShopOpened(tx, market.country))) || !!existing?.inMarketplace,
     } satisfies Prisma.ProductUncheckedUpdateInput;
     if (existing) {
-      const changes = { ...managed.forProduct(data), externalRef: p.externalRef };
+      const changes = { ...managed.forProduct(data), externalRef: data.externalRef };
       // Even an identical UPDATE changes updatedAt and can exhaust another import's retries.
       // Compare the actual patch, including promotion prices and locally managed fields.
       if (
@@ -216,7 +277,12 @@ export async function upsertSellerProduct(
 }
 
 /** Errors about one product only: the import skips it (nothing of it is written) and goes on. */
-export const PRODUCT_CONFLICTS = ['CARD_UNLINKED', 'CATALOG_REVIEW', 'OTHER_MARKET'] as const;
+export const PRODUCT_CONFLICTS = [
+  'INVALID_EAN',
+  'CARD_UNLINKED',
+  'CATALOG_REVIEW',
+  'OTHER_MARKET',
+] as const;
 
 /** Why this product was refused; any other error stops the import. */
 export function productConflict(error: unknown): (typeof PRODUCT_CONFLICTS)[number] {

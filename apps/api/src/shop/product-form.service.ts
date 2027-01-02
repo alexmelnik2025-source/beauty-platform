@@ -178,7 +178,7 @@ export class ProductFormService {
           const matches = await eanCards(tx, ean);
           const found = matches[0];
           const reason =
-            !found && (existing || !form.variants.length)
+            !found && existing
               ? 'unknown'
               : await conflictReason(tx, matches, { ...form, volume: label }, existing?.id);
           if (reason) {

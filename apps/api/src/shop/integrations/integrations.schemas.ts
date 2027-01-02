@@ -207,7 +207,7 @@ export const baseImportResultSchema = responseSchema(
           reason: z
             .enum(['NOT_IN_BASE', 'NO_PRICE', 'NO_NAME', ...PRODUCT_CONFLICTS])
             .describe(
-              'Not in the chosen catalogue, no price in the group, no name, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s',
+              'Not in the chosen catalogue, no price in the group, no name, invalid EAN, the salon unlinked the product from its card, its EAN went to a catalogue review, or it is saved for another country or currency than the salon’s',
             ),
         }),
       )

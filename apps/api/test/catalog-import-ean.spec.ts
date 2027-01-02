@@ -181,8 +181,8 @@ it('keeps manual fields, including both channel choices, through successive impo
   expect(await ctx.prisma.stockMovement.count()).toBe(2);
 });
 
-it('submits disputed and unknown scans on save without publishing or claiming a card', async () => {
-  await ctx.prisma.catalogProduct.create({ data: { name: item.name, ean: item.ean } });
+it('reviews disputed codes and unknown scans against a selected card without publishing', async () => {
+  const card = await ctx.prisma.catalogProduct.create({ data: { name: item.name, ean: item.ean } });
   for (const [ean, name] of [
     [item.ean, 'Clay 200 ml'],
     ['5060970031966', 'New'],
@@ -191,7 +191,13 @@ it('submits disputed and unknown scans on save without publishing or claiming a 
       .http()
       .post(base + '/shop/catalog/form')
       .set(owner.auth)
-      .send({ ean, name, status: 'active', priceGrosze: 1200 })
+      .send({
+        ean,
+        name,
+        status: 'active',
+        priceGrosze: 1200,
+        catalogProductId: ean === item.ean ? undefined : card.id,
+      })
       .expect(409);
     expect(res.text).toContain('CATALOG_REVIEW');
   }
@@ -203,6 +209,24 @@ it('submits disputed and unknown scans on save without publishing or claiming a 
       { status: 'pending', reason: 'unknown', ean: '5060970031966' },
     ]),
   );
+});
+
+it('publishes a new EAN on one new card and rejects a bad digit or a duplicate', async () => {
+  const save = (ean: string) =>
+    ctx
+      .http()
+      .post(base + '/shop/catalog/form')
+      .set(owner.auth)
+      .send({ ean, name: item.name, status: 'active', priceGrosze: 1200 });
+  await save('0720171984954').expect(400);
+  const { body } = await save(item.ean).expect(201);
+  await save(item.ean.slice(1)).expect(409);
+  const cards = await ctx.prisma.catalogProduct.findMany();
+  expect(cards).toMatchObject([{ ean: item.ean, createdByLocationId: salon.locationId }]);
+  expect(await ctx.prisma.product.findMany()).toMatchObject([
+    { id: body.ids[0], barcode: item.ean, catalogProductId: cards[0]!.id },
+  ]);
+  expect(await queue()).toEqual([]);
 });
 
 async function configureBase() {
@@ -241,6 +265,100 @@ async function configureBase() {
       .send({ items: [{ externalId: '3', online: true }] });
   return { api, path, product, importBase };
 }
+
+it('skips a bad check digit from both sources even when a legacy card has that code', async () => {
+  const { product, importBase } = await configureBase();
+  const other = await createOrgWithLocation(ctx, await signUp(ctx, 'other@example.com'), 'Other');
+  product.ean = '0720171984954';
+  const legacy = await ctx.prisma.catalogProduct.create({
+    data: { name: item.name, ean: product.ean, createdByLocationId: other.locationId },
+  });
+  expect((await importBase().expect(200)).body).toMatchObject({
+    created: 0,
+    updated: 0,
+    skipped: [{ externalId: product.id, reason: 'INVALID_EAN' }],
+  });
+  const path = base + '/shop/integrations/feed';
+  const { body } = await ctx
+    .http()
+    .post(path)
+    .set(owner.auth)
+    .set('Content-Type', 'text/csv')
+    .send(`SKU;Name;EAN;Price\nA;Clay;${product.ean};12\nB;Oil;96385074;25`)
+    .expect(201);
+  expect(body.products[0]).toMatchObject({ catalogProductId: null, importedProductId: null });
+  const result = await ctx
+    .http()
+    .post(path + '/' + body.feedId + '/import')
+    .set(owner.auth)
+    .send({ items: [{ key: 'A' }, { key: 'B' }] })
+    .expect(200);
+  expect(result.body).toMatchObject({
+    created: 1,
+    cardsCreated: 1,
+    skipped: [{ key: 'A', reason: 'INVALID_EAN' }],
+  });
+  expect(await ctx.prisma.product.findMany()).toMatchObject([{ barcode: '96385074' }]);
+  expect(await ctx.prisma.catalogProduct.findUnique({ where: { id: legacy.id } })).toEqual(legacy);
+  expect(await queue()).toEqual([]);
+});
+
+it.each(['Base', 'file'])('reuses one stock row across sources starting with %s', async (first) => {
+  const { importBase, api, product, path } = await configureBase();
+  vi.spyOn(api, 'listProducts').mockResolvedValue([product]);
+  const feed = base + '/shop/integrations/feed';
+  const preview = () =>
+    ctx
+      .http()
+      .post(feed)
+      .set(owner.auth)
+      .set('Content-Type', 'text/csv')
+      .send(`SKU;Name;EAN;Price;Stock\nA;${item.name};${item.ean.slice(1)};80;4`)
+      .expect(201);
+  const file = async () => {
+    const { body } = await preview();
+    return ctx
+      .http()
+      .post(feed + '/' + body.feedId + '/import')
+      .set(owner.auth)
+      .send({ items: [{ key: 'A' }] })
+      .expect(200);
+  };
+  const fromBase = () => importBase().expect(200);
+  const [start, repeat] = first === 'Base' ? [fromBase, file] : [file, fromBase];
+  expect((await start()).body.created).toBe(1);
+  const original = await ctx.prisma.product.findFirstOrThrow();
+  const next =
+    first === 'Base'
+      ? await preview()
+      : await ctx
+          .http()
+          .get(path + '/products')
+          .set(owner.auth)
+          .expect(200);
+  expect(next.body.products[0]).toMatchObject({
+    importedProductId: original.id,
+    catalogProductId: original.catalogProductId,
+  });
+  for (let n = 0; n < 2; n++)
+    expect((await repeat()).body).toMatchObject({
+      created: 0,
+      updated: 1,
+      cardsCreated: 0,
+      skipped: [],
+    });
+  expect(await ctx.prisma.product.findMany()).toMatchObject([
+    {
+      id: original.id,
+      externalRef: 'base:1:3',
+      catalogProductId: original.catalogProductId,
+      stockQuantity: first === 'Base' ? 4 : 10,
+      priceGrosze: first === 'Base' ? 8000 : 9000,
+    },
+  ]);
+  expect(await ctx.prisma.catalogProduct.count()).toBe(1);
+  expect(await ctx.prisma.stockMovement.count()).toBe(2);
+});
 
 it('checks edits again after the Base read and keeps them on reimport, still updating untouched stock', async () => {
   const { api, path, product, importBase } = await configureBase();

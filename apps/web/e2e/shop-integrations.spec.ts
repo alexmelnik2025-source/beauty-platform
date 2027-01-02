@@ -65,7 +65,7 @@ const FAKE_BASE: Record<string, object> = {
     products: {
       '9001': {
         id: 9001,
-        ean: '0859104005020',
+        ean: '0859104005028',
         sku: 'RZ-PINK',
         name: 'Reuzel Pink Pomade 113 g',
         prices: { '105': 69.99 },
@@ -84,7 +84,7 @@ const FAKE_BASE: Record<string, object> = {
   getInventoryProductsData: {
     products: {
       '9001': {
-        ean: '0859104005020',
+        ean: '0859104005028',
         manufacturer_id: 12,
         text_fields: { name: 'Reuzel Pink Pomade 113 g', description: '<p>Mocne utrwalenie</p>' },
         prices: { '105': 69.99 },
