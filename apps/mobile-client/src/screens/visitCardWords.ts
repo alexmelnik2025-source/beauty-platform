@@ -1,7 +1,7 @@
 import type { Locale } from '../api';
 
 const missingStaffName = {
-  pl: 'Brak imienia mistrza',
+  pl: 'Brak imienia specjalisty',
   en: 'Specialist name unavailable',
   uk: 'Ім’я майстра недоступне',
   ru: 'Имя мастера недоступно',

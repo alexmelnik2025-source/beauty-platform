@@ -235,8 +235,8 @@ export const pl = {
   },
   book: {
     progress: 'Krok {n} z {total}',
-    chooseMaster: 'Wybierz mistrza',
-    anyMaster: 'Dowolny mistrz',
+    chooseMaster: 'Wybierz specjalistę',
+    anyMaster: 'Dowolny specjalista',
     earliest: 'Najszybszy wolny termin',
     yourVisit: 'Twoja wizyta',
     summary: 'Podsumowanie',

@@ -1392,7 +1392,7 @@ export const pl = {
       'Usługi dostępne do rezerwacji, których nikt nie zarezerwował w tym okresie (odwołane wizyty się nie liczą). Warto sprawdzić ich cenę, opis lub zdjęcia — albo ukryć je w „Usługi”.',
     channels: 'Skąd przyszli',
     channelsHint:
-      'Skąd klienci trafili na stronę rezerwacji (tylko rezerwacje online). „nowi” — pierwsza wizyta w salonie. Kody QR salonu i mistrzów: „Link do rezerwacji”.',
+      'Skąd klienci trafili na stronę rezerwacji (tylko rezerwacje online). „nowi” — pierwsza wizyta w salonie. Kody QR salonu i specjalistów: „Link do rezerwacji”.',
     channelQr: 'Kod QR',
     channelEmbed: 'Przycisk na stronie salonu',
     channelApp: 'Aplikacja',
@@ -1401,7 +1401,7 @@ export const pl = {
     channelUnknown: 'Nieznane (starsze wizyty)',
     channelVisits: 'wizyty: {n}',
     channelNew: 'nowi: {n}',
-    channelQrStaff: 'Z kodu QR mistrza',
+    channelQrStaff: 'Z kodu QR specjalisty',
     leadTime: 'Z jakim wyprzedzeniem rezerwują · zwykle {n} dni',
     leadTimeOne: 'Z jakim wyprzedzeniem rezerwują · zwykle {n} dzień',
     leadSameDay: 'Tego samego dnia',

@@ -259,7 +259,7 @@ test('the report lists the services nobody booked', async ({ browser, request })
     await expect(channels.getByText('wizyty: 1 · nowi: 1', { exact: true })).toBeVisible();
     await expect(channels.getByText('Przycisk na stronie salonu', { exact: true })).toBeVisible();
     await expect(app.getByTestId('report-channels-qr-staff')).toContainText(
-      'Z kodu QR mistrza: Ilian — wizyty: 1',
+      'Z kodu QR specjalisty: Ilian — wizyty: 1',
     );
     await shot(app, 'q2-a-business-app-report-channels');
   } finally {

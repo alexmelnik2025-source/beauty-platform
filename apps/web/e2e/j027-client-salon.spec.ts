@@ -189,7 +189,7 @@ test('J027: empty salon, then services, team, a past review and shop at 200%', a
     await expect(page.getByText('Wybierz usługę')).toBeVisible();
     await openLarge();
     await button('Konsultacja').click();
-    await expect(page.getByText('Wybierz mistrza')).toBeVisible();
+    await expect(page.getByText('Wybierz specjalistę')).toBeVisible();
     await page.getByRole('button', { name: /^Ola\b/ }).click();
     await expect(page.getByText('Wybierz termin')).toBeVisible();
     await expect(page.getByRole('button', { name: /^\d{2}:\d{2}$/ }).first()).toBeEnabled();

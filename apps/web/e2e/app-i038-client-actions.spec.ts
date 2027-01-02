@@ -186,10 +186,12 @@ test('a malformed staff label leaves move and cancellation available', async ({ 
   });
   await open(page);
   await openClientTab(page, 'visits');
-  await expect(page.getByText('Brak imienia mistrza · Studio I038', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Brak imienia specjalisty · Studio I038', { exact: true }),
+  ).toBeVisible();
   await button(page, /10:00 Strzyżenie, Studio I038/).click();
   await expect(
-    page.getByText('Strzyżenie · Brak imienia mistrza · 30 min', { exact: true }),
+    page.getByText('Strzyżenie · Brak imienia specjalisty · 30 min', { exact: true }),
   ).toBeVisible();
   const v = t.visit;
   await button(page, v.move).click();

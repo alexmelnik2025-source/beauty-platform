@@ -24,7 +24,10 @@ for (const width of [320, 390]) {
       return r.fulfill({ status: 204 });
     });
     await page.goto(app.url + path);
-    await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza', exact: true }), width);
+    await enlargeText(
+      page.getByRole('heading', { name: 'Wybierz specjalistę', exact: true }),
+      width,
+    );
     const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true });
     const footer = page.getByTestId('booking-step-footer');
     async function checkStep(n: number, title: string) {
@@ -46,14 +49,16 @@ for (const width of [320, 390]) {
         width,
       );
     }
-    await checkStep(1, 'Wybierz mistrza');
-    const cards = page.getByRole('button', { name: /^(Dowolny mistrz,|Ola,|Jan,)/ });
-    await expect(cards.first()).toHaveAccessibleName(/Dowolny mistrz, Najszybszy wolny termin/);
+    await checkStep(1, 'Wybierz specjalistę');
+    const cards = page.getByRole('button', { name: /^(Dowolny specjalista,|Ola,|Jan,)/ });
+    await expect(cards.first()).toHaveAccessibleName(
+      /Dowolny specjalista, Najszybszy wolny termin/,
+    );
     await expect(cards.nth(1)).toHaveAccessibleName(/Ola,.*★ 4,8.*80\s*zł/);
     await cards.first().click();
     await checkStep(2, 'Wybierz termin');
     await button('‹ Wróć').click();
-    await checkStep(1, 'Wybierz mistrza');
+    await checkStep(1, 'Wybierz specjalistę');
     await button('Dalej').click();
     await button('11:00').click();
     await checkStep(3, 'Twoja wizyta');
@@ -105,7 +110,7 @@ async function openTimes(page: Page, options: { asks: boolean; contact?: typeof 
     if (progress) await expect(page.getByText(progress, { exact: true })).toBeVisible();
     else await expect(page.getByText(/^Krok /)).toHaveCount(0);
   }
-  await button(/^Dowolny mistrz,/).click();
+  await button(/^Dowolny specjalista,/).click();
   return { button, at, bookings, name: page.getByLabel('Imię i nazwisko', { exact: true }) };
 }
 const mood = 'Jak chcesz spędzić wizytę?';
@@ -197,7 +202,7 @@ test('a time picked before the profile arrives waits, then goes on', async ({ pa
     return r.fulfill({ json: known });
   });
   await page.goto(app.url + path);
-  await page.getByRole('button', { name: /^Dowolny mistrz,/ }).click();
+  await page.getByRole('button', { name: /^Dowolny specjalista,/ }).click();
   await page.getByRole('button', { name: '11:00', exact: true }).click();
   await expect(page.getByTestId('booking-selection')).toContainText('11:00');
   await expect(page.getByLabel('Imię i nazwisko', { exact: true })).toHaveCount(0);

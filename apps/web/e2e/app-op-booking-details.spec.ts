@@ -24,13 +24,13 @@ for (const width of [320, 390]) {
     await context.route('**/calendar.ics', (r) => r.fulfill({ body: 'Calendar' }));
     await context.route('https://www.google.com/maps/**', (r) => r.fulfill({ body: 'Map' }));
     await page.goto(app.url + path);
-    await enlargeText(page.getByRole('heading', { name: 'Wybierz mistrza' }), width);
+    await enlargeText(page.getByRole('heading', { name: 'Wybierz specjalistę' }), width);
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     async function current(n: number, title: string) {
       await expect(page.getByText('Krok ' + n + ' z 5', { exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
     }
-    await current(1, 'Wybierz mistrza');
+    await current(1, 'Wybierz specjalistę');
     await button('Dalej').click();
     await current(2, 'Wybierz termin');
     await page

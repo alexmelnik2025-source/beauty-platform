@@ -133,7 +133,7 @@ for (const width of [320, 1280]) {
       try {
         if (width === 320) {
           await button(/^Strzyżenie,/).click();
-          await button(/^Dowolny mistrz,/).click();
+          await button(/^Dowolny specjalista,/).click();
         }
         await button(formatDay(today, 'pl')).click();
       } finally {
