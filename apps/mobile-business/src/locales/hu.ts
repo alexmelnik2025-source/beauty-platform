@@ -967,6 +967,8 @@ export const hu: Dictionary = {
       mine: 'Az Ön napja',
       syncFailed: 'A Base szinkronizálása sikertelen',
       lowStock: 'Fogyóban lévő termék',
+      reviewNew: 'Új értékelés',
+      privateNew: 'Új privát üzenet',
       orderNew: 'Új rendelés',
       orderCancelled: 'A vendég törölt egy rendelést',
       approval: 'Visszaigazolásra vár',

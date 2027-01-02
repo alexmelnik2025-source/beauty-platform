@@ -423,6 +423,7 @@ export const fi: Dict = {
     keep: 'Ei, pidä varaus',
   },
   reviews: {
+    disabled: 'Salonki on poistanut arvostelut käytöstä',
     yours: 'Arvostelusi',
     ask: 'Millainen käynti oli? Tekijä: {staff}',
     rating: 'Arvosana',

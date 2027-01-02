@@ -514,6 +514,7 @@ export const hr: Dictionary = {
       'Neka ga prijatelj skenira kamerom — otvorit će se stranica salona i moći će sam rezervirati.',
   },
   salonReviews: {
+    disabled: 'Salon je isključio recenzije',
     empty: 'Nema recenzija',
     title: 'Recenzije',
     summary: '★ {average} · recenzije: {count}',

@@ -853,6 +853,7 @@ export const en: Dict = {
     keep: 'No, keep it',
   },
   reviews: {
+    disabled: 'The salon has turned off reviews',
     yours: 'Your review',
     ask: 'How was your visit with {staff}?',
     rating: 'Rating',
@@ -1941,6 +1942,8 @@ export const en: Dict = {
       'visits.unclosed': 'Visits not closed',
       'shop.sync_failed': 'Base: sync is not working',
       'shop.low_stock': 'Product running low',
+      'review.new': 'New review',
+      'review.private': 'New direct message',
       'voucher.order_new': 'New voucher',
       'shop.order_new': 'New order',
       'shop.order_cancelled': 'The client cancelled an order',
@@ -1989,6 +1992,7 @@ export const en: Dict = {
       after: 'Remind after',
       hours: '{n} h',
       lowStock: 'A product is running low (set the level on the product)',
+      newReviews: 'New reviews and private messages for the owner and manager',
       shopOrders: 'A new shop order, and an order cancelled by the client',
       syncFailure: 'Sync with Base failed twice in a row (owner, also by e-mail)',
       monthlySummary:

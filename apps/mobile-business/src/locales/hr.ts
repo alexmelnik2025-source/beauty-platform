@@ -948,6 +948,8 @@ export const hr: Dictionary = {
       mine: 'Vaš dan',
       syncFailed: 'Pogreška sinkronizacije s Baseom',
       lowStock: 'Proizvod je pri kraju',
+      reviewNew: 'Nova recenzija',
+      privateNew: 'Nova privatna poruka',
       orderNew: 'Nova narudžba',
       orderCancelled: 'Klijent je otkazao narudžbu',
       approval: 'Čeka potvrdu',

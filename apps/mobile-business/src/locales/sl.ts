@@ -948,6 +948,8 @@ export const sl: Dictionary = {
       mine: 'Vaš dan',
       syncFailed: 'Sinhronizacija z Base ni uspela',
       lowStock: 'Izdelek pohaja',
+      reviewNew: 'Novo mnenje',
+      privateNew: 'Novo zasebno sporočilo',
       orderNew: 'Novo naročilo',
       orderCancelled: 'Stranka je preklicala naročilo',
       approval: 'Čaka na potrditev',

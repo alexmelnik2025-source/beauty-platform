@@ -487,6 +487,7 @@ export const sq: Dict = {
     keep: 'Jo, mbaje',
   },
   reviews: {
+    disabled: 'Salloni i ka çaktivizuar vlerësimet',
     yours: 'Vlerësimi juaj',
     ask: 'Si ishte vizita juaj te {staff}?',
     rating: 'Vlerësimi',

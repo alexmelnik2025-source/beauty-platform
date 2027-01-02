@@ -510,6 +510,7 @@ export const tr: Dict = {
     keep: 'Hayır, kalsın',
   },
   reviews: {
+    disabled: 'Salon yorumları kapattı',
     yours: 'Yorumunuz',
     ask: '{staff} ile ziyaretiniz nasıldı?',
     rating: 'Puan',

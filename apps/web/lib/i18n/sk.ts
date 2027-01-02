@@ -422,6 +422,7 @@ export const sk: Dict = {
     keep: 'Nie, ponechať',
   },
   reviews: {
+    disabled: 'Salón vypol recenzie',
     yours: 'Vaša recenzia',
     ask: 'Ako hodnotíte návštevu? Špecialista: {staff}',
     rating: 'Hodnotenie',

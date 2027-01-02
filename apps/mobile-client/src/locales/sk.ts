@@ -507,6 +507,7 @@ export const sk: Dictionary = {
       'Nech si ho priateľ naskenuje fotoaparátom – otvorí sa stránka salónu a objedná sa sám.',
   },
   salonReviews: {
+    disabled: 'Salón vypol recenzie',
     empty: 'Žiadne recenzie',
     title: 'Recenzie',
     summary: '★ {average} · recenzie: {count}',

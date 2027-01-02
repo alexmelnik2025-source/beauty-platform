@@ -959,6 +959,8 @@ export const ro: Dictionary = {
       mine: 'Ziua dvs.',
       syncFailed: 'Eroare de sincronizare cu Base',
       lowStock: 'Produs pe terminate',
+      reviewNew: 'Recenzie nouă',
+      privateNew: 'Mesaj privat nou',
       orderNew: 'Comandă nouă',
       orderCancelled: 'Clientul a anulat comanda',
       approval: 'Așteaptă confirmarea',

@@ -28,6 +28,10 @@ export const updateStaffAlertSettingsSchema = z
       .boolean()
       .optional()
       .describe('A new shop order, or one its client cancelled: to those who may see the orders'),
+    newReviews: z
+      .boolean()
+      .optional()
+      .describe('New reviews and private messages for owners and location managers'),
     awaitingApproval: z
       .boolean()
       .optional()
@@ -66,6 +70,7 @@ export const staffAlertSettingsSchema = responseSchema(
     syncFailure: z.boolean(),
     lowStock: z.boolean(),
     shopOrders: z.boolean(),
+    newReviews: z.boolean(),
     awaitingApproval: z.boolean(),
     awaitingApprovalHours: z.number().int(),
     tillDifferenceGrosze: z.number().int(),
@@ -83,6 +88,7 @@ export const DEFAULT_STAFF_ALERT_SETTINGS = {
   syncFailure: true,
   lowStock: true,
   shopOrders: true,
+  newReviews: true,
   awaitingApproval: true,
   awaitingApprovalHours: 2,
   tillDifferenceGrosze: 1000,

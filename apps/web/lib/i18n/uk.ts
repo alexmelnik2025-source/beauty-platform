@@ -852,6 +852,7 @@ export const uk: Dict = {
     keep: 'Ні, залишити',
   },
   reviews: {
+    disabled: 'Салон вимкнув відгуки',
     yours: 'Ваш відгук',
     ask: 'Як вам візит до {staff}?',
     rating: 'Оцінка',
@@ -1930,6 +1931,8 @@ export const uk: Dict = {
       'visits.unclosed': 'Незакриті візити',
       'shop.sync_failed': 'Base: синхронізація не працює',
       'shop.low_stock': 'Закінчується товар',
+      'review.new': 'Новий відгук',
+      'review.private': 'Нове приватне повідомлення',
       'voucher.order_new': 'Новий сертифікат',
       'shop.order_new': 'Нове замовлення',
       'shop.order_cancelled': 'Клієнт скасував замовлення',
@@ -1978,6 +1981,7 @@ export const uk: Dict = {
       after: 'Нагадати через',
       hours: '{n} год.',
       lowStock: 'Закінчується товар (поріг задається в товарі)',
+      newReviews: 'Нові відгуки та приватні повідомлення для власника й менеджера',
       shopOrders: 'Нове замовлення в магазині та замовлення, скасоване клієнтом',
       syncFailure: 'Синхронізація з Base не вдалася 2 рази поспіль (власник, також e-mail)',
       monthlySummary:

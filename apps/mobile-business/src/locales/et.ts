@@ -950,6 +950,8 @@ export const et: Dictionary = {
       mine: 'Teie päev',
       syncFailed: 'Base’iga sünkroonimine ebaõnnestus',
       lowStock: 'Toode on lõppemas',
+      reviewNew: 'Uus arvustus',
+      privateNew: 'Uus privaatsõnum',
       orderNew: 'Uus tellimus',
       orderCancelled: 'Klient tühistas tellimuse',
       approval: 'Ootab kinnitust',

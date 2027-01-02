@@ -426,6 +426,7 @@ export const lv: Dict = {
     keep: 'Nē, atstāt',
   },
   reviews: {
+    disabled: 'Salons ir izslēdzis atsauksmes',
     yours: 'Jūsu atsauksme',
     ask: 'Kā vērtējat vizīti? Speciālists: {staff}',
     rating: 'Vērtējums',

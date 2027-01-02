@@ -947,6 +947,8 @@ export const pl = {
       mine: 'Twój dzień',
       syncFailed: 'Błąd synchronizacji z Base',
       lowStock: 'Kończy się produkt',
+      reviewNew: 'Nowa opinia',
+      privateNew: 'Nowa prywatna wiadomość',
       orderNew: 'Nowe zamówienie',
       orderCancelled: 'Klient anulował zamówienie',
       approval: 'Czeka na potwierdzenie',

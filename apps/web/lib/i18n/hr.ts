@@ -425,6 +425,7 @@ export const hr: Dict = {
     keep: 'Ne, zadrži',
   },
   reviews: {
+    disabled: 'Salon je isključio recenzije',
     yours: 'Vaša recenzija',
     ask: 'Kako je prošao vaš termin? Djelatnik: {staff}',
     rating: 'Ocjena',

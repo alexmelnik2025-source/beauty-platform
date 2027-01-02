@@ -954,6 +954,8 @@ export const fi: Dictionary = {
       mine: 'Oma päiväsi',
       syncFailed: 'Base-synkronointi epäonnistui',
       lowStock: 'Tuote on loppumassa',
+      reviewNew: 'Uusi arvostelu',
+      privateNew: 'Uusi yksityisviesti',
       orderNew: 'Uusi tilaus',
       orderCancelled: 'Asiakas perui tilauksen',
       approval: 'Odottaa vahvistusta',

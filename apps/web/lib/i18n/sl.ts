@@ -423,6 +423,7 @@ export const sl: Dict = {
     keep: 'Ne, obdrži',
   },
   reviews: {
+    disabled: 'Salon je izklopil mnenja',
     yours: 'Vaše mnenje',
     ask: 'Kako ocenjujete termin? Izvajalec: {staff}',
     rating: 'Ocena',

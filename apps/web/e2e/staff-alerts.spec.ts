@@ -122,6 +122,8 @@ test('alerts in the feed and their switches', async ({ page, request }) => {
             pickup: { date: '2026-12-11', time: '14:30' },
           },
         }),
+        row('review.new', {}),
+        row('review.private', {}),
         row('shop.sync_failed', { errorCode: 'BASE_ERROR', failures: 2 }),
         row(
           'appointment.awaiting_approval',
@@ -173,6 +175,13 @@ test('alerts in the feed and their switches', async ({ page, request }) => {
     '/pl/app/shop/orders',
   );
   await expect(list.getByText('Rezerwacja czeka na akceptację')).toBeVisible();
+  for (const title of ['Nowa opinia', 'Nowa prywatna wiadomość']) {
+    const alert = list.getByRole('listitem').filter({ hasText: title });
+    await expect(alert.getByRole('link', { name: 'Opinie klientów' })).toHaveAttribute(
+      'href',
+      '/pl/app/reviews',
+    );
+  }
   await shot(page, 'automation-feed');
 
   // «Ustawienia powiadomień»: folded; everything on; a switch saved stays after a reload.
@@ -182,13 +191,24 @@ test('alerts in the feed and their switches', async ({ page, request }) => {
   await expect(page.getByRole('checkbox', { name: /O 22:00/ })).toBeChecked();
   await page.getByLabel('Przypomnij po').selectOption('4');
   await morning.uncheck();
+  const reviews = page.getByRole('checkbox', { name: /Nowe opinie i prywatne wiadomości/ });
+  await expect(reviews).toBeChecked();
+  await reviews.uncheck();
   await page.getByRole('button', { name: 'Zapisz' }).click();
   await expect(page.getByText('Zapisano.')).toBeVisible();
   await shot(page, 'automation-settings');
-  const saved = await json<{ morningSummary: boolean; awaitingApprovalHours: number }>(
+  const saved = await json<{
+    morningSummary: boolean;
+    newReviews: boolean;
+    awaitingApprovalHours: number;
+  }>(
     await request.get(`/v1/organizations/${org.id}/locations/${location.id}/staff-alert-settings`, {
       headers: owner,
     }),
   );
-  expect(saved).toMatchObject({ morningSummary: false, awaitingApprovalHours: 4 });
+  expect(saved).toMatchObject({
+    morningSummary: false,
+    newReviews: false,
+    awaitingApprovalHours: 4,
+  });
 });

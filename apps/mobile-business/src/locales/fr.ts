@@ -952,6 +952,8 @@ export const fr: Dictionary = {
       mine: 'Votre journée',
       syncFailed: 'Échec de la synchronisation avec Base',
       lowStock: 'Stock faible',
+      reviewNew: 'Nouvel avis',
+      privateNew: 'Nouveau message privé',
       orderNew: 'Nouvelle commande',
       orderCancelled: 'Le client a annulé une commande',
       approval: 'En attente de confirmation',

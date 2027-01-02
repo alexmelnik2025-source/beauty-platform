@@ -953,6 +953,8 @@ export const bg: Dictionary = {
       mine: 'Вашият ден',
       syncFailed: 'Грешка при синхронизация с Base',
       lowStock: 'Продуктът е на изчерпване',
+      reviewNew: 'Нов отзив',
+      privateNew: 'Ново лично съобщение',
       orderNew: 'Нова поръчка',
       orderCancelled: 'Клиентът отмени поръчка',
       approval: 'Чака потвърждение',

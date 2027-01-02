@@ -424,6 +424,7 @@ export const da: Dict = {
     keep: 'Nej, behold',
   },
   reviews: {
+    disabled: 'Salonen har slået anmeldelser fra',
     yours: 'Din anmeldelse',
     ask: 'Hvordan var dit besøg hos {staff}?',
     rating: 'Bedømmelse',

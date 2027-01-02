@@ -949,6 +949,8 @@ export const uk: Dictionary = {
       mine: 'Ваш день',
       syncFailed: 'Помилка синхронізації з Base',
       lowStock: 'Закінчується товар',
+      reviewNew: 'Новий відгук',
+      privateNew: 'Нове приватне повідомлення',
       orderNew: 'Нове замовлення',
       orderCancelled: 'Клієнт скасував замовлення',
       approval: 'Очікує підтвердження',

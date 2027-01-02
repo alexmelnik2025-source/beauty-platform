@@ -944,6 +944,8 @@ export const cs: Dictionary = {
       mine: 'Váš den',
       syncFailed: 'Chyba synchronizace s Base',
       lowStock: 'Produkt dochází',
+      reviewNew: 'Nová recenze',
+      privateNew: 'Nová soukromá zpráva',
       orderNew: 'Nová objednávka',
       orderCancelled: 'Klient zrušil objednávku',
       approval: 'Čeká na potvrzení',

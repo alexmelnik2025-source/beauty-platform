@@ -441,6 +441,7 @@ export const de: Dict = {
     keep: 'Nein, behalten',
   },
   reviews: {
+    disabled: 'Der Salon hat Bewertungen deaktiviert',
     yours: 'Ihre Bewertung',
     ask: 'Wie war Ihr Termin bei {staff}?',
     rating: 'Bewertung',

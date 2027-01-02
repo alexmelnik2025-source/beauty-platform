@@ -1,6 +1,7 @@
 import { speakAmerican } from '../americanWords';
 export const alertSettingsWords = {
   pl: {
+    newReviews: 'Nowe opinie i prywatne wiadomości dla właściciela i menedżera',
     conflict: 'Ktoś zmienił ustawienia. Sprawdź najnowsze wartości przed zapisaniem.',
     title: 'Ustawienia powiadomień',
     morningSummary:
@@ -24,6 +25,7 @@ export const alertSettingsWords = {
     saved: 'Zapisano.',
   },
   en: {
+    newReviews: 'New reviews and private messages for the owner and manager',
     conflict: 'Someone changed the settings. Review the latest values before saving.',
     title: 'Notification settings',
     morningSummary:
@@ -47,6 +49,7 @@ export const alertSettingsWords = {
     saved: 'Saved.',
   },
   uk: {
+    newReviews: 'Нові відгуки та приватні повідомлення для власника й менеджера',
     conflict: 'Хтось змінив налаштування. Перевірте актуальні значення перед збереженням.',
     title: 'Налаштування сповіщень',
     morningSummary:
@@ -70,6 +73,7 @@ export const alertSettingsWords = {
     saved: 'Збережено.',
   },
   ru: {
+    newReviews: 'Новые отзывы и личные сообщения для владельца и менеджера',
     conflict: 'Настройки изменились. Проверьте актуальные значения перед сохранением.',
     title: 'Настройки уведомлений',
     morningSummary:
@@ -93,6 +97,7 @@ export const alertSettingsWords = {
     saved: 'Сохранено.',
   },
   lt: {
+    newReviews: 'Nauji atsiliepimai ir privačios žinutės savininkui ir vadovui',
     conflict: 'Kažkas pakeitė nustatymus. Prieš išsaugodami patikrinkite naujausias reikšmes.',
     title: 'Pranešimų nustatymai',
     morningSummary:
@@ -118,6 +123,7 @@ export const alertSettingsWords = {
     saved: 'Išsaugota.',
   },
   de: {
+    newReviews: 'Neue Bewertungen und private Nachrichten für Inhaber und Leitung',
     conflict:
       'Jemand hat die Einstellungen geändert. Prüfen Sie die aktuellen Werte, bevor Sie speichern.',
     title: 'Mitteilungen einstellen',
@@ -144,6 +150,7 @@ export const alertSettingsWords = {
     saved: 'Gespeichert.',
   },
   fr: {
+    newReviews: 'Nouveaux avis et messages privés pour le propriétaire et le responsable',
     conflict:
       'Quelqu’un a modifié les réglages. Vérifiez les dernières valeurs avant d’enregistrer.',
     title: 'Réglages des notifications',
@@ -170,6 +177,7 @@ export const alertSettingsWords = {
     saved: 'Enregistré.',
   },
   es: {
+    newReviews: 'Nuevas opiniones y mensajes privados para el propietario y el gerente',
     conflict: 'Alguien cambió los ajustes. Compruebe los valores más recientes antes de guardar.',
     title: 'Ajustes de notificaciones',
     morningSummary:
@@ -194,6 +202,7 @@ export const alertSettingsWords = {
     saved: 'Guardado.',
   },
   it: {
+    newReviews: 'Nuove recensioni e messaggi privati per il titolare e il responsabile',
     conflict:
       'Qualcuno ha modificato le impostazioni. Controlli i valori aggiornati prima di salvare.',
     title: 'Impostazioni delle notifiche',
@@ -220,6 +229,7 @@ export const alertSettingsWords = {
     saved: 'Salvato.',
   },
   pt: {
+    newReviews: 'Novas avaliações e mensagens privadas para o proprietário e o gerente',
     conflict: 'Alguém alterou as definições. Verifique os valores mais recentes antes de guardar.',
     title: 'Definições de notificações',
     morningSummary:
@@ -245,6 +255,7 @@ export const alertSettingsWords = {
     saved: 'Guardado.',
   },
   lv: {
+    newReviews: 'Jaunas atsauksmes un privātas ziņas īpašniekam un vadītājam',
     conflict: 'Kāds mainīja iestatījumus. Pirms saglabāšanas pārbaudiet jaunākās vērtības.',
     title: 'Paziņojumu iestatījumi',
     morningSummary:
@@ -269,6 +280,7 @@ export const alertSettingsWords = {
     saved: 'Saglabāts.',
   },
   et: {
+    newReviews: 'Uued arvustused ja privaatsõnumid omanikule ja juhatajale',
     conflict: 'Keegi muutis seadeid. Enne salvestamist kontrollige uusimaid väärtusi.',
     title: 'Teavituste seaded',
     morningSummary:
@@ -292,6 +304,7 @@ export const alertSettingsWords = {
     saved: 'Salvestatud.',
   },
   cs: {
+    newReviews: 'Nové recenze a soukromé zprávy pro majitele a manažera',
     conflict: 'Nastavení někdo změnil. Než je uložíte, zkontrolujte aktuální hodnoty.',
     title: 'Nastavení oznámení',
     morningSummary:
@@ -315,6 +328,7 @@ export const alertSettingsWords = {
     saved: 'Uloženo.',
   },
   sk: {
+    newReviews: 'Nové recenzie a súkromné správy pre majiteľa a manažéra',
     conflict: 'Niekto zmenil nastavenia. Pred uložením skontrolujte aktuálne hodnoty.',
     title: 'Nastavenia oznámení',
     morningSummary:
@@ -338,6 +352,7 @@ export const alertSettingsWords = {
     saved: 'Uložené.',
   },
   nl: {
+    newReviews: 'Nieuwe reviews en privéberichten voor de eigenaar en manager',
     conflict:
       'Iemand heeft de instellingen gewijzigd. Bekijk de actuele waarden voordat je opslaat.',
     title: 'Meldingsinstellingen',
@@ -363,6 +378,7 @@ export const alertSettingsWords = {
     saved: 'Opgeslagen.',
   },
   ro: {
+    newReviews: 'Recenzii noi și mesaje private pentru proprietar și manager',
     conflict: 'Cineva a modificat setările. Verificați valorile actuale înainte de salvare.',
     title: 'Setări notificări',
     morningSummary:
@@ -387,6 +403,7 @@ export const alertSettingsWords = {
     saved: 'Salvat.',
   },
   bg: {
+    newReviews: 'Нови отзиви и лични съобщения за собственика и управителя',
     conflict: 'Някой промени настройките. Проверете новите стойности, преди да запазите.',
     title: 'Настройки на известията',
     morningSummary:
@@ -412,6 +429,7 @@ export const alertSettingsWords = {
     saved: 'Запазено.',
   },
   hr: {
+    newReviews: 'Nove recenzije i privatne poruke za vlasnika i voditelja',
     conflict: 'Netko je promijenio postavke. Provjerite najnovije vrijednosti prije spremanja.',
     title: 'Postavke obavijesti',
     morningSummary:
@@ -436,6 +454,7 @@ export const alertSettingsWords = {
     saved: 'Spremljeno.',
   },
   sl: {
+    newReviews: 'Nova mnenja in zasebna sporočila za lastnika in vodjo',
     conflict: 'Nekdo je spremenil nastavitve. Pred shranjevanjem preverite najnovejše vrednosti.',
     title: 'Nastavitve obvestil',
     morningSummary:
@@ -459,6 +478,7 @@ export const alertSettingsWords = {
     saved: 'Shranjeno.',
   },
   da: {
+    newReviews: 'Nye anmeldelser og private beskeder til ejeren og lederen',
     conflict: 'Nogen har ændret indstillingerne. Tjek de aktuelle værdier, før du gemmer.',
     title: 'Indstillinger for notifikationer',
     morningSummary:
@@ -482,6 +502,7 @@ export const alertSettingsWords = {
     saved: 'Gemt.',
   },
   sv: {
+    newReviews: 'Nya omdömen och privata meddelanden till ägaren och chefen',
     conflict: 'Någon har ändrat inställningarna. Kontrollera de senaste värdena innan du sparar.',
     title: 'Aviseringsinställningar',
     morningSummary:
@@ -505,6 +526,7 @@ export const alertSettingsWords = {
     saved: 'Sparat.',
   },
   fi: {
+    newReviews: 'Uudet arvostelut ja yksityisviestit omistajalle ja johtajalle',
     conflict: 'Joku muutti asetuksia. Tarkista uusimmat arvot ennen tallennusta.',
     title: 'Ilmoitusasetukset',
     morningSummary:
@@ -529,6 +551,7 @@ export const alertSettingsWords = {
     saved: 'Tallennettu.',
   },
   el: {
+    newReviews: 'Νέες κριτικές και ιδιωτικά μηνύματα για τον ιδιοκτήτη και τον υπεύθυνο',
     conflict: 'Κάποιος άλλαξε τις ρυθμίσεις. Ελέγξτε τις νέες τιμές πριν αποθηκεύσετε.',
     title: 'Ρυθμίσεις ειδοποιήσεων',
     morningSummary:
@@ -553,6 +576,7 @@ export const alertSettingsWords = {
     saved: 'Αποθηκεύτηκε.',
   },
   hu: {
+    newReviews: 'Új értékelések és privát üzenetek a tulajdonosnak és az üzletvezetőnek',
     conflict:
       'Valaki módosította a beállításokat. Mentés előtt ellenőrizze a legfrissebb értékeket.',
     title: 'Értesítési beállítások',

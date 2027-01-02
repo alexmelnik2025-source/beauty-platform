@@ -951,6 +951,8 @@ export const en: Dictionary = {
       mine: 'Your day',
       syncFailed: 'Base sync failed',
       lowStock: 'Product running low',
+      reviewNew: 'New review',
+      privateNew: 'New direct message',
       orderNew: 'New order',
       orderCancelled: 'The client cancelled an order',
       approval: 'Awaiting confirmation',

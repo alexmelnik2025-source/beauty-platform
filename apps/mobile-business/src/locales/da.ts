@@ -948,6 +948,8 @@ export const da: Dictionary = {
       mine: 'Din dag',
       syncFailed: 'Synkronisering med Base mislykkedes',
       lowStock: 'En vare er ved at slippe op',
+      reviewNew: 'Ny anmeldelse',
+      privateNew: 'Ny privat besked',
       orderNew: 'Ny ordre',
       orderCancelled: 'Kunden har annulleret en ordre',
       approval: 'Venter på bekræftelse',

@@ -428,6 +428,7 @@ export const nl: Dict = {
     keep: 'Nee, houden',
   },
   reviews: {
+    disabled: 'De salon heeft reviews uitgeschakeld',
     yours: 'Jouw review',
     ask: 'Hoe was je afspraak bij {staff}?',
     rating: 'Beoordeling',
