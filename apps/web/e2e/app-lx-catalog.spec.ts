@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DICTIONARIES } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const empty = {
   items: [],
@@ -76,6 +77,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
           Object.defineProperty(navigator, 'geolocation', { value: undefined }),
         );
         let reads = 0;
+        await mockSalonNames(page);
         await page.route('**/v1/public/locations?*', (route) => {
           const params = new URL(route.request().url()).searchParams;
           if (params.get('q') === 'Łódź' && params.get('specialty') === 'barber') {
@@ -96,7 +98,7 @@ for (const locale of ['pl', 'en', 'uk', 'ru'] as const) {
         await expect(search).toHaveAccessibleDescription(t.catalog.locationFailed);
         await button(t.catalog.searchGo).click();
         await expect(search).toBeFocused();
-        await search.fill('Łódź');
+        await searchFor(search, 'Łódź');
         await expect(page.getByRole('alert')).toHaveText(t.error.network);
         await target(button(t.retry));
         await button(t.retry).dblclick();

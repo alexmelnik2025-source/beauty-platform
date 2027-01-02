@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText, expectFits } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const t = DICTIONARIES.pl;
 const salon = {
@@ -41,6 +42,7 @@ test.afterAll(() => app?.server.close());
 test.use({ viewport: { width: 320, height: 800 }, locale: 'pl-PL', isMobile: true });
 
 async function mockDirectory(page: Page) {
+  await mockSalonNames(page);
   await page.route('https://tile.openstreetmap.org/**', (route) =>
     route.fulfill({
       contentType: 'image/png',
@@ -137,7 +139,7 @@ for (const mode of ['denied', 'unavailable'] as const) {
         params.get('q') === 'Warszawa' && params.get('openNow') === 'true' && !params.has('near')
       );
     });
-    await search.fill('Warszawa');
+    await searchFor(search, 'Warszawa');
     await lookup;
     await expect(message).toHaveCount(0);
     await expectFits(article.getByRole('heading', { name: salon.name }));
@@ -166,7 +168,7 @@ test('a late permission denial leaves manual results and keyboard focus in place
   await expect(button(page, t.catalog.locating)).toBeDisabled();
   await page.getByRole('button', { name: catalogFilters['pl'].showResults }).click();
   const search = page.getByRole('searchbox', { name: t.catalog.search });
-  await search.fill('Warszawa');
+  await searchFor(search, 'Warszawa');
   const result = page.getByRole('article', { name: salon.name });
   await expect(result).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('ih-deny')));

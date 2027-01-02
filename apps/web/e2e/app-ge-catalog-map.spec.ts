@@ -4,6 +4,7 @@ import { expect, test, type Route } from '@playwright/test';
 import { DICTIONARIES, fill } from '../../mobile-client/src/i18n';
 import { enlargeText } from './app-audit-client-fixture';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const empty = {
   items: [],
@@ -87,6 +88,7 @@ for (const locale of ['pl', 'en'] as const) {
           }
           return route.fulfill({ json: params.get('q') === 'new' ? results : empty });
         });
+        await mockSalonNames(page);
         await page.goto(app.url);
         if (width === 320)
           await enlargeText(page.getByText(homeWords(locale).search, { exact: true }));
@@ -104,13 +106,10 @@ for (const locale of ['pl', 'en'] as const) {
         ).toBeVisible();
         await expect(filters).toHaveAccessibleName(catalogFilters[locale].filters);
         const search = page.getByRole('searchbox', { name: t.catalog.search });
-        // Advance the typing debounce while the old response remains in flight.
-        await page.clock.install();
-        await search.fill('old');
-        await page.clock.fastForward(350);
+        // The old response remains in flight while the next words are searched.
+        await searchFor(search, 'old');
         await expect.poll(() => Boolean(late), { intervals: [10, 25, 50] }).toBe(true);
-        await search.fill('new');
-        await page.clock.fastForward(350);
+        await searchFor(search, 'new');
         const first = page.getByRole('article', { name: salon.name });
         await expect(
           first.getByRole('button', { name: `${t.catalog.open}, ${salon.name}`, exact: true }),
@@ -164,6 +163,7 @@ test.describe('pending nearby filter', () => {
       });
     });
     const query = 'Łódź Магнолия studoi';
+    await mockSalonNames(page);
     await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
     await page.route('**/v1/public/locations?*', (route) => {
       const params = new URL(route.request().url()).searchParams;
@@ -176,8 +176,7 @@ test.describe('pending nearby filter', () => {
     await page.goto(app.url);
     await button(homeWords('pl').search).click();
     const search = page.getByRole('searchbox', { name: t.search });
-    await search.fill(query);
-    await search.press('Enter');
+    await searchFor(search, query);
     await expect(page.getByRole('article', { name: salon.name })).toBeVisible();
     await page.getByTestId('catalog-filters').click();
     await button(t.near).click();

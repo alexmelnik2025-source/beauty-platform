@@ -5,6 +5,7 @@ import { homeWords } from '../../mobile-client/src/screens/homeWords';
 import { enlargeText } from './app-audit-client-fixture';
 import { openClientTab } from './client-tabs';
 import { serveApp } from './mobile-app';
+import { mockSalonNames, searchFor } from './salon-search';
 
 const salon = {
   slug: 'magnolia',
@@ -56,8 +57,8 @@ async function press(button: Locator) {
   await button.click();
 }
 
-async function wrappedDetails(card: Locator) {
-  for (const text of [salon.name, salon.addressLine + ', 02-797 Warszawa']) {
+async function wrappedDetails(card: Locator, address: string) {
+  for (const text of [salon.name, address]) {
     const label = card.getByText(text, { exact: true });
     await readable(label);
     const lines = await label.evaluate((el) => {
@@ -106,6 +107,7 @@ for (const locale of ['pl', 'ru'] as const) {
       });
 
       test('home search, list, map and no matches', async ({ page }) => {
+        await mockSalonNames(page);
         await page.route('https://tile.openstreetmap.org/**', (route) =>
           route.fulfill({
             contentType: 'image/png',
@@ -121,15 +123,15 @@ for (const locale of ['pl', 'ru'] as const) {
         await enlargeText(page.getByText(search, { exact: true }), width);
         await button(search).click();
         const field = page.getByRole('searchbox', { name: t.catalog.search });
-        await field.fill('Magnolia');
+        await searchFor(field, 'Magnolia');
         const card = page.getByRole('article', { name: salon.name });
-        await wrappedDetails(card);
+        await wrappedDetails(card, salon.addressLine + ', Warszawa');
         await press(button(t.catalog.viewMap));
         await button(fill(t.catalog.marker, { name: salon.name })).click();
         await expect(page.getByRole('region', { name: salon.name, exact: true })).toBeVisible();
         await press(button(t.catalog.viewList));
         await expect(card).toBeVisible();
-        await field.fill('NoSuchStudio');
+        await searchFor(field, 'NoSuchStudio');
         await readable(page.getByText(t.catalog.noMatch, { exact: true }));
         await expect(page.getByRole('article')).toHaveCount(0);
         await expect(page.getByRole('alert')).toHaveCount(0);
@@ -181,7 +183,7 @@ for (const locale of ['pl', 'ru'] as const) {
         await press(confirm);
         await page.getByRole('tab', { name: t.favorites.tab }).click();
         const card = page.getByRole('article', { name: salon.name });
-        await wrappedDetails(card);
+        await wrappedDetails(card, salon.addressLine + ', 02-797 Warszawa');
         await press(card.getByRole('button', { name: t.catalog.more, exact: true }));
         await press(card.getByRole('button', { name: t.favorites.remove + ': ' + salon.name }));
         await readable(page.getByRole('status').filter({ hasText: t.favorites.empty }));

@@ -1008,7 +1008,7 @@ export function CatalogScreen(props: {
                     {fill(words.found, { n: String(total) })}
                   </Text>
                 ) : null}
-                {salonsFound && items.length > 1 ? (
+                {salonsFound && items.length > 0 ? (
                   <View style={styles.links}>{viewLinks}</View>
                 ) : null}
                 {showOffers && answer && answer.total > 0 ? (
