@@ -69,7 +69,7 @@ export function buildOpenApiDocument(app: INestApplication): OpenApiDocument {
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
-      .setTitle('Beauty Platform API')
+      .setTitle('VIBNI API')
       .setDescription(
         'One API for the owner web app and the iOS/Android apps. Errors: { error: { code, message, requestId } }.',
       )

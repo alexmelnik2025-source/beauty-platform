@@ -1,5 +1,5 @@
 /**
- * Types of the Beauty Platform API, generated from its OpenAPI document — never written by hand.
+ * Types of the VIBNI API, generated from its OpenAPI document — never written by hand.
  * The source is the zod response schemas in apps/api; after changing the API:
  *   OPENAPI_WRITE=1 pnpm --filter @beauty/api exec vitest run test/openapi.spec.ts
  *   pnpm --filter @beauty/api-client generate
@@ -20,6 +20,8 @@ export type Currency = NonNullable<
 
 /** The salon page for clients (`GET /v1/public/locations/{slug}`). */
 export type PublicLocation = Schemas['PublicLocation'];
+/** Owner 02.01.2027: one specialist's own page (`GET …/specialists/{handle}`). */
+export type SpecialistPage = Schemas['SpecialistPage'];
 export type PublicFreeToday = Schemas['PublicFreeToday'];
 /** Booking terms and privacy policy of a salon (`GET …/legal`). */
 export type PublicLegalTexts = Schemas['PublicLegalTexts'];

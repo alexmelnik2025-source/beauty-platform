@@ -3,13 +3,14 @@ import { ProfileSteps } from '@/components/ProfileSteps';
 
 import { DrinkMenuEditor, type DraftDrink } from '../wishes/DrinkMenuEditor';
 import { DRINK_ICON, MOOD_ICON } from '@/components/wishes/wishes';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useSession } from '@/components/Session';
 import { SalonLanguages } from '@/components/Languages';
 import { SalonPhotos } from '@/components/SalonPhotos';
 import { CopyField, ShareBooking } from '@/components/ShareBooking';
 import { ErrorBox, FieldError, RetryBox, Sheet, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { BRAND_COLORS, brandStyle } from '@/lib/brand';
 import { formatCoordinates, parseCoordinates } from '@/lib/coordinates';
 import { dialForTimeZone, normalizePhone } from '@/lib/phone';
 import { errorText, fill, LOCALE_TAGS, useI18n } from '@/lib/i18n';
@@ -392,6 +393,9 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
             ? { country: form.country, currency: form.currency }
             : {}),
           ...(stateOf(form) !== stateOf(loc) ? { state: stateOf(form) } : {}),
+          ...((form.brandColor ?? null) !== (loc.brandColor ?? null)
+            ? { brandColor: form.brandColor }
+            : {}),
           timezone: form.timezone,
           onlineBookingEnabled: form.onlineBookingEnabled,
           askMood: form.askMood,
@@ -880,6 +884,36 @@ export function SettingsHub({ kind }: { kind: SettingsHubKind }) {
                 <p className="small muted">{t.profile.hoursHint}</p>
                 <SalonLanguages base={url} own={loc.languages ?? []} />
               </section>
+              {session.role === 'owner' ? (
+                <section className="section" aria-labelledby="brand-color-title">
+                  <h2 id="brand-color-title">{t.settings.brandColor}</h2>
+                  <p className="small muted">{t.settings.brandColorHint}</p>
+                  <div className="swatches" role="group" aria-labelledby="brand-color-title">
+                    {BRAND_COLORS.map((color, i) => (
+                      <button
+                        key={color}
+                        type="button"
+                        aria-label={t.settings.brandColors[i]}
+                        aria-pressed={(form.brandColor ?? BRAND_COLORS[0]) === color}
+                        style={{ '--sw': color } as CSSProperties}
+                        // Black is the same as no colour of the salon's own.
+                        onClick={() => setForm({ ...form, brandColor: i === 0 ? null : color })}
+                      />
+                    ))}
+                  </div>
+                  <div className="field">
+                    <span>{t.settings.brandColorPreview}</span>
+                    <span
+                      className="brand-preview"
+                      data-testid="brand-preview"
+                      style={brandStyle(form.brandColor)}
+                    >
+                      <span className="btn">{t.booking.startBooking}</span>
+                    </span>
+                  </div>
+                  <p className="small muted">{t.settings.brandColorText}</p>
+                </section>
+              ) : null}
               <SalonPhotos base={url} />
             </>
           ) : null}

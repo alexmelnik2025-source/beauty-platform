@@ -225,12 +225,12 @@ export const de: Dictionary = {
     myLink: 'Mein Buchungslink',
     waitingCount: '{label}, wartend: {count}',
     linkTitle: 'Mein Link',
-    linkLead: 'Kunden buchen direkt bei Ihnen',
-    send: 'Link senden',
+    linkLead: 'Für Instagram, TikTok und Ihre Visitenkarte',
+    send: 'Teilen',
     copy: 'Kopieren',
     copyFailed:
       'Kopieren fehlgeschlagen. Markieren Sie den Link oben und kopieren Sie ihn manuell.',
-    hint: 'Teilen Sie den Link auf Instagram oder zeigen Sie dem Kunden den Code.',
+    hint: 'Der Link führt zu Ihnen bei {salon}. Wenn Sie den Salon wechseln, zeigt er die anderen Spezialisten dieses Salons.',
     off: 'Die Onlinebuchung des Salons ist deaktiviert. Der Link funktioniert erst und erscheint hier, sobald der Inhaber oder die Salonleitung die Buchung aktiviert.',
     inactive:
       'Ihr Profil ist auf der Buchungsseite deaktiviert. Wenden Sie sich an den Inhaber oder die Salonleitung.',

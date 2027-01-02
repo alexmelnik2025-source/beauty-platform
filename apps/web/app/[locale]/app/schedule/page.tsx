@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { LanguagePicker, type Spoken } from '@/components/Languages';
+import { MyLink } from '@/components/ShareBooking';
 import { useSession, useClock, useSalonTag } from '@/components/Session';
 import { ErrorBox, FieldError, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -129,6 +130,7 @@ export default function MySchedulePage() {
               </button>
               <FieldError id="my-languages-error" text={languagesError} />
             </section>
+            {mine?.active && session.location.onlineBookingEnabled ? <MyLink staff={mine} /> : null}
             <section className="section">
               <h2>{t.team.hours}</h2>
               <div>

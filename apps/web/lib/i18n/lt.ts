@@ -560,6 +560,23 @@ export const lt: Dict = {
     statusCancelled: 'Atšaukta',
     payAtSalon: 'Dovanų kortele mokate salone, per vizitą.',
   },
+  artist: {
+    nearest: 'Artimiausi laikai',
+    noTimes: 'nėra laisvų laikų iki: {date}',
+    speaks: 'Kalba: {languages}',
+    works: 'Darbai',
+    reviews: {
+      one: '{n} atsiliepimas',
+      few: '{n} atsiliepimai',
+      many: '{n} atsiliepimo',
+      other: '{n} atsiliepimų',
+    },
+    openApp: 'Atidaryti VIBNI programėlėje',
+    gone: '{name} čia nebepriima',
+    goneLead: '{salon} kviečia pas kitus specialistus.',
+    seeSalon: 'Žiūrėti saloną',
+    description: 'Registracija internetu: {name}, {salon}. Darbai, kainos ir laisvi laikai.',
+  },
   shareSalon: {
     share: 'Rekomenduoti draugams',
     shareText: '{name} — rezervuokite internetu: {url}',

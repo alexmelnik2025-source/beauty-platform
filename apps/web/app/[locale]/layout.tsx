@@ -25,7 +25,7 @@ const shelf = Oswald({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'GESTALT', template: '%s · GESTALT' },
+  title: { default: 'VIBNI', template: '%s · VIBNI' },
   robots: { index: false },
 };
 

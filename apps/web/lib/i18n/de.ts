@@ -581,6 +581,23 @@ export const de: Dict = {
     statusCancelled: 'Storniert',
     payAtSalon: 'Mit der Geschenkkarte zahlen Sie im Salon, bei Ihrem Termin.',
   },
+  artist: {
+    nearest: 'Nächste freie Termine',
+    noTimes: 'keine freien Termine bis {date}',
+    speaks: 'Spricht: {languages}',
+    works: 'Arbeiten',
+    reviews: {
+      one: '{n} Bewertung',
+      few: '{n} Bewertungen',
+      many: '{n} Bewertungen',
+      other: '{n} Bewertungen',
+    },
+    openApp: 'In der VIBNI-App öffnen',
+    gone: '{name} nimmt hier keine Termine mehr an',
+    goneLead: '{salon} lädt Sie zu anderen Fachkräften ein.',
+    seeSalon: 'Salon ansehen',
+    description: 'Online buchen: {name}, {salon}. Arbeiten, Preise und freie Termine.',
+  },
   shareSalon: {
     share: 'Freunden empfehlen',
     shareText: '{name} – online buchen: {url}',

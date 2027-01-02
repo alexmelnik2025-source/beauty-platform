@@ -561,6 +561,23 @@ export const hr: Dict = {
     statusCancelled: 'Poništen',
     payAtSalon: 'Poklon bonom plaćate u salonu, na svom terminu.',
   },
+  artist: {
+    nearest: 'Najbliži termini',
+    noTimes: 'nema slobodnih termina do: {date}',
+    speaks: 'Govori: {languages}',
+    works: 'Radovi',
+    reviews: {
+      one: '{n} recenzija',
+      few: '{n} recenzije',
+      many: '{n} recenzija',
+      other: '{n} recenzija',
+    },
+    openApp: 'Otvori u aplikaciji VIBNI',
+    gone: '{name} ovdje više ne prima',
+    goneLead: '{salon} vas poziva kod drugih djelatnika.',
+    seeSalon: 'Pogledaj salon',
+    description: 'Rezervirajte online: {name}, {salon}. Radovi, cijene i slobodni termini.',
+  },
   shareSalon: {
     share: 'Preporuči prijateljima',
     shareText: '{name} — rezervirajte online: {url}',

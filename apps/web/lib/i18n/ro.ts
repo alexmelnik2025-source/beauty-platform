@@ -563,6 +563,23 @@ export const ro: Dict = {
     statusCancelled: 'Anulat',
     payAtSalon: 'Cu cardul cadou plătiți la salon, la programare.',
   },
+  artist: {
+    nearest: 'Cele mai apropiate ore',
+    noTimes: 'nicio oră liberă până {date}',
+    speaks: 'Vorbește: {languages}',
+    works: 'Lucrări',
+    reviews: {
+      one: '{n} recenzie',
+      few: '{n} recenzii',
+      many: '{n} recenzii',
+      other: '{n} de recenzii',
+    },
+    openApp: 'Deschide în aplicația VIBNI',
+    gone: '{name} nu mai primește aici',
+    goneLead: '{salon} vă invită la ceilalți specialiști.',
+    seeSalon: 'Vezi salonul',
+    description: 'Programare online: {name}, {salon}. Lucrări, prețuri și ore libere.',
+  },
   shareSalon: {
     share: 'Recomandă prietenilor',
     shareText: '{name} — programați-vă online: {url}',

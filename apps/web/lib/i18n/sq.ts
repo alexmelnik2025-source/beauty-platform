@@ -635,6 +635,23 @@ export const sq: Dict = {
     statusCancelled: 'I anuluar',
     payAtSalon: 'Me kuponin paguani në sallon, në vizitë.',
   },
+  artist: {
+    nearest: 'Oraret më të afërta',
+    noTimes: 'nuk ka orare të lira deri më {date}',
+    speaks: 'Flet: {languages}',
+    works: 'Punimet',
+    reviews: {
+      one: '{n} vlerësim',
+      few: '{n} vlerësime',
+      many: '{n} vlerësime',
+      other: '{n} vlerësime',
+    },
+    openApp: 'Hap në aplikacionin VIBNI',
+    gone: '{name} nuk pranon më këtu',
+    goneLead: '{salon} ju fton te specialistët e tjerë.',
+    seeSalon: 'Shiko sallonin',
+    description: 'Rezervoni online: {name}, {salon}. Punime, çmime dhe orare të lira.',
+  },
   shareSalon: {
     share: 'Rekomandoje te miqtë',
     shareText: '{name} — rezervo online: {url}',

@@ -26702,7 +26702,7 @@
     }
   },
   "info": {
-    "title": "Beauty Platform API",
+    "title": "VIBNI API",
     "description": "One API for the owner web app and the iOS/Android apps. Errors: { error: { code, message, requestId } }.",
     "version": "v1",
     "contact": {}

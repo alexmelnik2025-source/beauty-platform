@@ -658,6 +658,23 @@ export const tr: Dict = {
     statusCancelled: 'İptal edildi',
     payAtSalon: 'Çekle ödemeyi salonda, randevunuzda yaparsınız.',
   },
+  artist: {
+    nearest: 'En yakın saatler',
+    noTimes: 'şu tarihe kadar boş saat yok: {date}',
+    speaks: 'Konuştuğu diller: {languages}',
+    works: 'Çalışmalar',
+    reviews: {
+      one: '{n} yorum',
+      few: '{n} yorum',
+      many: '{n} yorum',
+      other: '{n} yorum',
+    },
+    openApp: 'VIBNI uygulamasında aç',
+    gone: '{name} artık burada randevu almıyor',
+    goneLead: '{salon} sizi diğer uzmanlarına davet ediyor.',
+    seeSalon: 'Salonu gör',
+    description: 'Online randevu: {name}, {salon}. Çalışmalar, fiyatlar ve boş saatler.',
+  },
   shareSalon: {
     share: 'Arkadaşlarına öner',
     shareText: '{name} — online randevu al: {url}',

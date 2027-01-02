@@ -557,6 +557,23 @@ export const bg: Dict = {
     statusCancelled: 'Анулиран',
     payAtSalon: 'С ваучера се плаща в салона, при посещението Ви.',
   },
+  artist: {
+    nearest: 'Най-близки часове',
+    noTimes: 'няма свободни часове до: {date}',
+    speaks: 'Говори: {languages}',
+    works: 'Работи',
+    reviews: {
+      one: '{n} отзив',
+      few: '{n} отзива',
+      many: '{n} отзива',
+      other: '{n} отзива',
+    },
+    openApp: 'Отвори в приложението VIBNI',
+    gone: '{name} вече не приема тук',
+    goneLead: '{salon} ви кани при другите специалисти.',
+    seeSalon: 'Виж салона',
+    description: 'Запазете час онлайн: {name}, {salon}. Работи, цени и свободни часове.',
+  },
   shareSalon: {
     share: 'Препоръчайте на приятели',
     shareText: '{name} — запазете час онлайн: {url}',

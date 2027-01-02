@@ -559,6 +559,23 @@ export const sl: Dict = {
     statusCancelled: 'Preklican',
     payAtSalon: 'Z darilnim bonom plačate v salonu, na svojem terminu.',
   },
+  artist: {
+    nearest: 'Najbližji termini',
+    noTimes: 'ni prostih terminov do: {date}',
+    speaks: 'Govori: {languages}',
+    works: 'Dela',
+    reviews: {
+      one: '{n} ocena',
+      few: '{n} ocene',
+      many: '{n} ocen',
+      other: '{n} ocen',
+    },
+    openApp: 'Odpri v aplikaciji VIBNI',
+    gone: '{name} tukaj ne sprejema več',
+    goneLead: '{salon} vas vabi k drugim izvajalcem.',
+    seeSalon: 'Oglej si salon',
+    description: 'Rezervirajte na spletu: {name}, {salon}. Dela, cene in prosti termini.',
+  },
   shareSalon: {
     share: 'Priporoči prijateljem',
     shareText: '{name} — rezervirajte prek spleta: {url}',

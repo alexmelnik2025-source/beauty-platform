@@ -557,6 +557,23 @@ export const sk: Dict = {
     statusCancelled: 'Zrušená',
     payAtSalon: 'Darčekovou poukážkou zaplatíte v salóne, pri návšteve.',
   },
+  artist: {
+    nearest: 'Najbližšie termíny',
+    noTimes: 'žiadne voľné termíny do: {date}',
+    speaks: 'Hovorí: {languages}',
+    works: 'Práce',
+    reviews: {
+      one: '{n} recenzia',
+      few: '{n} recenzie',
+      many: '{n} recenzie',
+      other: '{n} recenzií',
+    },
+    openApp: 'Otvoriť v aplikácii VIBNI',
+    gone: '{name} tu už neprijíma',
+    goneLead: '{salon} vás pozýva k ďalším špecialistom.',
+    seeSalon: 'Zobraziť salón',
+    description: 'Rezervácia online: {name}, {salon}. Práce, ceny a voľné termíny.',
+  },
   shareSalon: {
     share: 'Odporučiť priateľom',
     shareText: '{name} – rezervujte si termín online: {url}',

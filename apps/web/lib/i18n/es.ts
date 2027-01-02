@@ -563,6 +563,23 @@ export const es: Dict = {
     statusCancelled: 'Cancelada',
     payAtSalon: 'Con la tarjeta regalo se paga en el salón, en la cita.',
   },
+  artist: {
+    nearest: 'Próximas horas libres',
+    noTimes: 'no hay horas libres hasta el {date}',
+    speaks: 'Habla: {languages}',
+    works: 'Trabajos',
+    reviews: {
+      one: '{n} opinión',
+      few: '{n} opiniones',
+      many: '{n} opiniones',
+      other: '{n} opiniones',
+    },
+    openApp: 'Abrir en la app VIBNI',
+    gone: '{name} ya no atiende aquí',
+    goneLead: '{salon} le invita a conocer a sus otros especialistas.',
+    seeSalon: 'Ver el salón',
+    description: 'Reserve en línea: {name}, {salon}. Trabajos, precios y horas libres.',
+  },
   shareSalon: {
     share: 'Recomendar a amigos',
     shareText: '{name}: reserve en línea: {url}',

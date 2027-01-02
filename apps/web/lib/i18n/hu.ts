@@ -565,6 +565,23 @@ export const hu: Dict = {
     statusCancelled: 'Érvénytelenítve',
     payAtSalon: 'Az ajándékkártyával a szalonban, a látogatásakor fizethet.',
   },
+  artist: {
+    nearest: 'Legközelebbi időpontok',
+    noTimes: 'nincs szabad időpont eddig: {date}',
+    speaks: 'Beszélt nyelvek: {languages}',
+    works: 'Munkák',
+    reviews: {
+      one: '{n} vélemény',
+      few: '{n} vélemény',
+      many: '{n} vélemény',
+      other: '{n} vélemény',
+    },
+    openApp: 'Megnyitás a VIBNI alkalmazásban',
+    gone: '{name} itt már nem fogad vendégeket',
+    goneLead: '{salon} várja Önt a többi szakembernél.',
+    seeSalon: 'Szalon megtekintése',
+    description: 'Online foglalás: {name}, {salon}. Munkák, árak és szabad időpontok.',
+  },
   shareSalon: {
     share: 'Ajánlás ismerősöknek',
     shareText: '{name} – foglaljon online: {url}',

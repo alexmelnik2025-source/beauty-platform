@@ -420,6 +420,7 @@ export const enUS: American<Dict> = {
     waitlistHold: 'Waitlist: time for the first person',
     waitlistHoldOff: 'Do not hold — email everyone the available times',
     timeZoneHint: 'Working hours, appointments and emails use the time of this zone.',
+    brandColor: 'Brand color',
     rebookTitle: 'Time for the next appointment',
     rebookOn: 'Send clients a “Time for your next appointment?” reminder',
     rebookDays: 'Days after the last appointment',

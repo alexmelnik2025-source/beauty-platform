@@ -1,7 +1,7 @@
 {
   "id": "/app",
-  "name": "GESTALT · Салон",
-  "short_name": "GESTALT",
+  "name": "VIBNI · Салон",
+  "short_name": "VIBNI",
   "description": "Календарь и записи салона",
   "lang": "ru",
   "start_url": "/ru/app",

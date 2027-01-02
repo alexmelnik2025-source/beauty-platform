@@ -238,7 +238,7 @@ function resendBody(mail: OutgoingMail) {
 export class MemoryMailService extends MailService {
   readonly sent: (MailMessage & { outgoing: OutgoingMail })[] = [];
   /** MAIL_FROM of the test app, so tests see the same From header as SMTP would send. */
-  mailFrom = 'Beauty Platform <no-reply@localhost>';
+  mailFrom = 'VIBNI <no-reply@localhost>';
   webOrigin?: string;
   private readonly keys = new Set<string>();
   private failures = 0;
