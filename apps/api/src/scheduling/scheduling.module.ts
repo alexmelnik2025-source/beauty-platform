@@ -2,6 +2,7 @@ import { PromoCodesController } from './promo-codes.controller';
 import { Module } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module';
 import { OffersController } from '../search/offers.controller';
+import { EmptySearchesService } from '../search/empty-searches.service';
 import { OffersService } from '../search/offers.service';
 import { PeopleService } from '../search/people.service';
 import { SuggestionsService } from '../search/suggestions.service';
@@ -54,6 +55,7 @@ import {
     HappyHoursService,
     SalonTimesService,
     StaffPricesService,
+    EmptySearchesService,
     OffersService,
     PeopleService,
     VocabularyService,

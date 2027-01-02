@@ -1857,6 +1857,19 @@ model SearchAlertOffer {
   @@map("search_alert_offer")
 }
 
+/// N99: searches that found nobody, as daily sums kept 24 months. Nothing about the client.
+model EmptySearchDay {
+  day     DateTime @db.Date
+  /// The city of the nearest salon; empty = not known.
+  city    String   @db.VarChar(80)
+  /// From a closed list (`searchTopic`), never the words typed.
+  service String   @db.VarChar(30)
+  count   Int
+
+  @@id([day, city, service])
+  @@map("empty_search_day")
+}
+
 /// One-time 6-digit sign-in code for the client app. Only the hash is stored.
 model ClientLoginCode {
   id        String   @id @default(uuid(7)) @db.Uuid

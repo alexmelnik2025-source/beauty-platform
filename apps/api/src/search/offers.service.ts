@@ -15,6 +15,7 @@ import {
   type Person,
   type Sort,
 } from './people.service';
+import { EmptySearchesService } from './empty-searches.service';
 import { VocabularyService } from './vocabulary.service';
 
 /** Specialists whose calendars are read together, and how many times at most. */
@@ -72,6 +73,7 @@ export class OffersService {
     private readonly prisma: PrismaService,
     private readonly people: PeopleService,
     private readonly vocabulary: VocabularyService,
+    private readonly empty: EmptySearchesService,
   ) {}
 
   async search(input: OffersSearchInput, now = Date.now()): Promise<OffersResponse> {
@@ -86,6 +88,7 @@ export class OffersService {
         found = await this.find(conditions, input, now);
       }
     }
+    if (found.total === 0 && page === 1) this.empty.note(conditions, now);
     const words = conditions.q ? offerWords(conditions.q) : [];
     const understoodSkills = [
       ...new Set([...(asked.skills ?? []), ...words.flatMap((w) => w.skill ?? [])]),
