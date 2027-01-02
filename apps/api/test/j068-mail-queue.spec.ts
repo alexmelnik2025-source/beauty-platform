@@ -56,15 +56,17 @@ it('shows when a failed e-mail was really tried last and sends it once when retr
 });
 
 it('the reminder days before keeps the local hour across both clock changes', async () => {
-  for (const [visitDay, reminder, hour] of [
-    ['2027-03-29', '2027-03-26', 10],
-    ['2027-11-01', '2027-10-29', 10],
+  for (const [visitDay, reminder, hour, shortDay, shortHour] of [
+    ['2027-03-29', '2027-03-26', 10, '2027-03-28', 20],
+    ['2027-03-29', '2027-03-26', 11, '2027-03-29', 8],
+    ['2027-11-01', '2027-10-29', 10, '2027-10-31', 20],
+    ['2027-11-01', '2027-10-29', 11, '2027-11-01', 8],
   ] as const) {
     const { id } = await bookInSalon(ctx, salon, at(visitDay, hour));
     const rows = await outboxRows(ctx, id);
     const due = (type: string) =>
       rows.filter((r) => r.type === type).map((r) => r.nextAttemptAt.toISOString());
     expect(due('client_reminder_days')).toEqual([at(reminder, hour)]);
-    expect(due('client_reminder')).toEqual([at(visitDay, hour - 3)]);
+    expect(due('client_reminder')).toEqual([at(shortDay, shortHour)]);
   }
 });

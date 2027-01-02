@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { drainNow } from './audit-notif-helpers';
 import { OutboxService } from '../src/booking/outbox.service';
 import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
@@ -96,6 +97,7 @@ describe('reminder before the visit', () => {
   it('3 hours by default, as many hours as the salon chose, or none', async () => {
     const created = await ctx.http().get(location).set(owner.auth).expect(200);
     expect(created.body).toMatchObject({ reminderHoursBefore: 3, reminderDaysBefore: 3 });
+    hour = 11;
     const daily = await book();
     expect(daily.reminder?.getTime()).toBe(daily.start - 3 * 3_600_000);
 
@@ -143,10 +145,6 @@ describe('reminder before the visit', () => {
   });
 });
 
-const makeQueueDue = () =>
-  ctx.prisma
-    .$executeRaw`UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second', locked_until = NULL WHERE status = 'pending'`;
-
 describe('reminder and visit e-mails (task 623)', () => {
   it('a change that keeps the time (a discount, a note) keeps the reminder; the subject does not say "tomorrow"', async () => {
     await setReminder(2);
@@ -156,8 +154,7 @@ describe('reminder and visit e-mails (task 623)', () => {
       where: { id: visit.id },
       data: { version: { increment: 1 } },
     });
-    await makeQueueDue();
-    await ctx.app.get(OutboxService).drain();
+    await drainNow(ctx, 12);
     const reminder = await ctx.prisma.notificationOutbox.findFirstOrThrow({
       where: { type: 'client_reminder', payload: { path: ['appointmentId'], equals: visit.id } },
     });
@@ -173,8 +170,7 @@ describe('reminder and visit e-mails (task 623)', () => {
       where: { id: visit.id },
       data: { status: 'cancelled' },
     });
-    await makeQueueDue();
-    await ctx.app.get(OutboxService).drain();
+    await drainNow(ctx, 12);
     const subjects = ctx.mail.allTo('jan@example.com').map((m) => m.subject);
     expect(subjects.some((t) => t.includes('Wizyta potwierdzona'))).toBe(false);
     const row = await ctx.prisma.notificationOutbox.findFirstOrThrow({
@@ -239,7 +235,10 @@ describe('the two service reminders', () => {
     expect(queued[0]!.nextAttemptAt.getTime()).toBe(
       zonedToInstant(addDays(localToday(visit.start, TZ), -3), 9 * 60, TZ),
     );
-    expect(queued[1]!.nextAttemptAt.getTime()).toBe(visit.start - 3 * 3600000);
+    expect(queued[1]!.nextAttemptAt.getTime()).toBe(
+      zonedToInstant(addDays(localToday(visit.start, TZ), -1), 20 * 60, TZ),
+    );
+    hour = 11;
     const soon = await book(1);
     expect((await reminders(soon.id)).map((r) => r.type)).toEqual(['client_reminder']);
     await setReminder(0);
@@ -278,8 +277,7 @@ describe('the two service reminders', () => {
         { ...reserved, name: 'Olej', status: 'cancelled' },
       ],
     });
-    await makeQueueDue();
-    await ctx.app.get(OutboxService).drain();
+    await drainNow(ctx, 12);
     const letters = ctx.mail
       .allTo('jan@example.com')
       .filter((m) => m.subject.includes('Przypomnienie'));
@@ -330,8 +328,7 @@ describe('the two service reminders', () => {
       .set(owner.auth)
       .send({ version: moved.body.version, reason: 'Cancelled' })
       .expect(200);
-    await makeQueueDue();
-    await ctx.app.get(OutboxService).drain();
+    await drainNow(ctx, 12);
     expect((await reminders(visit.id)).filter((r) => r.status === 'skipped')).toHaveLength(2);
     expect(
       ctx.mail.allTo('jan@example.com').filter((m) => m.subject.includes('Przypomnienie')),

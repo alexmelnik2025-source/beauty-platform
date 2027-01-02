@@ -68,7 +68,7 @@ describe('N-BOOK online booking by a guest', () => {
       'client_reminder_days:pending',
       'salon_new_booking:pending',
     ]);
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
 
     const confirmation = ctx.mail
       .allTo(CLIENT.email)
@@ -249,14 +249,14 @@ describe('N-BOOK online booking by a guest', () => {
 
   it('N-BOOK-04: the client moves the visit by the manage link → client_rescheduled + salon_client_rescheduled, feed, new reminders', async () => {
     const { appointmentId, manageToken } = await bookOnline(ctx, salon, at(day, 10));
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     ctx.mail.clear();
     await ctx
       .http()
       .post(`/v1/public/appointments/${manageToken}/reschedule`)
       .send({ start: at(day, 12) })
       .expect(200);
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     const moved = ctx.mail.allTo(CLIENT.email).filter((m) => m.subject.startsWith('Termin'));
     expect(moved.map((m) => m.subject)).toEqual(['Termin wizyty zmieniony — Barber Centrum']);
     expect(moved[0]!.text).toMatch(/12:00/);
@@ -306,7 +306,7 @@ describe('N-BOOK online booking by a guest', () => {
     for (const [locale, subject] of Object.entries(expected)) {
       const email = `client-${locale}@example.com`;
       await bookOnline(ctx, salon, at(day, hour++), { ...CLIENT, email, locale });
-      await drainNow(ctx);
+      await drainNow(ctx, 12);
       const confirmation = ctx.mail.allTo(email).find((m) => m.subject.startsWith(subject));
       expect(confirmation, `${locale}: ${subjects(ctx, email).join(' | ')}`).toBeDefined();
       expect(confirmation!.lang).toBe(locale);
@@ -323,7 +323,7 @@ describe('N-SAL visits changed by the salon', () => {
       email: 'jan@example.com',
       locale: 'en',
     });
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     expect(subjects(ctx, 'jan@example.com')).toContain('Appointment confirmed — Barber Centrum');
     expect(subjects(ctx, 'jan@example.com').filter((s) => s.startsWith('Reminder')).length).toBe(2);
     expect(await feedTypes(salon.kasia)).toEqual(['appointment.created']);
@@ -526,7 +526,7 @@ describe('N-SAL visits changed by the salon', () => {
       ctx.app.get(OutboxService).enqueueReminder(tx, { id: appointmentId }),
     );
     ctx.mail.clear();
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     expect(subjects(ctx, CLIENT.email)).toEqual([
       'Rezerwacja czeka na potwierdzenie salonu — Barber Centrum',
     ]);
@@ -538,7 +538,7 @@ describe('N-SAL visits changed by the salon', () => {
       .send({ version: visit.version })
       .expect(200);
     expect(approved.body.status).toBe('confirmed');
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     const after = subjects(ctx, CLIENT.email);
     expect(after.filter((s) => s.startsWith('Wizyta potwierdzona'))).toHaveLength(1);
     expect(after.filter((s) => s.startsWith('Przypomnienie'))).toHaveLength(2);

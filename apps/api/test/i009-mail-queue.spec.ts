@@ -3,6 +3,7 @@ import { OutboxService } from '../src/booking/outbox.service';
 import { SEND_TIMEOUT_MS } from '../src/mail/mail.service';
 import {
   at,
+  atSalonHour,
   bookInSalon,
   bookOnline,
   CLIENT,
@@ -134,7 +135,7 @@ it('does not send a reminder ahead of the confirmation waiting for retry', async
     expect.objectContaining({ type: 'client_reminder_days', attempts: 0 }),
   );
   await makeDue('client_confirmation', 1);
-  await Promise.all([drainDue(ctx), drainDue(ctx)]);
+  await atSalonHour(12, () => Promise.all([drainDue(ctx), drainDue(ctx)]));
   expect(subjects(ctx, 'jan@example.com')).toEqual([
     expect.stringMatching(/^Wizyta potwierdzona/),
     expect.stringMatching(/^Przypomnienie/),

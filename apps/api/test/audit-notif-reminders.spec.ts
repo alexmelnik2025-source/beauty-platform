@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { addDays, instantToLocal, localToday, zonedToInstant } from '../src/scheduling/time';
 import { OutboxService, SimulatedCrash } from '../src/booking/outbox.service';
 import { createTestApp, resetState, type TestContext } from './helpers';
 import {
   at,
+  atSalonHour,
   bookInSalon,
   bookOnline,
   CLIENT,
@@ -56,14 +58,74 @@ async function reminderTimes(id: string): Promise<Record<string, string>> {
 const reminderMails = (to = 'jan@example.com') =>
   ctx.mail.allTo(to).filter((m) => /^(Przypomnienie|Reminder)/.test(m.subject));
 
+describe('N79: quiet hours in the salon', () => {
+  it.each([
+    [7, 45, -1, 20, 0],
+    [8, 0, 0, 8, 0],
+    [20, 45, 0, 20, 45],
+    [21, 0, 0, 20, 0],
+    [0, 0, -1, 20, 0],
+  ] as const)(
+    'adjusts both stages for a local time of %i:%i',
+    async (hh, mm, shift, hour, minute) => {
+      await settings({ reminderHoursBefore: 24 });
+      const visit = await bookInSalon(ctx, salon, at(dayAhead(6), hh, mm));
+      expect(await reminderTimes(visit.id)).toEqual({
+        client_reminder_days: at(dayAhead(3 + shift), hour, minute),
+        client_reminder: at(dayAhead(5 + shift), hour, minute),
+      });
+    },
+  );
+
+  it('adjusts pending reminders when the salon corrects its time zone', async () => {
+    const visit = await bookInSalon(ctx, salon, '2027-06-15T10:00:00.000Z');
+    expect(await reminderTimes(visit.id)).toEqual({
+      client_reminder_days: '2027-06-12T10:00:00.000Z',
+      client_reminder: '2027-06-15T07:00:00.000Z',
+    });
+    await settings({ timezone: 'America/New_York' });
+    expect(await reminderTimes(visit.id)).toEqual({
+      client_reminder_days: '2027-06-12T00:00:00.000Z',
+      client_reminder: '2027-06-15T00:00:00.000Z',
+    });
+  });
+
+  it('does not queue a morning reminder when the previous 20:00 has passed', async () => {
+    // Use a zone where it is already night, even though PostgreSQL uses its real clock.
+    const now = Date.now();
+    const timezone = Intl.supportedValuesOf('timeZone').find((zone) => {
+      const { minute } = instantToLocal(now, zone);
+      return minute >= 22 * 60 && minute < 23 * 60;
+    })!;
+    await settings({ timezone });
+    const tomorrow = addDays(localToday(now, timezone), 1);
+    const visit = await bookInSalon(
+      ctx,
+      salon,
+      new Date(zonedToInstant(tomorrow, 9 * 60, timezone)).toISOString(),
+    );
+    expect(await reminderTimes(visit.id)).toEqual({});
+  });
+
+  it.each([21, 7])('skips delayed reminders at %i:00 local time', async (hour) => {
+    const visit = await bookInSalon(ctx, salon, at(dayAhead(6), 12));
+    await drainNow(ctx, hour);
+    const rows = (await outboxRows(ctx, visit.id)).filter((r) =>
+      r.type.startsWith('client_reminder'),
+    );
+    expect(rows.map((r) => r.status)).toEqual(['skipped', 'skipped']);
+    expect(reminderMails()).toEqual([]);
+  });
+});
+
 describe('N-REM reminders in Europe/Warsaw across the DST switches', () => {
   it('N-REM-DST-1: visit the day after the spring switch (Mon 29.03.2027 10:00 CEST): the "days" reminder keeps the local hour (26.03 10:00 CET)', async () => {
     const visit = await bookInSalon(ctx, salon, '2027-03-29T08:00:00.000Z');
     expect(await reminderTimes(visit.id)).toEqual({
       // 3 days before at the same wall-clock time: 10:00 CET = 09:00 UTC.
       client_reminder_days: '2027-03-26T09:00:00.000Z',
-      // 3 hours before: 07:00 CEST = 05:00 UTC.
-      client_reminder: '2027-03-29T05:00:00.000Z',
+      // 07:00 CEST moves to the preceding evening, 20:00 CEST.
+      client_reminder: '2027-03-28T18:00:00.000Z',
     });
   });
 
@@ -71,7 +133,7 @@ describe('N-REM reminders in Europe/Warsaw across the DST switches', () => {
     const visit = await bookInSalon(ctx, salon, '2027-11-02T09:00:00.000Z');
     expect(await reminderTimes(visit.id)).toEqual({
       client_reminder_days: '2027-10-30T08:00:00.000Z',
-      client_reminder: '2027-11-02T06:00:00.000Z',
+      client_reminder: '2027-11-01T19:00:00.000Z',
     });
   });
 
@@ -86,11 +148,11 @@ describe('N-REM reminders in Europe/Warsaw across the DST switches', () => {
     });
   });
 
-  it('N-REM-DST-4: a short reminder never goes before local midnight of the visit day — also on the autumn switch day', async () => {
+  it('N-REM-DST-4: a short reminder at local midnight moves to the evening before the autumn switch', async () => {
     await settings({ reminderHoursBefore: 12 });
-    // Sun 31.10.2027 09:00 CET (08:00 UTC): 12 h before would be Sat 22:00 CEST → moved to 00:00 CEST.
+    // Sun 31.10.2027 09:00 CET (08:00 UTC): 12 h before would be Sat 22:00 CEST → midnight → 20:00 CEST.
     const visit = await bookInSalon(ctx, salon, '2027-10-31T08:00:00.000Z');
-    expect((await reminderTimes(visit.id)).client_reminder).toBe('2027-10-30T22:00:00.000Z');
+    expect((await reminderTimes(visit.id)).client_reminder).toBe('2027-10-30T18:00:00.000Z');
   });
 
   it('N-REM-DST-5: the reminder text shows Warsaw local time and date on both sides of the switches', async () => {
@@ -100,7 +162,7 @@ describe('N-REM reminders in Europe/Warsaw across the DST switches', () => {
       phone: '+48600000002',
       email: 'jan@example.com',
     });
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     const texts = reminderMails().map((m) => m.text);
     expect(texts.some((t) => /29 marca 2027 10:00/.test(t))).toBe(true);
     expect(texts.some((t) => /2 listopada 2027 10:00/.test(t))).toBe(true);
@@ -116,7 +178,7 @@ describe('N-REM reminders after a cancel or a move', () => {
   it('N-REM-02: cancelled by the client → none of its reminders is sent', async () => {
     const { appointmentId, manageToken } = await bookOnline(ctx, salon, at(dayAhead(4), 10));
     await ctx.http().post(`/v1/public/appointments/${manageToken}/cancel`).send({}).expect(200);
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     expect(reminderMails(CLIENT.email)).toEqual([]);
     const rows = (await outboxRows(ctx, appointmentId)).filter((r) =>
       r.type.startsWith('client_reminder'),
@@ -133,7 +195,7 @@ describe('N-REM reminders after a cancel or a move', () => {
         .post(`/v1/public/appointments/${manageToken}/reschedule`)
         .send({ start: at(day, hh) })
         .expect(200);
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     const sent = reminderMails(CLIENT.email);
     expect(sent).toHaveLength(2);
     for (const m of sent) expect(m.text).toMatch(/10:00/);
@@ -147,14 +209,14 @@ describe('N-REM reminders after a cancel or a move', () => {
   it('N-REM-04: a visit marked no-show or completed before its reminder gets none', async () => {
     const visit = await bookInSalon(ctx, salon, at(dayAhead(4), 11));
     await ctx.prisma.appointment.update({ where: { id: visit.id }, data: { status: 'no_show' } });
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     expect(reminderMails()).toEqual([]);
   });
 
   it('N-REM-05: the salon switches reminders off → pending ones are not sent', async () => {
     await bookInSalon(ctx, salon, at(dayAhead(4), 11));
     await settings({ reminderDaysBefore: 0, reminderHoursBefore: 0 });
-    await drainNow(ctx);
+    await drainNow(ctx, 12);
     expect(reminderMails()).toEqual([]);
   });
 
@@ -249,7 +311,7 @@ describe('N-Q queue reliability: retries, crash, parallel workers', () => {
     await ctx.prisma
       .$executeRaw`UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second'`;
     const outbox = ctx.app.get(OutboxService);
-    await Promise.all([outbox.drain(), outbox.drain(), outbox.drain()]);
+    await atSalonHour(12, () => Promise.all([outbox.drain(), outbox.drain(), outbox.drain()]));
     for (let i = 0; i < 6; i += 1) {
       const subjectsOf = ctx.mail.allTo(`c${i}@example.com`).map((m) => m.subject);
       expect(subjectsOf.filter((s) => s.startsWith('Wizyta potwierdzona'))).toHaveLength(1);

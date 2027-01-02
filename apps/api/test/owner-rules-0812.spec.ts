@@ -18,7 +18,7 @@ import {
 /**
  * Owner decisions of 08.12.2026:
  * - 12 hours after a visit's start only the owner may still cancel it (masters and managers: 403);
- * - NB-4: a client born on 29 February gets the birthday gift on 1 March in other years;
+ * - NB-4: a client born on 29 February gets the birthday gift on 28 February in other years (N79);
  * - NB-2: a client who adds a product to a booked visit — the salon is told (feed + push).
  */
 
@@ -176,16 +176,19 @@ describe('cancelling a visit 12 hours after its start (owner decision 08.12.2026
 });
 
 describe('NB-4: birthday on 29 February', () => {
-  it('is celebrated on 1 March in a year without 29 February', () => {
-    expect(birthdaysOn('2027-03-01')).toEqual(['03-01', '02-29']);
-    expect(birthdaysOn('2100-03-01')).toEqual(['03-01', '02-29']);
+  it('is celebrated on 28 February in a year without 29 February', () => {
+    expect(birthdaysOn('2027-03-01')).toEqual(['03-01']);
+    expect(birthdaysOn('2100-03-01')).toEqual(['03-01']);
     expect(birthdaysOn('2028-03-01')).toEqual(['03-01']);
     expect(birthdaysOn('2000-03-01')).toEqual(['03-01']);
     expect(birthdaysOn('2028-02-29')).toEqual(['02-29']);
-    expect(birthdaysOn('2027-02-28')).toEqual(['02-28']);
+    expect(birthdaysOn('2027-02-28')).toEqual(['02-28', '02-29']);
+    expect(birthdaysOn('2100-02-28')).toEqual(['02-28', '02-29']);
+    expect(birthdaysOn('2000-02-28')).toEqual(['02-28']);
+    expect(birthdaysOn('2028-02-28')).toEqual(['02-28']);
   });
 
-  it('queues and sends the gift on 1 March 2027, not on 28 February; in 2028 on 29 February', async () => {
+  it('queues and sends the gift on 28 February 2027, not on 1 March; in 2028 on 29 February', async () => {
     await ctx.prisma.location.update({
       where: { id: locationId },
       data: { birthdayEnabled: true },
@@ -202,11 +205,11 @@ describe('NB-4: birthday on 29 February', () => {
     });
     const reminders = ctx.app.get(RebookReminderService);
     const morning = (date: string) => new Date(zonedToInstant(date, 10 * 60, TZ));
-    expect(await reminders.run(morning('2027-02-28'))).toBe(0);
-    expect(await reminders.run(morning('2027-03-01'))).toBe(1);
+    expect(await reminders.run(morning('2027-02-28'))).toBe(1);
+    expect(await reminders.run(morning('2027-03-01'))).toBe(0);
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
-      vi.setSystemTime(morning('2027-03-01'));
+      vi.setSystemTime(morning('2027-02-28'));
       await ctx.app.get(OutboxService).drain();
     } finally {
       vi.useRealTimers();

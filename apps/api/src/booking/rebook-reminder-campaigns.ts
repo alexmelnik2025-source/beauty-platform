@@ -7,6 +7,7 @@ import { couponCode } from '../loyalty/loyalty-ledger';
 import type { MailMessage } from '../mail/mail.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { addDays, instantToLocal, zonedToInstant } from '../scheduling/time';
+import { birthdayWindow } from './customers.service';
 import { birthdayCouponName, marketingEmail } from './marketing-templates';
 import {
   DAY_MS,
@@ -42,14 +43,9 @@ function birthdayDate(location: Location, now: Date) {
   return location.birthdayEnabled && minute >= 9 * 60 && minute < 12 * 60 ? date : null;
 }
 
-/**
- * NB-4: a client born on 29 February is greeted on 1 March in a year without that day, so the
- * gift is not skipped three years out of four.
- */
+// Gifts and the client list use the same local date for leap-day birthdays.
 export function birthdaysOn(date: string): string[] {
-  const year = Number(date.slice(0, 4));
-  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  return date.slice(5) === '03-01' && !leap ? ['03-01', '02-29'] : [date.slice(5)];
+  return [...birthdayWindow(date, 1).keys()];
 }
 
 function birthdayCustomers(location: Location, date: string) {
