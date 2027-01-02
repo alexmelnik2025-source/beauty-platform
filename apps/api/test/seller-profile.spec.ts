@@ -4,6 +4,7 @@ import {
   createTestApp,
   createOrgWithLocation,
   LEGAL_TEXTS,
+  LOCATION,
   openPanel,
   resetState,
   signUp,
@@ -202,6 +203,55 @@ it('does not expose legal data or allow a shop manager to accept the agreement',
   expect(await ctx.prisma.sellerProfile.count()).toBe(0);
 });
 
+it('reserves contact edits for the active owner of the seller organization', async () => {
+  await submit(submission).expect(200);
+  const edit = { ...submission, version: 2, contactEmail: 'new@example.org' };
+  const member = await signUp(ctx, 'team@example.org');
+  const { body: otherLocation } = await ctx
+    .http()
+    .post('/v1/organizations/' + salon.orgId + '/locations')
+    .set(owner.auth)
+    .send(LOCATION)
+    .expect(201);
+  const { id } = await ctx.prisma.membership.create({
+    data: {
+      organizationId: salon.orgId,
+      userId: member.userId,
+      role: 'manager',
+      locations: { create: { locationId: otherLocation.id } },
+    },
+  });
+  await submit(edit, member).expect(403);
+  await ctx.prisma.membership.update({
+    where: { id },
+    data: { locations: { create: { locationId: salon.locationId } } },
+  });
+  for (const access of ['reception', 'specialist', 'specialist_pro'] as const) {
+    await ctx.prisma.membership.update({
+      where: { id },
+      data: {
+        role: 'staff',
+        staffAccess: access,
+        permissionOverrides: { manageShop: access === 'specialist_pro' },
+      },
+    });
+    await submit(edit, member).expect(403);
+  }
+  await ctx.prisma.membership.delete({ where: { id } });
+  await submit(edit, member).expect(404);
+  const other = await createOrgWithLocation(ctx, owner, 'Elsewhere');
+  await ctx
+    .http()
+    .put(path.replace(salon.orgId, other.orgId))
+    .set(owner.auth)
+    .send(edit)
+    .expect(404);
+  expect((await ctx.http().get(path).set(owner.auth).expect(200)).body).toMatchObject({
+    seller: { version: 2 },
+    profile: { contactEmail: submission.contactEmail },
+  });
+});
+
 it('gates both Market paths and city search by status and separate country permission, leaving the salon shop open', async () => {
   const { locationId, slug } = salon;
   await ctx.prisma.location.update({
@@ -256,12 +306,38 @@ it('gates both Market paths and city search by status and separate country permi
   await check(false);
   await ctx.prisma.sellerCountry.create({ data: { sellerId, countryCode: 'PL' } });
   await check(true);
-  await submit({ ...submission, version: 2, returnAddress: 'Updated address' }).expect(200);
+  const contacts = {
+    contactEmail: 'contact@example.org',
+    contactPhone: '+48555123456',
+    returnAddress: 'Updated address',
+    returnCountry: 'DE',
+  };
+  const { body: edited } = await submit({
+    ...submission,
+    ...contacts,
+    version: 2,
+    legalName: '  ' + submission.legalName + '  ',
+  }).expect(200);
+  expect(edited).toMatchObject({
+    seller: { status: 'verified', version: 3 },
+    profile: { ...contacts, legalName: submission.legalName },
+    permittedCountries: ['DE', 'PL'],
+  });
+  await check(true);
+  await submit({ ...submission, version: 2, legalName: 'Stale' }).expect(409);
+  await check(true);
+  const { body: changed } = await submit({
+    ...submission,
+    ...contacts,
+    version: 3,
+    legalName: 'New Studio',
+  }).expect(200);
+  expect(changed.seller).toMatchObject({ status: 'pending', version: 4 });
   await check(false);
   await verify();
   await check(true);
   await ctx.prisma.seller.update({ where: { id: sellerId }, data: { status: 'blocked' } });
-  await submit({ ...submission, version: 3 }).expect(403);
+  await submit({ ...submission, version: 4 }).expect(403);
   await check(false);
   await verifiedSeller(ctx, locationId, owner.userId);
   await check(false);

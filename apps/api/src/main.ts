@@ -4,7 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { configureApp } from './app.setup';
-import { loadConfig } from './config/config';
+import { deliveryStatus, loadConfig } from './config/config';
 import { formatTiming, SLOW_REQUEST_MS } from './common/request-timing';
 
 /** Longer than the idle time of the web app's and a load balancer's kept-alive connections. */
@@ -43,6 +43,7 @@ async function bootstrap(): Promise<void> {
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.headersTimeout = KEEP_ALIVE_MS + 1_000;
   const logger = new Logger('Bootstrap');
+  logger.log(deliveryStatus(config));
   logger.log(`API listening on http://localhost:${config.PORT}/v1`);
   if (config.NODE_ENV !== 'production') {
     logger.log(`API docs: http://localhost:${config.PORT}/v1/docs`);

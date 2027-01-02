@@ -5,7 +5,7 @@ import { createDraftStore, FormDrafts } from '../src/formDrafts';
 import { pl } from '../src/locales/pl';
 import { REPLY_LIMIT, type Review } from '../src/reviews';
 import { reportWords } from '../src/screens/reportWords';
-import { ReviewsScreen } from '../src/screens/ReviewsScreen';
+import { invalidateReviewPages, ReviewsScreen } from '../src/screens/ReviewsScreen';
 
 type Control = {
   children?: ReactNode;
@@ -159,7 +159,7 @@ function setup() {
         }),
       );
     });
-  return { reviews, publish, open };
+  return { reviews, publish, open, salon };
 }
 
 async function press(label: string) {
@@ -171,6 +171,18 @@ async function press(label: string) {
 function change(text: string) {
   act(() => control(r.replyLabel).onChangeText!(text));
 }
+
+it('refreshes cached pages when a new review notification is opened', async () => {
+  const { open, reviews, salon } = setup();
+  await open();
+  act(() => root.render(null));
+  await open();
+  expect(reviews).toHaveBeenCalledTimes(1);
+  act(() => root.render(null));
+  invalidateReviewPages(salon);
+  await open();
+  expect(reviews).toHaveBeenCalledTimes(2);
+});
 
 it('replaces a failed initial load with an empty status after refresh', async () => {
   const { open, reviews } = setup();

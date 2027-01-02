@@ -213,7 +213,7 @@ it('creates a draft for an empty salon and flags only required fields and consen
   await press(fill(s.create, { name: salon.locationName }));
   expect(api.createSeller).toHaveBeenCalledWith('org', 'loc', 'Centre');
   expect(control(s.fields.legalName).value).toBe('');
-  await press(s.submit);
+  await press(s.submitForReview);
   expect(api.submitSellerProfile).not.toHaveBeenCalled();
   expectFieldError(s.fields.legalName, s.invalid);
   expect(control(s.fields.vatId)['aria-invalid']).toBe(false);
@@ -225,13 +225,50 @@ it('creates a draft for an empty salon and flags only required fields and consen
   expect(texts()).not.toContain('! ' + s.consent);
 });
 
+it('warns only while the registered business differs and saves contacts without review', async () => {
+  const api = await openSeller({
+    ...data,
+    countries: [...data.countries, { iso2: 'DE', name: 'Germany' }],
+  });
+  change(s.fields.registrationNumber, '98765');
+  expect(texts()).toContain(s.warning);
+  change(s.fields.registrationNumber, ' 123 ');
+  expect(texts()).not.toContain(s.warning);
+  change(s.fields.vatId, 'PL1234567890');
+  expect(texts()).toContain(s.warning);
+  change(s.fields.vatId, ' ');
+  expect(texts()).not.toContain(s.warning);
+  await press(s.fields.registrationCountry + ' · Poland');
+  await press('Germany');
+  expect(texts()).toContain(s.warning);
+  await press(s.fields.registrationCountry + ' · Germany');
+  await press('Poland');
+  change(s.fields.contactPhone, '+48555123456');
+  expect(texts()).not.toContain(s.warning);
+  await press('checkbox');
+  api.submitSellerProfile.mockResolvedValue({
+    ...data,
+    seller: { ...seller, version: 5 },
+    profile: { ...profile, contactPhone: '+48555123456' },
+  });
+  await press(s.submit);
+  expect(texts()).toContain(s.saved);
+  expect(texts()).not.toContain(s.sentForReview);
+  expect(texts()).not.toContain(s.warning);
+  expect(control(s.fields.contactPhone).value).toBe('+48555123456');
+});
+
 it('requires fresh consent, submits edits and displays the profile returned by the server', async () => {
   const api = await openSeller();
   expect(api.sellerProfile).toHaveBeenCalledWith('org', 'shop', expect.any(AbortSignal));
   expect(control(s.fields.contactEmail).value).toBe(profile.contactEmail);
-  expect(texts()).toContain(s.warning);
+  expect(texts()).not.toContain(s.warning);
+  change(s.fields.contactPhone, '+48555123456');
+  change(s.fields.contactEmail, 'contact@example.org');
+  expect(texts()).not.toContain(s.warning);
   change(s.fields.legalName, 'new studio');
-  await press(s.submit);
+  expect(texts()).toContain(s.warning);
+  await press(s.submitForReview);
   expect(api.submitSellerProfile).not.toHaveBeenCalled();
   await press('checkbox');
   api.submitSellerProfile.mockResolvedValue({
@@ -239,7 +276,7 @@ it('requires fresh consent, submits edits and displays the profile returned by t
     profile: { ...profile, legalName: 'New Studio' },
     seller: { ...data.seller, status: 'pending', version: 5 },
   });
-  await press(s.submit);
+  await press(s.submitForReview);
   expect(api.submitSellerProfile).toHaveBeenCalledWith(
     'org',
     'shop',
@@ -252,10 +289,10 @@ it('requires fresh consent, submits edits and displays the profile returned by t
     }),
   );
   expect(control(s.fields.legalName).value).toBe('New Studio');
-  expect(texts()).toContain(s.saved);
+  expect(texts()).toContain(s.sentForReview);
   expect(texts()).not.toContain(s.warning);
   expect(control('checkbox').accessibilityState?.checked).toBe(false);
-  expect(control(s.submit).disabled).toBe(true);
+  expect(control(s.submitForReview).disabled).toBe(true);
 });
 
 it('links server errors to individual inputs and clears only the edited one', async () => {

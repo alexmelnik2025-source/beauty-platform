@@ -82,6 +82,7 @@ export function visitConflicts(
         (!block.staffId || block.staffId === staffId) &&
         added.some((taken) => conflicts(block.start, block.end, taken)),
     ) ||
+    calendar.linkedBusy?.some((b) => b.staffId === staffId && conflicts(b.start, b.end)) ||
     calendar.timeOff?.some((off) => off.staffId === staffId && conflicts(off.start, off.end)) ||
     false
   );
@@ -256,6 +257,14 @@ export function gridItems(
         title: block.reason || blockLabel,
         kind: 'block',
         block,
+      });
+  }
+  for (const busy of calendar.linkedBusy ?? []) {
+    if (busy.staffId === staffId)
+      add(busy.start, busy.end, {
+        id: `linked-${busy.staffId}-${busy.start}-${busy.end}`,
+        title: blockLabel,
+        kind: 'busy',
       });
   }
   for (const off of calendar.timeOff ?? []) {

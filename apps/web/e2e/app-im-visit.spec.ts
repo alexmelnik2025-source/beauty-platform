@@ -16,7 +16,7 @@ const path = auditBase + '/appointments/im';
 const v = pl.visit;
 const gift = pl.vouchers;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const visitRow = (page: Page) => page.getByRole('button', { name: /Ewa · Strzyżenie$/ });
+const visitRow = (page: Page) => page.getByRole('button', { name: /Ewa · Strzyżenie( · .+)?$/ });
 
 let app: Awaited<ReturnType<typeof serveApp>>;
 test.use({ viewport: { width: 320, height: 844 }, isMobile: true, locale: 'pl-PL' });

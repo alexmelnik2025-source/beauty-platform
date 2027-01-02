@@ -233,7 +233,7 @@ describe('N23: the consent', () => {
     expect((await offer()).works).toHaveLength(1);
     const small = await open('?copy=small').buffer(true).expect(200);
     expect(await sharp(small.body).metadata()).toMatchObject({ width: 480, format: 'webp' });
-    expect(small.headers['cache-control']).toBe('public, max-age=300');
+    expect(small.headers['cache-control']).toBe('no-store');
 
     await answer(sent.work.id, false).expect(204);
     await nowhere();

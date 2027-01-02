@@ -61,6 +61,10 @@ const reviewsCache = new WeakMap<
   SalonChoice,
   Map<string, { value: SalonReviews; unansweredOnly: boolean; expires: number }>
 >();
+/** A review alert can arrive before the previous list expires. Keep unsent replies. */
+export function invalidateReviewPages(salon: SalonChoice) {
+  reviewsCache.delete(salon);
+}
 // Drafts survive leaving the screen. Keep their retry checks for the same salon session.
 const uncertainReplies = new WeakMap<SalonChoice, Set<string>>();
 const pendingReplies = new WeakMap<SalonChoice, Map<string, Promise<Review | undefined>>>();

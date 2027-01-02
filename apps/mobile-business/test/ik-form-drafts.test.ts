@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { draftKey } from '../src/draftScopes';
+import { reconcileNativeDrafts } from '../src/storage';
 import { restoreSalonDrafts } from '../src/formDrafts';
 
 const { platform, records, secure } = vi.hoisted(() => {
@@ -214,4 +216,40 @@ it('does not replace another tab’s edit when browser storage becomes available
   second.set('newVisit.note', '', 'Latest');
   salon.set('service.name', '', 'Cut');
   expect((await open()).get('newVisit.note')?.value).toBe('Latest');
+});
+
+it.each(['ios', 'android'])(
+  'finishes a pending write before discarding a revoked salon on %s',
+  async (os) => {
+    platform.OS = os;
+    const store = await open();
+    const wait = Promise.withResolvers<void>();
+    secure.setItemAsync.mockImplementationOnce(async (key, value) => {
+      await wait.promise;
+      records.set(key, value);
+    });
+    store.set('note', '', 'before');
+    await vi.waitFor(() => expect(secure.setItemAsync).toHaveBeenCalledOnce());
+    const erased = store.discard();
+    store.set('note', '', 'late');
+    expect(store.snapshot().size).toBe(0);
+    wait.resolve();
+    await erased;
+    expect((await open()).snapshot().size).toBe(0);
+  },
+);
+
+it.each(['ios', 'android'])('removes only the lost salon on cold start on %s', async (os) => {
+  platform.OS = os;
+  const first = draftKey('owner', 'org', 'main');
+  const second = draftKey('owner', 'other', 'main');
+  await reconcileNativeDrafts(draftKey('owner') + '.', [first, second]);
+  (await open()).set('note', '', 'private');
+  (await open('owner', 'main', 'other')).set('note', '', 'other salon');
+  (await open('another')).set('note', '', 'other account');
+  await vi.waitFor(() => expect(records.size).toBe(4));
+  await reconcileNativeDrafts(draftKey('owner') + '.', [second]);
+  expect((await open()).snapshot().size).toBe(0);
+  expect((await open('owner', 'main', 'other')).get('note')?.value).toBe('other salon');
+  expect((await open('another')).get('note')?.value).toBe('other account');
 });

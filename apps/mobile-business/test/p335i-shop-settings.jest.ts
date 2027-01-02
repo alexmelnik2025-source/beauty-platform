@@ -175,7 +175,7 @@ it('keeps edits and consent on a blank required field in the save response', asy
     ...data,
     profile: { ...profile, contactPhone: ' ' },
   });
-  const save = control(s.submit).onPress!;
+  const save = control(s.submitForReview).onPress!;
   await act(async () => {
     await Promise.all([save(), save()]);
   });
@@ -183,7 +183,7 @@ it('keeps edits and consent on a blank required field in the save response', asy
   expect(texts()).not.toContain(s.saved);
   expect(control(s.fields.legalName).value).toBe('New name');
   expect(control('checkbox').accessibilityState?.checked).toBe(true);
-  await press(s.submit);
+  await press(s.submitForReview);
   expect(texts()).toContain(s.saved);
 });
 

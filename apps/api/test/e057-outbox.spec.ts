@@ -20,7 +20,13 @@ it('keeps the 500th character intact when recording a retry', async () => {
     appointment: { findUnique: vi.fn().mockRejectedValue(new Error(prefix + '📩more')) },
     notificationOutbox: { update },
   };
-  const worker = new OutboxService(prisma as never, {} as never, {} as never, {} as never);
+  const worker = new OutboxService(
+    prisma as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
   expect(await worker.drain()).toBe(1);
   expect(update.mock.calls[0]?.[0].data.lastError).toBe(prefix + '📩');
 });

@@ -11,7 +11,17 @@ const orderLine = z.strictObject({
   quantity: z.number().int().min(1).max(999),
   currency: currency.optional(),
 });
-function orderLines<T extends typeof orderLine | typeof pickupLine>(line: T) {
+const shippingLine = orderLine.extend({
+  expectedPriceGrosze: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      'Unit price shown at checkout. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.',
+    ),
+});
+function orderLines<T extends typeof orderLine | typeof pickupLine | typeof shippingLine>(line: T) {
   return z
     .array(line)
     .min(1)
@@ -37,6 +47,15 @@ const orderInput = z.strictObject({
   items: orderLines(orderLine),
 });
 export const shippingInput = orderInput.extend({
+  items: orderLines(shippingLine),
+  expectedShippingGrosze: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      'Delivery fee shown after free shipping. A change returns 409 PRICE_CHANGED with oldPriceGrosze and newPriceGrosze in error.details.',
+    ),
   name: sendCodeSchema.shape.name,
   phone: sendCodeSchema.shape.phone,
   street: z.string().trim().min(1).max(200),

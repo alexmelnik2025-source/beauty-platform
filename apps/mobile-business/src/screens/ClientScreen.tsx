@@ -64,6 +64,7 @@ import {
   LoadingCards,
   Pressable,
 } from '../ui';
+import { MergeCards } from './MergeCards';
 import { ClientBonusSection } from './ClientBonusSection';
 import { ClientContactsFields, useClientLayout } from './ClientContactsFields';
 import { csvTools } from './csvTools';
@@ -203,6 +204,7 @@ type ClientScreenProps = {
   initialClient?: Pick<CustomerDetail, 'name' | 'version'>;
   reads?: Reads;
   onWrite?: () => void;
+  onMerged?: () => void;
   onErased?: () => void;
   onBack: () => void;
 };
@@ -669,6 +671,27 @@ function ClientCard(props: ClientScreenProps) {
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View style={styles.row}>{back}</View>
+      {salon.role !== 'staff' &&
+      client.phone &&
+      !client.anonymizedAt &&
+      !contacts &&
+      !editing &&
+      !busy ? (
+        <MergeCards
+          key={client.version}
+          api={api}
+          orgId={salon.orgId}
+          id={id}
+          locale={props.locale}
+          t={t}
+          onMerged={() => {
+            clearClientDrafts();
+            props.onWrite?.();
+            props.onMerged?.();
+            onBack();
+          }}
+        />
+      ) : null}
       <Card>
         <View style={[styles.identity, stacked && styles.stacked]}>
           <View style={styles.avatar}>
@@ -959,7 +982,7 @@ function ClientCard(props: ClientScreenProps) {
               value={note}
               onChangeText={setNote}
               multiline
-              maxLength={1000}
+              maxLength={Math.max(1000, client?.note?.length ?? 0)}
               style={[styles.input, styles.noteInput]}
             />
             <Text style={styles.small}>{c.tags}</Text>

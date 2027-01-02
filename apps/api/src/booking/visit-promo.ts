@@ -139,8 +139,8 @@ async function resolveReferral(
   lock: boolean,
 ) {
   const { organizationId } = visit.location;
-  const referral = await db.referralCode.findUnique({
-    where: { organizationId_code: { organizationId, code } },
+  const referral = await db.referralCode.findFirst({
+    where: { organizationId, OR: [{ code }, { aliases: { some: { code } } }] },
     select: { id: true, customerId: true, customer: { select: { phone: true } } },
   });
   const terms = referral ? await activeReferral(db, organizationId) : null;

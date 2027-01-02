@@ -59,7 +59,12 @@ function checkedRates(data: TeamRatesData, serviceOnly = false): TeamRatesData {
     )
       throw new ApiError(502, 'Invalid staff rates');
     ids.add(row.staffId);
-    if (row.ratePlan !== undefined && (!row.ratePlan || !validRatePlan(row.ratePlan)))
+    if (
+      row.ratePlan !== undefined &&
+      (!row.ratePlan ||
+        !validRatePlan(row.ratePlan) ||
+        row.commissionPercent !== row.ratePlan.steps[0]!.percent)
+    )
       throw new ApiError(502, 'Invalid commission steps');
   }
   return data;

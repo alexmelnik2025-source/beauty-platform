@@ -1,5 +1,7 @@
 'use client';
 
+import { MergeCards } from '@/components/MergeCards';
+
 import { DRINK_ICON, hasWishes, MOOD_ICON, visitDrinkLabel } from '@/components/wishes/wishes';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
@@ -86,6 +88,7 @@ export function AppointmentSheet({
   const moveAttempt = useRef<{ request: string; key: string } | null>(null);
   const [askOutside, setAskOutside] = useState(false);
   const [reason, setReason] = useState('');
+  const [cancelledBy, setCancelledBy] = useState<'salon' | 'customer'>('salon');
   /**
    * Task 695 (owner's rule: errors at the field): an empty date or time of "Nowy termin" and an
    * empty reason of "Odwołaj wizytę" are said under the field instead of the browser's bubble.
@@ -325,7 +328,14 @@ export function AppointmentSheet({
             {t.appointment.cancelOwnerOnly}
           </span>
         ) : (
-          <button type="button" className="btn btn--danger" onClick={() => setMode('cancel')}>
+          <button
+            type="button"
+            className="btn btn--danger"
+            onClick={() => {
+              setCancelledBy('salon');
+              setMode('cancel');
+            }}
+          >
             {t.appointment.cancelVisit}
           </button>
         )}
@@ -662,6 +672,16 @@ export function AppointmentSheet({
               ) : null}
             </section>
           ) : null}
+          {manager && !lookOnly && a.customer?.phone && !busy && mode === 'view' ? (
+            <MergeCards
+              key={session.orgId + a.customer.id}
+              id={a.customer.id}
+              onMerged={() => {
+                onChanged();
+                void load();
+              }}
+            />
+          ) : null}
           <dl className="kv">
             <dt>{t.appointment.client}</dt>
             <dd>
@@ -934,12 +954,28 @@ export function AppointmentSheet({
               () =>
                 api(`${base}/appointments/${a.id}/cancel`, {
                   method: 'POST',
-                  body: { version: a.version, reason },
+                  body: { version: a.version, reason, cancelledBy },
                 }),
               'cancel',
             );
           }}
         >
+          <fieldset disabled={busy}>
+            <legend>{t.appointment.cancelledBy}</legend>
+            <div className="row">
+              {(['salon', 'customer'] as const).map((by) => (
+                <label key={by}>
+                  <input
+                    type="radio"
+                    name="cancelledBy"
+                    checked={cancelledBy === by}
+                    onChange={() => setCancelledBy(by)}
+                  />
+                  {by === 'salon' ? t.appointment.bySalon : t.appointment.client}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <label className="field">
             <span>{t.appointment.cancelReason}</span>
             <textarea

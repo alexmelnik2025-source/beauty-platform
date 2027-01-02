@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PushService } from '../src/push/push.service';
 import { APP_CONFIG } from '../src/config/config';
 import { ClientPushService } from '../src/client-push/client-push.service';
 import { LOCK_SECONDS, OutboxService, SimulatedCrash } from '../src/booking/outbox.service';
@@ -9,6 +10,7 @@ import { addDays, localToday, zonedToInstant } from '../src/scheduling/time';
 import {
   createOrgWithLocation,
   createTestApp,
+  LOCATION,
   openPanel,
   resetState,
   signUp,
@@ -105,6 +107,7 @@ describe('E057 delivery under load', () => {
       ctx.mail,
       ctx.app.get(APP_CONFIG),
       ctx.app.get(ClientPushService),
+      ctx.app.get(PushService),
     );
 
   it('claims 2,000 messages once across three concurrent workers', async () => {
@@ -302,6 +305,94 @@ describe('failed emails: monitoring and manual retry', () => {
     expect(ctx.mail.lastTo('admin@example.com')?.subject).toContain('email queue');
     expect(await outbox.checkAlerts(now + 60_000)).toBe(false);
     expect(ctx.mail.allTo('admin@example.com')).toHaveLength(1);
+  });
+
+  it('does not grant platform alerts through salon permissions or a former membership', async () => {
+    const member = await signUp(ctx, 'team@example.com');
+    const { orgId } = await createOrgWithLocation(ctx, owner, 'Second salon');
+    const branch = await ctx
+      .http()
+      .post(`/v1/organizations/${orgId}/locations`)
+      .set(owner.auth)
+      .send({ ...LOCATION, name: 'Other branch' })
+      .expect(201);
+    const { id } = await ctx.prisma.membership.create({
+      data: {
+        userId: member.userId,
+        organizationId: orgId,
+        role: 'manager',
+        locations: { create: { locationId: branch.body.id } },
+      },
+    });
+    const push = ctx.app.get(PushService);
+    await push.subscribe(member.userId, {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/team',
+      keys: { p256dh: 'publicKey', auth: 'authData' },
+    });
+    await book(10);
+    await failCompletely();
+    const stats = await outbox.stats();
+    const check = async () => {
+      await ctx.http().get('/v1/admin/outbox').set(member.auth).expect(404);
+      await push.alertOutbox(stats);
+      expect(ctx.push.sent).toHaveLength(0);
+    };
+    await check();
+    for (const staffAccess of ['reception', 'specialist', 'specialist_pro'] as const) {
+      await ctx.prisma.membership.update({
+        where: { id },
+        data: {
+          role: 'staff',
+          staffAccess,
+          permissionOverrides: { manageSettings: staffAccess === 'specialist_pro' },
+        },
+      });
+      await check();
+    }
+    await ctx.prisma.membership.delete({ where: { id } });
+    await check();
+  });
+
+  it('pushes a stuck queue once to verified platform admins even when mail is down', async () => {
+    for (const user of [admin, owner]) {
+      await ctx
+        .http()
+        .post('/v1/me/push-subscriptions')
+        .set(user.auth)
+        .send({
+          endpoint: `https://fcm.googleapis.com/fcm/send/${user.userId}`,
+          keys: { p256dh: 'publicKey', auth: 'authData' },
+        })
+        .expect(204);
+    }
+    await book(10);
+    await ctx.prisma
+      .$executeRaw`UPDATE notification_outbox SET next_attempt_at = now() - interval '20 minutes'`;
+    const stats = await ctx.http().get('/v1/admin/outbox').set(admin.auth).expect(200);
+    expect(stats.body.problems).toEqual(['stuck']);
+    ctx.mail.failNext(1);
+    const now = Date.now() + 4 * 3600_000;
+    await Promise.all([outbox.checkAlerts(now), outbox.checkAlerts(now)]);
+    expect(ctx.push.sent).toEqual([
+      expect.objectContaining({
+        endpoint: `https://fcm.googleapis.com/fcm/send/${admin.userId}`,
+        url: '/pl/app/admin/outbox',
+        body: expect.stringContaining('20 min'),
+      }),
+    ]);
+    expect(JSON.stringify(ctx.push.sent)).not.toContain('@');
+    expect(ctx.clientPush.sent).toHaveLength(0);
+
+    ctx.push.failing.add(ctx.push.sent[0]!.endpoint);
+    expect(await outbox.checkAlerts(now + 3600_000)).toBe(true);
+    expect(ctx.mail.allTo(admin.email)).toHaveLength(1);
+    ctx.push.failing.clear();
+
+    await ctx.prisma.user.update({ where: { id: admin.userId }, data: { emailVerifiedAt: null } });
+    await ctx.http().get('/v1/admin/outbox').set(admin.auth).expect(404);
+    expect(await outbox.checkAlerts(now + 2 * 3600_000)).toBe(true);
+    expect(ctx.push.sent).toHaveLength(1);
+    expect(ctx.mail.allTo(admin.email)).toHaveLength(2);
   });
 
   it('a due email waiting too long counts as stuck', async () => {

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { channelOpen } from '../common/platform-access';
 import type { InvibConsent, PhotoCopyKind, Prisma } from '../generated/prisma/client';
 
 /** N23: a work may be shown: its client agrees, still has the account, and the salon let it. */
@@ -10,12 +11,15 @@ export const SHOWN_WORK = {
 
 /**
  * Photos anybody may see. Every public page reads photos through this: a photo from a visit is
- * nowhere to be found without the client's consent, and one the platform has hidden, nowhere.
+ * nowhere to be found without the client's consent, and one the platform has hidden or stopped,
+ * nowhere.
  */
 export const PUBLIC_PHOTO = {
   staged: false,
   hiddenAt: null,
   OR: [{ invib: null }, { invib: SHOWN_WORK }],
+  // N95: the platform has stopped the works of this salon; its other photos stay.
+  AND: [{ OR: [{ artistId: null }, { location: channelOpen('invib') }] }],
 } satisfies Prisma.PhotoWhereInput;
 
 export const WORK_STATES = [

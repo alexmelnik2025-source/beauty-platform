@@ -25,3 +25,15 @@ export const visitPhotoListSchema = responseSchema(
   }),
 );
 export type VisitPhotoListResponse = z.infer<typeof visitPhotoListSchema>;
+
+export const resultPhotoSchema = responseSchema(
+  'ResultPhoto',
+  visitPhotoSchema.extend({ label: z.enum(['before', 'after']) }),
+);
+export type ResultPhotoResponse = z.infer<typeof resultPhotoSchema>;
+
+export const resultPhotoListSchema = responseSchema(
+  'ResultPhotoList',
+  z.strictObject({ items: z.array(resultPhotoSchema) }),
+);
+export type ResultPhotoListResponse = z.infer<typeof resultPhotoListSchema>;

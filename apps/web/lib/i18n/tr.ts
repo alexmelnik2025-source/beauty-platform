@@ -226,6 +226,8 @@ export const tr: Dict = {
     resendCode: 'Kodu tekrar gönder',
     codeTooMany: 'Çok fazla yanlış kod girdiniz. Yeni bir kod gönderin.',
     usePassword: 'Şifreyle giriş yap',
+    resendVerification: 'Tekrar gönder',
+    verificationRequested: 'İsteğiniz alındı. Gelen kutunuzu kontrol edin.',
     confirmEmail: 'E-posta adresini doğrula',
     loginTitle: 'Salon paneli',
     loginLead: 'Takvim, müşteriler ve online randevu tek yerde.',
@@ -510,6 +512,7 @@ export const tr: Dict = {
     keep: 'Hayır, kalsın',
   },
   reviews: {
+    disabled: 'Salon yorumları kapattı',
     yours: 'Yorumunuz',
     ask: '{staff} ile ziyaretiniz nasıldı?',
     rating: 'Puan',

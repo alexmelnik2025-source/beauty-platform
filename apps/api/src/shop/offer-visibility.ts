@@ -1,3 +1,4 @@
+import { channelOpen } from '../common/platform-access';
 import { AppException } from '../common/app-exception';
 import { hashToken } from '../common/crypto';
 import { sameText } from '../common/same-text';
@@ -44,6 +45,7 @@ export function offerWhere(
     currency,
     location: {
       onlineBookingEnabled: true,
+      ...(channel === 'market' ? channelOpen('market') : {}),
       country,
       currency,
       ...(city ? { city: sameText(city) } : {}),

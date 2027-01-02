@@ -634,9 +634,14 @@ describe('inside one company', () => {
     `DELETE ${ORG}/members/{membershipId}`,
     `DELETE ${ORG}/staff-categories/{categoryId}`,
     `GET ${ORG}/audit-log`,
+    `GET ${LOC}/platform-access`,
+    `POST ${LOC}/platform-access/{stopId}/reply`,
     `GET ${ORG}/audit-log/customer-views`,
     `GET ${ORG}/customers/export.csv`,
     `GET ${ORG}/customers/{customerId}/export`,
+    // The evening report: a manager only after the owner's permission (daily report spec).
+    `GET ${LOC}/daily-report`,
+    `GET ${LOC}/daily-report/settings`,
     `GET ${LOC}/reports/day-net`,
     `GET ${LOC}/reports/sales-tax-settings`,
     `GET ${LOC}/reports/vat-settings`,
@@ -648,6 +653,7 @@ describe('inside one company', () => {
     `POST ${ORG}/locations`,
     `POST ${ORG}/sellers`,
     `POST ${ORG}/staff-categories`,
+    `PUT ${LOC}/daily-report/settings`,
     `PUT ${LOC}/gift-voucher-settings`,
     `PUT ${LOC}/invib/settings`,
     `PUT ${LOC}/reports/commissions/{staffId}`,
@@ -655,7 +661,14 @@ describe('inside one company', () => {
     `PUT ${LOC}/reports/vat-settings`,
   ];
   /** Refused to everybody while the salon does not settle shifts (settlement.spec.ts). */
-  const SWITCHED_OFF = [`PUT ${LOC}/reports/settlement`, `PUT ${LOC}/reports/settlement/reminder`];
+  const SWITCHED_OFF = [
+    `PUT ${LOC}/reports/settlement`,
+    `PUT ${LOC}/reports/settlement/reminder`,
+    // The specialist of this salon is its owner, whose work nobody ends (n08-leaving.spec.ts).
+    `GET ${LOC}/staff/{staffId}/leaving`,
+    `POST ${LOC}/staff/{staffId}/leaving`,
+    `POST ${LOC}/staff/{staffId}/leaving/appointments/{appointmentId}/transfer`,
+  ];
   /** The data is refused only after the rights were checked: 400 here is "may, but not this". */
   const LATER = [
     `GET ${LOC}/appointments/price`,
@@ -680,7 +693,7 @@ describe('inside one company', () => {
 
   it('the owner is refused nothing in any branch', async () => {
     const result = await answers(inCompany, there, salon.owner.auth);
-    expect(having(result, 403)).toEqual(SWITCHED_OFF);
+    expect(having(result, 403)).toEqual([...SWITCHED_OFF].sort());
     expect(having(result, 400).filter((key) => !LATER.includes(key))).toEqual([]);
     expect(having(result, 500)).toEqual([]);
   });

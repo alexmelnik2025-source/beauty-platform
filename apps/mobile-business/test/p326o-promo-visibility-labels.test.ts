@@ -5,8 +5,8 @@ import { promotionStaffCopy } from '../src/screens/promotionStaffCopy';
 
 const expected = {
   pl: {
-    everyone: 'Mistrzowie: wszyscy',
-    selected: (n: number) => `Mistrzowie: wybrano ${n}`,
+    everyone: 'Specjaliści: wszyscy',
+    selected: (n: number) => `Specjaliści: wybrano ${n}`,
     hidden: 'Ukryty',
     page: 'Na stronie salonu',
     shop: 'W Sklepie',

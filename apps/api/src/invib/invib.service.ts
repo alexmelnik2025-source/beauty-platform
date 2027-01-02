@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { ClientPushService } from '../client-push/client-push.service';
 import { invibConsentPushText } from '../client-push/client-push.texts';
 import { AppException, forbidden, notFound } from '../common/app-exception';
+import { channelOpen, openSql, publicationAllowed } from '../common/platform-access';
 import type { MembershipContext } from '../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { Prisma, type Locale } from '../generated/prisma/client';
@@ -40,7 +41,10 @@ const refused = () => conflict('CLIENT_REFUSED', 'The client did not agree: do n
 const AUTHOR = {
   active: true,
   services: { some: { service: { active: true } } },
-  location: { onlineBookingEnabled: true },
+  location: {
+    onlineBookingEnabled: true,
+    AND: [channelOpen('booking'), channelOpen('invib')],
+  },
 } satisfies Prisma.StaffMemberWhereInput;
 const PUBLIC_WORK = {
   ...SHOWN_WORK,
@@ -124,6 +128,7 @@ export class InvibService {
       await tx.$queryRaw`SELECT id FROM appointment WHERE id = ${appointmentId}::uuid FOR UPDATE`;
       const visit = await this.visit(m, userId, locationId, appointmentId, tx);
       this.addable(visit);
+      if (!(await publicationAllowed(tx, locationId, 'invib'))) throw forbidden();
       await tx.$queryRaw`SELECT id FROM staff_member WHERE id = ${visit.staffId}::uuid FOR UPDATE`;
       if (visit.invibWork?.photoId) {
         await tx.photo.delete({ where: { id: visit.invibWork.photoId } });
@@ -195,6 +200,7 @@ export class InvibService {
       await tx.$queryRaw`SELECT id FROM appointment WHERE id = ${appointmentId}::uuid FOR UPDATE`;
       const visit = await this.visit(m, userId, locationId, appointmentId, tx);
       if (visit.invibWork?.photoId && visit.invibWork.consent === 'asked') return null;
+      if (!(await publicationAllowed(tx, locationId, 'invib'))) throw forbidden();
       const work = this.draftOf(visit);
       const person = await this.account(visit, tx);
       if (!person) throw noAccount();
@@ -405,6 +411,7 @@ export class InvibService {
       FROM invib_work w
       JOIN photo p ON p.id = w.photo_id AND p.hidden_at IS NULL
       JOIN location l ON l.id = w.location_id AND l.online_booking_enabled
+        AND ${openSql('booking')} AND ${openSql('invib')}
       JOIN staff_member s ON s.id = w.staff_id AND s.active
       WHERE w.consent = 'given' AND w.approved_at IS NOT NULL AND w.person_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM staff_service x JOIN service v ON v.id = x.service_id AND v.active

@@ -233,4 +233,38 @@ describe('N24: a visit booked from a work in InVib', () => {
     }
     expect((await book('not an id')).status).toBe(400);
   });
+
+  it('a salon the platform has stopped has no works in InVib, no new ones, and no photo in the visits', async () => {
+    const work = await shown();
+    const second = await shown();
+    const draft = await visit();
+    await put(`${at(draft)}/photo`, nazar).expect(200);
+    const booked = await book(work.workId);
+    const feed = async () => (await ctx.http().get('/v1/public/invib').expect(200)).body.items;
+    expect(await feed()).toHaveLength(2);
+    const data = { locationId: salon.locationId, version: 1, stopped: true };
+    await ctx.prisma.platformAccess.create({ data: { ...data, channel: 'invib' } });
+
+    expect(await feed()).toEqual([]);
+    for (const { workId, photoId } of [work, second]) {
+      await ctx.http().get(`/v1/public/invib/${workId}`).expect(404);
+      await ctx.http().get(`/v1/public/photos/${photoId}`).expect(404);
+    }
+    expect(await seen(booked.id, nazar)).toEqual([]);
+    const later = await book(second.workId);
+    expect(later.status).toBe(200);
+    await put(`${at(await visit())}/photo`, nazar).expect(403);
+    await ask(draft).expect(403);
+
+    await ctx.prisma.platformAccess.updateMany({ data: { stopped: false } });
+    expect(await feed()).toHaveLength(2);
+    expect(await seen(booked.id, nazar)).toEqual([work.photoId]);
+    // It was not stored while the works were stopped.
+    expect(await seen(later.id, nazar)).toEqual([]);
+
+    // Without booking a work would lead nowhere.
+    await ctx.prisma.platformAccess.create({ data: { ...data, channel: 'booking' } });
+    expect(await feed()).toEqual([]);
+    await ctx.http().get(`/v1/public/invib/${work.workId}`).expect(404);
+  });
 });

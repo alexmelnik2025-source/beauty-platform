@@ -23,13 +23,9 @@ export const TOOK_PLACE_WHERE: Prisma.AppointmentWhereInput = {
   OR: [{ status: 'completed' }, { status: 'confirmed', approvalRequestedAt: null }],
 };
 
-/**
- * Task 609: reviews shown to clients and counted in public stars — only of visits that still
- * stand, and never the private ones. A review written after the visit and followed by "no-show" or a cancellation in the
- * salon's calendar stays in the salon's own list, but leaves the public page and the averages.
- */
+/** A later no-show does not erase an existing public review. It still blocks writing one. */
 export const PUBLIC_REVIEW_WHERE: Prisma.VisitReviewWhereInput = {
-  appointment: { status: { in: ['confirmed', 'completed'] } },
+  appointment: { status: { in: ['confirmed', 'completed', 'no_show'] } },
   // «Napisz tylko do salonu» (owner, 28.11.2026): private reviews are never public.
   private: false,
   // N97: hidden by the platform after a complaint.

@@ -55,7 +55,7 @@ const pictureQuery = z.object({
 });
 const CACHE = {
   year: 'public, max-age=31536000, immutable',
-  minutes: 'public, max-age=300',
+  fresh: 'no-store',
   none: 'private, no-store',
 } as const;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -284,8 +284,8 @@ export class PublicPhotosController {
   @ApiOperation({
     summary: 'A salon or staff photo',
     description:
-      'A new photo always gets a new link, so browsers may keep it for a year; works of ' +
-      'specialists only for minutes, because their client may take the consent back.',
+      'Works of specialists need a fresh access check every time: their client may take the ' +
+      'consent back and the platform may stop them. Other photo URLs are immutable.',
   })
   @ApiQuery({ name: 'copy', required: false, enum: ['small', 'before'] })
   @ApiQuery({ name: 'exp', required: false, type: String })

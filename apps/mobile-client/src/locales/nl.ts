@@ -509,6 +509,7 @@ export const nl: Dictionary = {
       'Laat een vriend de code met de camera scannen. De pagina van de salon gaat open en hij of zij kan zelf boeken.',
   },
   salonReviews: {
+    disabled: 'De salon heeft reviews uitgeschakeld',
     empty: 'Nog geen reviews',
     title: 'Reviews',
     summary: '★ {average} · reviews: {count}',

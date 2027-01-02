@@ -110,6 +110,8 @@ export const sl: Dict = {
     SMS_UNAVAILABLE: 'Kode po SMS-u trenutno niso na voljo. Izberite e-pošto.',
   },
   auth: {
+    resendVerification: 'Pošlji znova',
+    verificationRequested: 'Zahtevo smo prejeli. Preverite e-pošto.',
     confirmEmail: 'Potrdi e-poštni naslov',
     loginTitle: 'Nadzorna plošča salona',
     loginLead: 'Koledar, stranke in spletne rezervacije na enem mestu.',
@@ -423,6 +425,7 @@ export const sl: Dict = {
     keep: 'Ne, obdrži',
   },
   reviews: {
+    disabled: 'Salon je izklopil mnenja',
     yours: 'Vaše mnenje',
     ask: 'Kako ocenjujete termin? Izvajalec: {staff}',
     rating: 'Ocena',

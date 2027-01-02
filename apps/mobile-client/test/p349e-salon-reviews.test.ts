@@ -122,6 +122,10 @@ it('checks again for the first review when reopening an empty salon', async () =
   );
   expect(button(more)).toBeUndefined();
   await render('disabled');
+  expect([...mounted].find((p) => p.role === 'status')).toMatchObject({
+    children: pl.salonReviews.disabled,
+    'aria-live': 'polite',
+  });
   expect(texts()).not.toContain(pl.salonReviews.empty);
   await render('new');
   expect(read).toHaveBeenNthCalledWith(3, 'new', {});

@@ -32,6 +32,7 @@ import { pickupLabel } from './pickupWords';
 import { dayVisitLabel } from './screens/useDayList';
 import { timeIn, todayIn, type DayVisit } from './day';
 import { canRemoveBlock } from './blocks';
+import { calendarEdgeScroll } from './calendarEdgeScroll';
 import { CalendarGesture } from './CalendarGesture';
 import {
   BUFFER,
@@ -74,6 +75,10 @@ export type CalendarViewport = RefObject<ComponentRef<typeof ScrollView> | null>
 
 type Props = {
   detailed?: boolean;
+  onMoved?: (
+    before: Calendar['appointments'][number],
+    after: Calendar['appointments'][number],
+  ) => void;
   headers?: ReturnType<typeof useColumnHeaders>;
   dayVisits?: ReadonlyMap<string, DayVisit>;
   calendar: Calendar;
@@ -169,22 +174,22 @@ function CalendarColumns(props: Props) {
         : next,
     );
   }, []);
+  const horizontal = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollX = useRef(0);
+  const [edges] = useState(calendarEdgeScroll);
+  useLayoutEffect(() => edges.stop, [edges]);
   const lock = props.lock;
   const lockScroll = useCallback(
     (value: boolean) => {
       setLocked(value);
       if (!value) {
+        edges.stop();
         setEdit((current) => (current?.saving ? current : null));
         setSlot((current) => (current?.menu ? current : null));
       }
       lock(value);
     },
-    [lock],
-  );
-  const saveVisit = useCallback(
-    (visit: Calendar['appointments'][number]) =>
-      setSavedVisits((prev) => new Map(prev).set(visit.id, visit)),
-    [],
+    [lock, edges],
   );
   const saveBlock = useCallback(
     (block: TimeBlock) => setSavedBlocks((prev) => new Map(prev).set(block.id, block)),
@@ -220,23 +225,74 @@ function CalendarColumns(props: Props) {
   const headerHeight = Math.ceil((expanded ? 78 : 46) * Math.max(1, dimensions.fontScale));
   const focused = columns.find((c) => c.person.id === picked) ?? columns[0];
   const visible = props.detailed && focused ? [focused] : columns;
-  // The screen around the calendar renders often. Its handlers keep one identity here, so the
-  // columns draw again only when something in them changes.
-  const latest = useRef({ ...props, visible });
-  useLayoutEffect(() => {
-    latest.current = { ...props, visible };
-  });
-  const [handlers] = useState(() => ({
-    onAction: ((...args) => latest.current.onAction(...args)) as Props['onAction'],
-    onVisit: (id: string) => latest.current.onVisit(id),
-    refresh: () => latest.current.refresh(),
-    destination: (index: number) => latest.current.visible[index],
-  }));
   // A closed day still has a header row, with a zero-height time axis.
   const { begin, finish } = gridHours(visible) ?? { begin: 0, finish: 0 };
   const { fontScale } = dimensions;
   const scale = gridScale(fontScale, calendar.location.slotStepMinutes);
   const axis = Math.ceil(39 * Math.max(1, fontScale));
+  const available = width - axis;
+  // Allow for a full time range. On overflow, show the edge of the next column.
+  const minWidth = 80 * Math.max(1, fontScale);
+  const fit = Math.floor(available / minWidth);
+  const scrollingColumns = Math.min(3, Math.max(1, fit - 1)) + 0.5;
+  const columnWidth =
+    visible.length <= Math.min(4, fit)
+      ? available / Math.max(1, visible.length)
+      : Math.ceil(Math.max(minWidth, available / scrollingColumns));
+  const geometry = {
+    width: available,
+    columnWidth,
+    headerHeight,
+    trackHeight: (finish - begin) * scale,
+  };
+  // The screen around the calendar renders often. Its handlers keep one identity here, so the
+  // columns draw again only when something in them changes.
+  const latest = useRef({ ...props, visible, geometry });
+  useLayoutEffect(() => {
+    latest.current = { ...props, visible, geometry };
+  });
+  const [handlers] = useState(() => ({
+    onAction: ((...args) => latest.current.onAction(...args)) as Props['onAction'],
+    onVisit: (id: string) => latest.current.onVisit(id),
+    saveVisit: (
+      before: Calendar['appointments'][number],
+      after: Calendar['appointments'][number],
+    ) => {
+      setSavedVisits((prev) => new Map(prev).set(after.id, after));
+      latest.current.onMoved?.(before, after);
+    },
+    refresh: () => latest.current.refresh(),
+    destination: (index: number) => latest.current.visible[index],
+    trackMove: (
+      x: number,
+      y: number,
+      released: boolean,
+      draw: (dx: number, dy: number) => void,
+    ) => {
+      const { headers, visible } = latest.current;
+      if (!headers?.height.current || !horizontal.current || !headers.viewport.current)
+        return draw(0, 0);
+      const { width, columnWidth, headerHeight, trackHeight } = latest.current.geometry;
+      const top = headers.top.current + headerHeight;
+      edges.track(
+        {
+          x: scrollX.current,
+          y: headers.scroll.current,
+          width,
+          height: headers.height.current,
+          maxX: Math.max(0, visible.length * columnWidth - width),
+          maxY: Math.max(headers.scroll.current, top + trackHeight - headers.height.current),
+          headerHeight,
+          scrollX: (x) => horizontal.current?.scrollTo({ x, animated: false }),
+          scrollY: (y) => headers.viewport.current?.scrollTo({ y, animated: false }),
+        },
+        x,
+        top + y,
+        released,
+        draw,
+      );
+    },
+  }));
   const arrivals = calendar.pickupTimes?.filter(
     (iso) => todayIn(calendar.location.timezone, new Date(iso)) === date,
   );
@@ -266,15 +322,6 @@ function CalendarColumns(props: Props) {
         <Text style={{ color: colors.text }}>{t.day.nobodyWorks}</Text>
       </View>
     );
-  const available = width - axis;
-  // Allow for a full time range. On overflow, show the edge of the next column.
-  const minWidth = 80 * Math.max(1, fontScale);
-  const fit = Math.floor(available / minWidth);
-  const scrollingColumns = Math.min(3, Math.max(1, fit - 1)) + 0.5;
-  const columnWidth =
-    visible.length <= Math.min(4, fit)
-      ? available / visible.length
-      : Math.ceil(Math.max(minWidth, available / scrollingColumns));
   return (
     <View>
       {pickups}
@@ -305,6 +352,12 @@ function CalendarColumns(props: Props) {
         </View>
         <ScrollView
           testID="calendar-columns"
+          ref={horizontal}
+          onScroll={({ nativeEvent }) => {
+            scrollX.current = nativeEvent.contentOffset.x;
+          }}
+          scrollEventThrottle={16}
+          removeClippedSubviews={false}
           horizontal
           scrollEnabled={!locked}
           style={{ flex: 1 }}
@@ -364,7 +417,6 @@ function CalendarColumns(props: Props) {
                   // What may be moved and what is running now depend on the time.
                   minute={Math.floor(serverNow() / 60_000)}
                   calendar={calendar}
-                  saveVisit={saveVisit}
                   saveBlock={saveBlock}
                   lock={lockScroll}
                   person={person}
@@ -397,8 +449,14 @@ function CalendarColumns(props: Props) {
 }
 
 const StaffGrid = memo(function StaffGrid(
-  props: Omit<Props, 'detailed' | 'headers' | 'filter'> & {
+  props: Omit<Props, 'detailed' | 'headers' | 'filter' | 'onMoved'> & {
     minute: number;
+    trackMove: (
+      x: number,
+      y: number,
+      released: boolean,
+      draw: (dx: number, dy: number) => void,
+    ) => void;
     person: Calendar['staff'][number];
     column: number;
     columnWidth: number;
@@ -408,7 +466,7 @@ const StaffGrid = memo(function StaffGrid(
     /** The change of a card in this column; `saving` is for a change in any of them. */
     edit: GridEdit | null;
     saving: boolean;
-    saveVisit: (visit: Calendar['appointments'][number]) => void;
+    saveVisit: NonNullable<Props['onMoved']>;
     saveBlock: (block: TimeBlock) => void;
     lift: (edit: GridEdit | null) => void;
     slot: HeldSlot | null;
@@ -462,6 +520,11 @@ const StaffGrid = memo(function StaffGrid(
   const mayVisit = (staffId: string) =>
     mayInColumn(rights, props.mine, staffId, 'createOwnAppointments');
   const canVisit = mayVisit(person.id);
+  // On a read-only colleague's visit the API hides even a recorded payment as null.
+  const canSeePayment =
+    salon.role !== 'staff' ||
+    person.id === props.mine ||
+    !!rights?.permissions.manageAllAppointments;
   const mayBlock = (staffId: string) => canRemoveBlock({ staffId }, targets);
   const canBlock = mayBlock(person.id);
   async function act(action: CalendarAction, span: Span, block?: TimeBlock) {
@@ -634,26 +697,16 @@ const StaffGrid = memo(function StaffGrid(
         });
         props.saveBlock(block);
       } else if (item.visit) {
-        const { start, end, blockedUntil, staff, time, durationMinutes, version } =
-          await api.reschedule(
-            salon.orgId,
-            salon.locationId,
-            item.id,
-            item.visit.version,
-            resize ? item.visit.start : range.start,
-            resize ? (Date.parse(range.end) - Date.parse(item.visit.start)) / 60_000 : undefined,
-            staffId === person.id ? undefined : staffId,
-          );
-        props.saveVisit({
-          ...item.visit,
-          start,
-          end,
-          blockedUntil,
-          staff,
-          time,
-          durationMinutes,
-          version,
-        });
+        const updated = await api.reschedule(
+          salon.orgId,
+          salon.locationId,
+          item.id,
+          item.visit.version,
+          resize ? item.visit.start : range.start,
+          resize ? (Date.parse(range.end) - Date.parse(item.visit.start)) / 60_000 : undefined,
+          staffId === person.id ? undefined : staffId,
+        );
+        props.saveVisit(item.visit, updated);
       }
       saved = true;
       await props.refresh();
@@ -795,8 +848,15 @@ const StaffGrid = memo(function StaffGrid(
           (category === item.title ? category : category + ' · ' + item.title) + ' ' + label(span);
         const visit = item.visit;
         const dayVisit = props.dayVisits?.get(item.id);
-        const appearance = visit && calendarVisit(visit, t);
+        const appearance = visit && calendarVisit(visit, t, now, canSeePayment);
+        const marker = appearance?.marker;
+        const visitLabel = dayVisit
+          ? dayVisitLabel({ ...dayVisit, start: clock(span.start) }, t.day.walkIn)
+          : description;
         const current = appearance?.current;
+        // On marked cards, fit the name beside the start if two lines and the frame won't fit.
+        const singleLine = marker && itemHeight < 26 * fontScale + 4;
+        const clientName = visit?.customer?.name || t.day.walkIn;
         const showService = moving || itemHeight >= 40 * fontScale;
         const contentHeight = visit ? (appearance?.hint ? 52 : 40) : 26;
         const itemText = hidden ? null : (
@@ -809,7 +869,8 @@ const StaffGrid = memo(function StaffGrid(
               ]}
               numberOfLines={1}
             >
-              {itemWidth < 64 * fontScale
+              {marker && <Text style={styles.marker}>{marker.symbol} </Text>}
+              {singleLine || itemWidth < (marker ? 78 : 64) * fontScale
                 ? // A shared column has room for the start only. The spoken label keeps the rest.
                   clockText(clock(span.start))
                 : visit || active
@@ -818,16 +879,17 @@ const StaffGrid = memo(function StaffGrid(
                       ? ''
                       : clockText(clock(span.start)) + ' · ') +
                     (item.block && props.dayVisits ? t.day.blocked : item.title)}
+              {singleLine && ' · ' + clientName}
             </Text>
             {active && !visit && (
               <Text style={styles.itemText} numberOfLines={1}>
                 {item.title}
               </Text>
             )}
-            {visit && (
+            {visit && !singleLine && (
               <>
                 <Text numberOfLines={1} style={[styles.client, current && styles.light]}>
-                  {visit.customer?.name || t.day.walkIn}
+                  {clientName}
                 </Text>
                 {showService && (
                   <Text numberOfLines={1} style={[styles.itemText, current && styles.light]}>
@@ -871,16 +933,23 @@ const StaffGrid = memo(function StaffGrid(
             {!visit && <Hatching />}
             {item.kind === 'visit' || mayEditBlock || mayRemoveOff ? (
               <CalendarGesture
-                label={
-                  dayVisit
-                    ? dayVisitLabel({ ...dayVisit, start: clock(span.start) }, t.day.walkIn)
-                    : description
-                }
+                label={marker ? visitLabel + ' · ' + marker.label : visitLabel}
                 onLock={lock}
                 onCancel={() => cancelEdit(item)}
                 onTap={tap}
-                onDrag={(_, dy, end, x) => {
-                  if (editable) drag(item, false, dy, end, left + x);
+                onLift={
+                  editable && item.visit ? (x) => drag(item, false, 0, false, left + x) : undefined
+                }
+                onDrag={(y, dy, end, x) => {
+                  if (editable && item.visit && !writing.current && !props.saving) {
+                    props.trackMove(
+                      props.column * props.columnWidth + left + x,
+                      (item.start - begin) * scale + y + dy,
+                      end,
+                      (scrollX, scrollY) =>
+                        drag(item, false, dy + scrollY, end, left + x + scrollX),
+                    );
+                  } else if (editable) drag(item, false, dy, end, left + x);
                   // A day off or a cut block does not move, so a hold opens it like a tap.
                   else if (end && !item.visit && Math.abs(dy) <= 7) tap();
                 }}
@@ -1088,6 +1157,7 @@ const styles = themedStyles(() => ({
     backgroundColor: colors.blocked,
   },
   itemText: { color: colors.ink, fontSize: 10, lineHeight: 12, paddingHorizontal: 3 },
+  marker: { fontWeight: '800', fontSize: 12 },
   compactTime: { paddingHorizontal: 1 },
   client: {
     color: colors.ink,

@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONFIRMED_FOR_MS } from '../src/admin/platform-admin.guard';
 import { LOCALES } from '../src/auth/auth.schemas';
 import { noticeWords } from '../src/complaints/notice-words';
 import { registeredResponseSchema } from '../src/common/openapi';
@@ -331,6 +332,21 @@ describe('N97: a photo', () => {
     await ctx.http().get(own[0].url).expect(200);
     expect(await ctx.prisma.photo.count()).toBe(2);
     expect(nazar).toBeDefined();
+  });
+
+  it('a decision needs the second step made just now', async () => {
+    const row = await review();
+    await complain({ reviewId: row.id }).expect(204);
+    const [one] = await list();
+    await ctx.prisma.panelSession.updateMany({
+      data: { confirmedAt: new Date(Date.now() - CONFIRMED_FOR_MS - 1_000) },
+    });
+    for (const body of [HIDE, { hide: false }]) {
+      failed((await decide(one!, body).expect(403)).body, 'PANEL_CONFIRM');
+    }
+    expect((await list())[0]!.status).toBe('open');
+    await ctx.prisma.panelSession.updateMany({ data: { confirmedAt: new Date() } });
+    await decide(one!, HIDE).expect(200);
   });
 
   it('a letter that did not go out is sent by the same decision', async () => {

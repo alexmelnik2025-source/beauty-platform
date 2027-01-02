@@ -111,6 +111,8 @@ export const lv: Dict = {
     SMS_UNAVAILABLE: 'Kodi īsziņās pašlaik nav pieejami. Izvēlieties e-pastu.',
   },
   auth: {
+    resendVerification: 'Sūtīt vēlreiz',
+    verificationRequested: 'Pieprasījums saņemts. Pārbaudiet e-pastu.',
     confirmEmail: 'Apstiprināt e-pasta adresi',
     loginTitle: 'Salona vadības panelis',
     loginLead: 'Kalendārs, klienti un tiešsaistes rezervācijas vienuviet.',
@@ -426,6 +428,7 @@ export const lv: Dict = {
     keep: 'Nē, atstāt',
   },
   reviews: {
+    disabled: 'Salons ir izslēdzis atsauksmes',
     yours: 'Jūsu atsauksme',
     ask: 'Kā vērtējat vizīti? Speciālists: {staff}',
     rating: 'Vērtējums',

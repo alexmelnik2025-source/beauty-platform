@@ -1,9 +1,17 @@
-import type { Prisma } from '../../generated/prisma/client';
+import type { Prisma, Product } from '../../generated/prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { AppException } from '../../common/app-exception';
 import { storable } from '../../common/same-text';
 import { serializable } from '../../common/serializable';
-import { conflictReason, eanCards, gtinCodes, rememberEan, requestReview } from '../catalog-ean';
+import {
+  cardIdsByEan,
+  conflictReason,
+  eanCards,
+  gtinCodes,
+  rememberEan,
+  requestReview,
+  validGtin,
+} from '../catalog-ean';
 import { offerFields } from '../import-fields';
 import { clientShopOpened, productMarket } from '../country-settings';
 import { lockConnection } from './sync-runs';
@@ -31,11 +39,60 @@ export interface SellerProductInput {
 /**
  * The code on the package as the catalogue keeps it (digits of EAN-8/UPC/EAN-13/GTIN-14), also
  * from '590… or ="590…", as spreadsheets keep a leading zero. Only zeros = "no code".
+ * Keep invalid input (undefined) distinct from a missing code (null).
  */
-export const normalEan = (value: string | null): string | null => {
+export const normalEan = (value: string | null): string | null | undefined => {
   const digits = value?.replace(/[\s\-'="]+/g, '') ?? '';
-  return /^(\d{8}|\d{12,14})$/.test(digits) && !/^0+$/.test(digits) ? digits : null;
+  if (!value?.trim() || /^0+$/.test(digits)) return null;
+  return validGtin(digits) ? digits : undefined;
 };
+
+/** Two products of one catalogue or file stay two, even when the seller gave them one code. */
+const sourceOf = (ref: string) => /^(feed:|base:[^:]*:)/.exec(ref)?.[0] ?? ref;
+
+// Match the same active salon offers as the import, in bulk for the whole preview.
+export async function sellerPreview<T extends { ean: string | null }>(
+  db: Prisma.TransactionClient,
+  locationId: string,
+  rows: T[],
+  refOf: (row: T) => string,
+) {
+  const eans = rows.map((row) => normalEan(row.ean) ?? null);
+  const codes = eans.flatMap((code) => (code ? gtinCodes(code) : []));
+  const [offers, cardOf] = await Promise.all([
+    db.product.findMany({
+      where: {
+        locationId,
+        OR: [
+          { externalRef: { in: rows.map(refOf) } },
+          { status: 'active', barcode: { in: codes } },
+        ],
+      },
+      select: { id: true, externalRef: true, catalogProductId: true, barcode: true, status: true },
+    }),
+    cardIdsByEan(db, eans),
+  ]);
+  const byRef = new Map(offers.map((offer) => [offer.externalRef, offer]));
+  const byCode = new Map(
+    offers.filter((offer) => offer.status === 'active').map((offer) => [offer.barcode, offer]),
+  );
+  return (row: T) => {
+    const ean = normalEan(row.ean);
+    if (ean === undefined) return { ean: null, importedProductId: null, catalogProductId: null };
+    const mine =
+      byRef.get(refOf(row)) ??
+      (ean
+        ? gtinCodes(ean)
+            .map((code) => byCode.get(code))
+            .find((offer) => offer && !offer.externalRef?.startsWith(sourceOf(refOf(row))))
+        : null);
+    return {
+      ean,
+      importedProductId: mine?.id ?? null,
+      catalogProductId: mine?.catalogProductId ?? cardOf(ean),
+    };
+  };
+}
 
 export const cut = (value: string, max: number) => storable(value.trim().slice(0, max)).trim();
 
@@ -75,6 +132,39 @@ export async function sellerMarket(
   return market;
 }
 
+// A new name alone must not freeze an already linked offer. Check the barcode as well
+// as the card: two variants of the same card can have different codes.
+export async function reviewBaseProduct(
+  tx: Prisma.TransactionClient,
+  locationId: string,
+  userId: string | null,
+  existing: Product | null,
+  matches: Awaited<ReturnType<typeof eanCards>>,
+  input: Pick<SellerProductInput, 'externalRef' | 'ean' | 'name'> & { description?: string | null },
+) {
+  const { ean, externalRef } = input;
+  if (!ean) return null;
+  const reason = await conflictReason(tx, matches, input, existing?.catalogProductId);
+  if (!reason) return null;
+  const decision = await requestReview(tx, locationId, userId, ean, reason, matches, {
+    source: 'Base',
+    key: externalRef,
+    name: cut(input.name, 120),
+    // Both renewal and re-import must submit the same evidence for a rename.
+    ...(reason !== 'name' && input.description !== undefined
+      ? { description: input.description }
+      : {}),
+  });
+  if (decision === 'approved') return null;
+  return reason === 'name' &&
+    existing?.externalRef === externalRef &&
+    existing.catalogProductId &&
+    existing.barcode &&
+    gtinCodes(ean).includes(existing.barcode)
+    ? 'rename'
+    : 'blocked';
+}
+
 /**
  * One imported product becomes (or renews) the salon's product: the product imported before
  * from the same place, or the salon's own product with the same code, or a new one; joined to
@@ -84,7 +174,7 @@ export async function upsertSellerProduct(
   prisma: PrismaService,
   userId: string,
   locationId: string,
-  p: SellerProductInput,
+  input: SellerProductInput,
   base?: { integrationId: string; stockBefore: ReadonlyMap<string, number | null> },
 ): Promise<
   | 'CATALOG_REVIEW'
@@ -94,16 +184,27 @@ export async function upsertSellerProduct(
       catalogProductId: string;
     }
 > {
+  const ean = normalEan(input.ean);
+  if (ean === undefined) throw new AppException(400, 'INVALID_EAN', 'Invalid GTIN');
+  const p = { ...input, ean };
   // Another import may make the same card or product at this moment: the next try finds it.
   return serializable(prisma, async (tx) => {
     if (base) await lockConnection(tx, base.integrationId);
     const codes = p.ean ? gtinCodes(p.ean) : [];
-    // The same product imported before, or the salon's own product with the same code.
+    // A different source can already own this barcode in the same salon.
     const existing =
       (await tx.product.findFirst({ where: { locationId, externalRef: p.externalRef } })) ??
       (p.ean
         ? await tx.product.findFirst({
-            where: { locationId, barcode: { in: codes }, externalRef: null, status: 'active' },
+            where: {
+              locationId,
+              barcode: { in: codes },
+              status: 'active',
+              OR: [
+                { externalRef: null },
+                { NOT: { externalRef: { startsWith: sourceOf(p.externalRef) } } },
+              ],
+            },
           })
         : null);
     const managed = await offerFields(tx, existing);
@@ -111,21 +212,17 @@ export async function upsertSellerProduct(
       throw new AppException(409, 'CARD_UNLINKED', 'The salon removed this catalogue link');
     const matches = p.ean ? await eanCards(tx, p.ean) : [];
     const found = matches[0];
-    if (p.ean && p.source === 'Base') {
-      const reason = await conflictReason(tx, matches, p, existing?.catalogProductId);
-      if (reason) {
-        const decision = await requestReview(tx, locationId, userId, p.ean, reason, matches, {
-          source: 'Base',
-          key: p.externalRef,
-          name: p.name,
-          description: p.description,
-        });
-        if (decision !== 'approved') return 'CATALOG_REVIEW' as const;
-      }
-    }
+    const review =
+      p.source === 'Base'
+        ? await reviewBaseProduct(tx, locationId, userId, existing, matches, p)
+        : null;
+    if (review === 'blocked') return 'CATALOG_REVIEW' as const;
     const market = await sellerMarket(tx, locationId, existing, p.currency);
-    // Another imported product of this salon already carries the code: this one goes without it.
-    const code = found?.matchedEan ?? p.ean;
+    // Keep an existing spelling of the GTIN and never take a reserved barcode.
+    const code =
+      existing?.barcode && codes.includes(existing.barcode)
+        ? existing.barcode
+        : (found?.matchedEan ?? p.ean);
     const barcodeFree =
       code &&
       !(await tx.product.findFirst({
@@ -161,7 +258,12 @@ export async function upsertSellerProduct(
       }
     }
 
-    if (p.ean && p.source === 'Base' && (!found || found.createdByLocationId === locationId))
+    if (
+      !review &&
+      p.ean &&
+      p.source === 'Base' &&
+      (!found || found.createdByLocationId === locationId)
+    )
       await rememberEan(tx, catalogProductId, found?.matchedEan ?? p.ean, p);
     // A repeat import must not undo movements committed during the Base request.
     const stockChanged =
@@ -170,18 +272,19 @@ export async function upsertSellerProduct(
       base.stockBefore.has(existing.id) &&
       existing.stockQuantity !== base.stockBefore.get(existing.id);
     const data = {
-      name: p.name,
+      name: review === 'rename' && existing ? existing.name : p.name,
       priceGrosze: p.priceGrosze,
       stockQuantity: stockChanged ? existing.stockQuantity : p.stockQuantity,
       barcode,
-      externalRef: p.externalRef,
+      // Orders and scheduled stock updates rely on the Base reference.
+      externalRef: p.source === 'Base' ? p.externalRef : (existing?.externalRef ?? p.externalRef),
       catalogProductId,
       inSalonShop: p.inSalonShop || !!existing?.inSalonShop,
       inMarketplace:
         (p.online && (await clientShopOpened(tx, market.country))) || !!existing?.inMarketplace,
     } satisfies Prisma.ProductUncheckedUpdateInput;
     if (existing) {
-      const changes = { ...managed.forProduct(data), externalRef: p.externalRef };
+      const changes = { ...managed.forProduct(data), externalRef: data.externalRef };
       // Even an identical UPDATE changes updatedAt and can exhaust another import's retries.
       // Compare the actual patch, including promotion prices and locally managed fields.
       if (
@@ -215,7 +318,12 @@ export async function upsertSellerProduct(
 }
 
 /** Errors about one product only: the import skips it (nothing of it is written) and goes on. */
-export const PRODUCT_CONFLICTS = ['CARD_UNLINKED', 'CATALOG_REVIEW', 'OTHER_MARKET'] as const;
+export const PRODUCT_CONFLICTS = [
+  'INVALID_EAN',
+  'CARD_UNLINKED',
+  'CATALOG_REVIEW',
+  'OTHER_MARKET',
+] as const;
 
 /** Why this product was refused; any other error stops the import. */
 export function productConflict(error: unknown): (typeof PRODUCT_CONFLICTS)[number] {

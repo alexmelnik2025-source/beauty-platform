@@ -1,8 +1,7 @@
 import dns from 'node:dns';
 import net from 'node:net';
 import { aborted } from 'node:util';
-import sharp from 'sharp';
-import { MAX_PHOTO_BYTES, detectImageType } from '../../scheduling/photos.service';
+import { MAX_PHOTO_BYTES, detectImageType, preparePhoto } from '../../scheduling/photos.service';
 import type { PrismaService } from '../../prisma/prisma.service';
 
 /**
@@ -121,9 +120,7 @@ export async function fetchProductImage(
       const bytes = Buffer.concat(chunks);
       const type = detectImageType(bytes);
       if (!type) return null;
-      // A valid header alone does not mean the picture can be displayed.
-      await sharp(bytes, { limitInputPixels: 40_000_000 }).resize(1, 1).raw().toBuffer();
-      return { bytes, type };
+      return await preparePhoto({ bytes, type }, { limit });
     }
     return null;
   } catch {

@@ -18,6 +18,7 @@ import {
 import { ClientMarketContext, useClientMarket } from '../src/clientMarket';
 import { formatPrice } from '../src/format';
 import { DICTIONARIES, fill } from '../src/i18n';
+import { basketWords } from '../src/locales/basketWords';
 import { basketParts } from '../src/locales/basketParts';
 import { addressWords } from '../src/locales/marketAddress';
 import { shippingSummary } from '../src/locales/shippingSummary';
@@ -167,6 +168,38 @@ it('updates the displayed courier fee and total across the last grosz before fre
   expect(texts.has(total(6249))).toBe(false);
 });
 
+it('sends the displayed unit price and free fee, showing both changes without resubmitting', async () => {
+  const last = { ...address, name: 'Anna' } as ShippingOrder;
+  vi.spyOn(api, 'shippingOrders').mockResolvedValue({ orders: [last] });
+  const post = vi.spyOn(api, 'orderDelivery').mockRejectedValue(
+    new ApiError(409, '', 'PRICE_CHANGED', [
+      {
+        path: 'items.0.expectedPriceGrosze',
+        name: 'Serum',
+        oldPriceGrosze: 5000,
+        newPriceGrosze: 4999,
+      },
+      { path: 'expectedShippingGrosze', oldPriceGrosze: 0, newPriceGrosze: 1250 },
+    ]),
+  );
+  await renderProduct(5000);
+  await press(t.shipping.submit, true);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0]![1]).toMatchObject({
+    expectedShippingGrosze: 0,
+    items: [{ productId: 'sku', quantity: 1, expectedPriceGrosze: 5000 }],
+  });
+  const change = (a: number, b: number) =>
+    fill(basketWords.pl.priceChanged, {
+      before: formatPrice(a, 'PLN', 'pl'),
+      now: formatPrice(b, 'PLN', 'pl'),
+    });
+  expect(
+    texts.has('Serum · ' + change(5000, 4999) + '\n' + words.delivery + ' · ' + change(0, 1250)),
+  ).toBe(true);
+  expect(texts.has(t.shipping.done)).toBe(false);
+});
+
 async function openBasket() {
   const last = { ...address, postalCode: '', name: 'Anna' } as ShippingOrder;
   vi.spyOn(api, 'shippingOrders').mockResolvedValue({ orders: [last] });
@@ -183,7 +216,15 @@ async function openBasket() {
         soldOut: false,
         confirm,
         onDone,
-        order: { offer, items, checkoutItems: items, subtotal: 4999, fee: 1250, courier: true },
+        order: {
+          offer,
+          items,
+          checkoutItems: items,
+          deliveryItems: items.map((item) => ({ ...item, expectedPriceGrosze: offer.priceGrosze })),
+          subtotal: 4999,
+          fee: 1250,
+          courier: true,
+        },
       },
     });
   }
@@ -234,7 +275,12 @@ it('locks the pending basket and reuses the same key and trimmed address on an u
   expect(inputs.get(t.shipping.postalCode)).toMatchObject({ editable: true, value: ' 00-001 ' });
   await press(t.retry, true);
   expect(post).toHaveBeenCalledTimes(2);
-  expect(post.mock.calls[0]![1]).toMatchObject({ ...address, country: 'PL' });
+  expect(post.mock.calls[0]![1]).toMatchObject({
+    ...address,
+    country: 'PL',
+    expectedShippingGrosze: 1250,
+    items: [{ productId: 'sku', quantity: 1, expectedPriceGrosze: 4999 }],
+  });
   expect(post.mock.calls[0]![2]).toBeTruthy();
   expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
   expect(onDone).toHaveBeenCalledExactlyOnceWith(result);

@@ -120,12 +120,16 @@ test('a late visit list cannot replace pickup at the existing visit after retry'
   await page.goto(app.url);
   await page.getByRole('tab', { name: pl.navigation.market, exact: true }).click();
   await expect(page.getByRole('button', { name: /^Olejek,/ })).toBeVisible();
+  // The Market card asks for the visits too: only the reads of the salon's page are held below.
+  await page.route(upcoming, (r) => r.fulfill({ json: { items: [] } }));
+  await page.clock.install();
+  const cardRead = page.waitForResponse(upcoming);
+  await page.getByRole('button', { name: /^Olejek,/ }).click();
+  await cardRead;
   const reads: Route[] = [];
   await page.route(upcoming, (route) => {
     reads.push(route);
   });
-  await page.clock.install();
-  await page.getByRole('button', { name: /^Olejek,/ }).click();
   await mockMarketSalon(page, salon);
   await openSalonProductFromMarket(page, salon.name, /^Olejek,/);
   await expect.poll(() => reads.length).toBe(1);

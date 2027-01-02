@@ -1,3 +1,4 @@
+import { openSql } from '../common/platform-access';
 import { Injectable } from '@nestjs/common';
 import { likeText } from '../common/same-text';
 import { Prisma } from '../generated/prisma/client';
@@ -78,7 +79,7 @@ export class SuggestionsService {
     const name = Prisma.sql`' ' || ${plainSql(Prisma.sql`sm.display_name`)}`;
     const ids = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT sm.id::text FROM staff_member sm JOIN location l ON l.id = sm.location_id
-      WHERE sm.active AND l.online_booking_enabled AND EXISTS (
+      WHERE sm.active AND l.online_booking_enabled AND ${openSql('booking')} AND EXISTS (
         SELECT 1 FROM staff_service ss JOIN service s ON s.id = ss.service_id
         WHERE ss.staff_id = sm.id AND s.active)
       AND ${Prisma.join(
@@ -121,7 +122,7 @@ export class SuggestionsService {
       SELECT id::text FROM (
         SELECT l.id, l.name, ' ' || ${plainSql(Prisma.sql`l.name`)} AS plain_name,
           ' ' || ${plainSql(Prisma.sql`l.name || ' ' || l.city || ' ' || l.address_line`)} AS whole
-        FROM location l WHERE l.online_booking_enabled
+        FROM location l WHERE l.online_booking_enabled AND ${openSql('booking')}
       ) l WHERE ${has(Prisma.sql`whole`, ' AND ')} AND (${has(Prisma.sql`plain_name`, ' OR ')})
       ORDER BY plain_name NOT LIKE ${` ${likeText(words.join(' '))}%`}, length(name), name, id
       LIMIT ${SHOWN}`;

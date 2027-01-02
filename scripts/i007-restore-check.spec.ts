@@ -1,7 +1,15 @@
 // node --test scripts/i007-restore-check.spec.ts (Docker Compose, PostgreSQL 17)
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -78,6 +86,24 @@ services:
       const result = check();
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /Restored:\s+salons=1 customers=2 appointments=3/);
+    });
+
+    await t.test('reports only the latest successful dump after the panel migration', () => {
+      query(
+        readFileSync(
+          join(
+            import.meta.dirname,
+            '../apps/api/prisma/migrations/20270103196000_panel_backup/migration.sql',
+          ),
+          'utf8',
+        ),
+      );
+      run('./scripts/backup.sh');
+      const first = query('SELECT completed_at FROM backup_status');
+      assert.ok(first);
+      run('./scripts/backup.sh');
+      assert.equal(query('SELECT count(*) FROM backup_status'), '1');
+      assert.ok(query('SELECT completed_at FROM backup_status') > first);
     });
 
     query('INSERT INTO appointment VALUES (4)');

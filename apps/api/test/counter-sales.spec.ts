@@ -407,8 +407,9 @@ describe('a specialist sells', () => {
 
   it('must work in the salon now', async () => {
     await ctx.prisma.staffMember.update({ where: { id: olaId }, data: { active: false } });
-    await sell({ items: [item(oil)], paymentMethod: 'cash' }, ola).expect(403);
-    await ctx.http().get(`${base}/counter-sales/products`).set(ola.auth).expect(403);
+    // A switched-off specialist has no access to the salon at all, as if it did not exist.
+    await sell({ items: [item(oil)], paymentMethod: 'cash' }, ola).expect(404);
+    await ctx.http().get(`${base}/counter-sales/products`).set(ola.auth).expect(404);
   });
 
   it('gets only their own clients of today, without contacts', async () => {

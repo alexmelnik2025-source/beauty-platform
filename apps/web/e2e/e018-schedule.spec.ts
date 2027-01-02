@@ -305,3 +305,98 @@ for (const lost of [false, true]) {
     ]);
   });
 }
+
+for (const weekly of [true, false]) {
+  test(
+    'N29 reviews and confirms only the proposed ' + (weekly ? 'week' : 'special day'),
+    async ({ page }) => {
+      await team(page);
+      await page.addStyleTag({ content: 'html {font-size:200% !important}' });
+      const calls: unknown[] = [];
+      const id = '00000000-0000-4000-8000-000000000001';
+      const confirmHours = 'a'.repeat(64);
+      await page.route(weekly ? '**/working-hours' : '**/overrides/*', (route) => {
+        if (route.request().method() !== 'PUT') return route.fallback();
+        const body = route.request().postDataJSON();
+        calls.push(body);
+        if (body.confirmHours === confirmHours) return route.fulfill({ json: {} });
+        return route.fulfill({
+          status: 409,
+          json: {
+            error: { code: 'APPOINTMENTS_IN_THE_WAY' },
+            confirmHours,
+            affectedCount: 1,
+            affectedVisits: [
+              { id, startAt: '2026-12-28T08:00:00Z', endAt: '2026-12-28T08:45:00Z' },
+            ],
+          },
+        });
+      });
+      const field = page.locator(weekly ? '#hours-0-0-start' : 'input[name=date]');
+      const value = weekly ? '10:00' : '2026-12-28';
+      await field.fill(value);
+      const save = page.getByRole('button', {
+        name: weekly ? 'Zapisz' : 'Zapisz dzień specjalny',
+        exact: true,
+      });
+      await save.click();
+      const dialog = page.getByRole('dialog', { name: 'Wizyty poza nowymi godzinami pracy (1)' });
+      await expect(
+        dialog.getByRole('link', { name: /Otwórz wizytę, 2026-12-28 · 09:00–09:45/ }),
+      ).toHaveAttribute('href', '/pl/app/calendar?date=2026-12-28&visit=' + id);
+      expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await dialog.getByRole('button', { name: 'Anuluj' }).click();
+      await expect(field).toHaveValue(value);
+      expect(calls).toHaveLength(1);
+      await save.click();
+      await dialog.getByRole('button', { name: 'Zapisz grafik bez zmiany wizyt' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(() => calls.length).toBe(3);
+      expect(calls[1]).toEqual(calls[0]);
+      expect(calls[2]).toEqual({ ...(calls[0] as object), confirmHours });
+    },
+  );
+}
+
+test('N29 restoring ordinary hours requires agreement even without visit details', async ({
+  page,
+}) => {
+  await team(page, false);
+  const date = '2026-12-28';
+  const confirmHours = 'e'.repeat(64);
+  const attempts: (string | null)[] = [];
+  await page.route('**/working-hours', (route) =>
+    route.fulfill({
+      json: {
+        weekly: nine,
+        overrides:
+          attempts.length === 2 ? [] : [{ date, intervals: [{ start: '10:00', end: '19:00' }] }],
+      },
+    }),
+  );
+  await page.locator('input[name=date]').fill(date);
+  await page.getByText('Zapisz dzień specjalny', { exact: true }).click();
+  await page.route('**/overrides/**', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    const confirmation = new URL(route.request().url()).searchParams.get('confirmHours');
+    attempts.push(confirmation);
+    return confirmation === confirmHours
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({
+          status: 409,
+          json: { error: { code: 'APPOINTMENTS_IN_THE_WAY' }, confirmHours },
+        });
+  });
+  const remove = page.getByRole('button', { name: /Usuń: .*28/ });
+  await remove.click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Wizyty poza nowymi godzinami pracy',
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('link')).toHaveCount(0);
+  expect(attempts).toEqual([null]);
+  await dialog.getByRole('button', { name: 'Zapisz grafik bez zmiany wizyt' }).click();
+  await expect(page.getByText('Przywrócono zwykłe godziny tego dnia.')).toBeVisible();
+  expect(attempts).toEqual([null, confirmHours]);
+});

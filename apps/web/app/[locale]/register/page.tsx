@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AuthPage } from '@/components/AuthPage';
 import { ErrorBox, FieldError } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
@@ -56,7 +56,7 @@ export default function RegisterPage() {
     setProblems({});
     try {
       await api('/v1/auth/register', { method: 'POST', auth: false, body: { ...form, locale } });
-      setSentTo(form.email);
+      setSentTo(form.email.trim());
     } catch (err) {
       const fields = fieldsOf(err);
       if (fields.length > 0)
@@ -89,6 +89,7 @@ export default function RegisterPage() {
       <AuthPage query={loginQuery()}>
         <h1>{t.auth.checkEmailTitle}</h1>
         <p>{fill(t.auth.checkEmail, { email: sentTo })}</p>
+        <ResendVerification email={sentTo} />
       </AuthPage>
     );
   }
@@ -147,5 +148,65 @@ export default function RegisterPage() {
         {t.auth.haveAccount} <Link href={`/${locale}/login${loginQuery()}`}>{t.auth.signIn}</Link>
       </p>
     </AuthPage>
+  );
+}
+
+const RESEND_SECONDS = 60;
+
+function ResendVerification({ email }: { email: string }) {
+  const { t, locale } = useI18n();
+  const [seconds, setSeconds] = useState(RESEND_SECONDS);
+  const [busy, setBusy] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [error, setError] = useState('');
+
+  // Use elapsed time even when the browser throttles timers in a background tab.
+  const waiting = seconds > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const until = Date.now() + RESEND_SECONDS * 1000;
+    const timer = window.setInterval(() => {
+      setSeconds(Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [waiting]);
+
+  async function resend() {
+    if (busy || waiting) return;
+    setBusy(true);
+    setError('');
+    setRequested(false);
+    try {
+      await api('/v1/auth/resend-verification', {
+        method: 'POST',
+        auth: false,
+        body: { email, locale },
+      });
+      setRequested(true);
+    } catch (err) {
+      setError(errorText(t, err));
+    } finally {
+      // A lost response can still mean the server sent a message.
+      setSeconds(RESEND_SECONDS);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <button
+        type="button"
+        className="btn btn--block"
+        onClick={() => void resend()}
+        disabled={busy || waiting}
+        aria-busy={busy}
+        aria-describedby={error ? 'resend-error' : undefined}
+      >
+        {t.auth.resendVerification}
+        {waiting && ` (${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')})`}
+      </button>
+      {requested && <p role="status">{t.auth.verificationRequested}</p>}
+      <FieldError id="resend-error" text={error} />
+    </div>
   );
 }

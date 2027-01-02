@@ -112,6 +112,8 @@ export const ro: Dict = {
     SMS_UNAVAILABLE: 'Codurile prin SMS nu sunt disponibile momentan. Alegeți e-mailul.',
   },
   auth: {
+    resendVerification: 'Trimite din nou',
+    verificationRequested: 'Am primit cererea. Verificați-vă e-mailul.',
     confirmEmail: 'Confirmă adresa de e-mail',
     loginTitle: 'Panoul salonului',
     loginLead: 'Calendar, clienți și programări online într-un singur loc.',
@@ -427,6 +429,7 @@ export const ro: Dict = {
     keep: 'Nu, o păstrez',
   },
   reviews: {
+    disabled: 'Salonul a dezactivat recenziile',
     yours: 'Recenzia dvs.',
     ask: 'Cum a fost programarea la {staff}?',
     rating: 'Notă',

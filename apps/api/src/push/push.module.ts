@@ -1,9 +1,10 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config';
 import { PushController } from './push.controller';
 import { PushService } from './push.service';
 import { DisabledPushSender, MemoryPushSender, PushSender, WebPushSender } from './push.sender';
 
+@Global()
 @Module({
   controllers: [PushController],
   providers: [

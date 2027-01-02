@@ -101,7 +101,8 @@ it('reports December without reloading every returning client visit or every old
       lastSoldOn: '2025-11-01',
     });
   }
-  // Previously 67, including two extra visit histories and the sales history.
+  // Previously 67, including two extra visit histories and the sales history. One more since the
+  // months keep the percent on products they had: the history of those percents, read once.
   expect(queries).toBeGreaterThan(0);
-  expect(queries).toBeLessThanOrEqual(61);
+  expect(queries).toBeLessThanOrEqual(62);
 }, 60000);

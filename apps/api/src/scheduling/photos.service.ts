@@ -1,3 +1,4 @@
+import { publicationAllowed } from '../common/platform-access';
 import sharp from 'sharp';
 import { ownWork, ownWorkFields } from './profile-photos.schemas';
 import { isSigned, photoLink, PUBLIC_PHOTO } from '../invib/visible';
@@ -106,51 +107,76 @@ export async function readImageBody(
   return { bytes, type };
 }
 
-/** Catalog cards keep the original bytes. Decode before replacing the current picture. */
-export async function readOriginalPhoto(req: Request) {
-  const photo = await readImageBody(req);
-  try {
-    await sharp(photo.bytes, { limitInputPixels: 40_000_000 }).resize(1, 1).raw().toBuffer();
-  } catch {
-    throw unsupported();
+// Sharp's metadata() omits some fields (e.g. JPEG comments). Only pass through
+// simple images with no metadata blocks, so clean thumbnails avoid a lossy encode.
+function hasOnlyImageData(bytes: Buffer, type: string): boolean {
+  if (type === 'image/jpeg') {
+    // APP0–APP15, COM, or data after the end-of-image marker.
+    return (
+      !/\xff[\xe0-\xef\xfe]/.test(bytes.toString('latin1')) &&
+      bytes.indexOf(Buffer.from([0xff, 0xd9])) === bytes.length - 2
+    );
   }
-  return photo;
+  if (type === 'image/webp') {
+    // A single VP8 or VP8L chunk, including its optional padding byte.
+    if (bytes.length < 20 || !['VP8 ', 'VP8L'].includes(bytes.toString('latin1', 12, 16)))
+      return false;
+    const size = bytes.readUInt32LE(16);
+    return 20 + size + (size % 2) === bytes.length;
+  }
+  if (type === 'image/png') {
+    // Only the header, compressed pixels and end marker. Re-encode ancillary chunks.
+    for (let offset = 8; offset + 12 <= bytes.length;) {
+      const chunk = bytes.toString('latin1', offset + 4, offset + 8);
+      const size = bytes.readUInt32BE(offset);
+      offset += size + 12;
+      if (chunk === 'IEND') return size === 0 && offset === bytes.length;
+      if (chunk !== 'IHDR' && chunk !== 'IDAT') return false;
+    }
+  }
+  return false;
 }
 
-export async function resizePhoto(req: Request, side: number, square = false) {
-  const { bytes, type } = await readImageBody(req);
+export async function preparePhoto(
+  photo: { bytes: Buffer; type: string },
+  {
+    limit = MAX_PHOTO_BYTES,
+    side,
+    square = false,
+  }: { limit?: number; side?: number; square?: boolean } = {},
+) {
+  const { bytes, type } = photo;
   try {
     const source = sharp(bytes, { limitInputPixels: 40_000_000 });
-    const { width, height, orientation, exif, xmp, iptc, icc, comments } = await source.metadata();
-    // Re-encode tagged photos even when small: sharp strips metadata by default.
-    const tagged = exif || xmp || iptc || icc || comments?.length;
-    if (
-      !tagged &&
-      !square &&
-      width <= side &&
-      height <= side &&
-      (!orientation || orientation === 1)
-    ) {
-      // Validate the full image and avoid a second lossy encode of a phone's thumbnail.
-      await source.clone().raw().toBuffer();
-      return { data: new Uint8Array(bytes), sizeBytes: bytes.length, contentType: type };
+    const { width, height } = await source.metadata();
+    if (!square && (!side || (width <= side && height <= side)) && hasOnlyImageData(bytes, type)) {
+      // Validate before replacing an existing picture. Catalog originals can be large.
+      if (!side) source.resize(1, 1);
+      await source.raw().toBuffer();
+      return photo;
     }
-    const image = source
-      .autoOrient()
-      .resize(side, side, { fit: square ? 'cover' : 'inside', withoutEnlargement: !square });
+    const image = source.autoOrient();
+    if (side)
+      image.resize(side, side, { fit: square ? 'cover' : 'inside', withoutEnlargement: !square });
     if (square) image.webp({ quality: 82 });
+    // Sharp applies the orientation to the pixels and strips metadata by default.
     const { data, info } = await image.toBuffer({ resolveWithObject: true });
-    // Resizing can increase the encoded size, e.g. when a grayscale PNG becomes RGB.
-    if (data.length > MAX_PHOTO_BYTES) throw tooLarge(MAX_PHOTO_BYTES);
-    return {
-      data: new Uint8Array(data),
-      sizeBytes: data.length,
-      contentType: `image/${info.format}`,
-    };
+    if (data.length > limit) throw tooLarge(limit);
+    return { bytes: data, type: `image/${info.format}` };
   } catch (error) {
     if (error instanceof AppException) throw error;
     throw unsupported();
   }
+}
+
+/** Catalog photos retain their full resolution. */
+export async function readOriginalPhoto(req: Request) {
+  return preparePhoto(await readImageBody(req));
+}
+
+export async function resizePhoto(req: Request, side: number, square = false) {
+  const { bytes, type } = await preparePhoto(await readImageBody(req), { side, square });
+  return { data: new Uint8Array(bytes), sizeBytes: bytes.length, contentType: type };
 }
 
 /**
@@ -286,10 +312,11 @@ export class PhotosService {
     const data = 'req' in change ? await resizePhoto(change.req, 1600) : null;
     await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<
-        { user_id: string | null }[]
-      >`SELECT user_id FROM staff_member WHERE id=${artistId}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
+        { user_id: string | null; left_at: Date | null }[]
+      >`SELECT user_id, left_at FROM staff_member WHERE id=${artistId}::uuid AND location_id=${locationId}::uuid FOR UPDATE`;
       if (!locked[0]) throw notFound('Staff');
       if (m.role === 'staff' && locked[0].user_id !== userId) throw forbidden();
+      if (locked[0].left_at && !('remove' in change)) throw forbidden();
       if ('remove' in change) {
         if (
           !(await tx.photo.deleteMany({ where: { locationId, artistId, id: change.remove } })).count
@@ -297,6 +324,7 @@ export class PhotosService {
           throw notFound('Photo');
         return;
       }
+      if (!(await publicationAllowed(tx, locationId, 'invib'))) throw forbidden();
       if (
         !(await tx.service.findFirst({
           where: { id: change.serviceId, locationId, staff: { some: { staffId: artistId } } },
@@ -473,7 +501,7 @@ export class PhotosService {
   async file(
     photoId: string,
     { copy, exp, sig }: { copy?: PhotoCopyKind; exp?: string; sig?: string } = {},
-  ): Promise<{ contentType: string; data: Uint8Array; cache: 'year' | 'minutes' | 'none' }> {
+  ): Promise<{ contentType: string; data: Uint8Array; cache: 'year' | 'fresh' | 'none' }> {
     const signed = sig !== undefined && isSigned(this.config.JWT_ACCESS_SECRET, photoId, exp, sig);
     const photo = await this.prisma.photo.findFirst({
       where: { id: photoId, ...(signed ? { staged: false } : PUBLIC_PHOTO) },
@@ -493,7 +521,7 @@ export class PhotosService {
     return {
       contentType: file.contentType,
       data: file.data,
-      cache: signed ? 'none' : photo.artistId ? 'minutes' : 'year',
+      cache: signed ? 'none' : photo.artistId ? 'fresh' : 'year',
     };
   }
 

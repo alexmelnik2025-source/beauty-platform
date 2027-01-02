@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiExcludeController, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { PlatformAdminGuard } from '../admin/platform-admin.guard';
+import { ConfirmAgain, PlatformAdminGuard } from '../admin/platform-admin.guard';
 import { CurrentAuth, Public } from '../auth/decorators';
 import { notFound } from '../common/app-exception';
 import { ApiZodBody, ApiZodResponse } from '../common/openapi';
@@ -106,6 +106,7 @@ export class AdminReportsController {
 
   @Post(':id/decision')
   @HttpCode(HttpStatus.OK)
+  @ConfirmAgain(true)
   decide(
     @CurrentAuth() auth: AuthContext,
     @Param('id', uuid('Complaint')) id: string,

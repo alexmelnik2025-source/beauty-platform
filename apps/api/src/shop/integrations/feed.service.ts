@@ -14,7 +14,6 @@ import type { MembershipContext } from '../../common/request-context';
 import { APP_CONFIG, type AppConfig } from '../../config/config';
 import { LocationAccessService } from '../../organizations/location-access.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { cardIdsByEan } from '../catalog-ean';
 import { productMarket } from '../country-settings';
 import { detectFeed, MAX_FEED_ROWS, MAX_STOCK, parseFeed, type FeedRow } from './feed-parser';
 import type {
@@ -23,7 +22,13 @@ import type {
   ImportFeedInput,
 } from './feed.schemas';
 import { attachImportedPhotos, type CardPicture } from './product-photos';
-import { cut, normalEan, plainText, productConflict, upsertSellerProduct } from './seller-products';
+import {
+  cut,
+  plainText,
+  productConflict,
+  sellerPreview,
+  upsertSellerProduct,
+} from './seller-products';
 
 /** The largest file a seller may send. */
 export const MAX_FEED_BYTES = 10 * 1024 * 1024;
@@ -195,39 +200,27 @@ export class ShopFeedService implements OnModuleInit, OnModuleDestroy {
       return saved;
     });
     await this.removeExpired(locationId);
-    const refs = parsed.rows.map((r) => `feed:${r.key}`);
-    const [imported, cardOf] = await Promise.all([
-      this.prisma.product.findMany({
-        where: { locationId, externalRef: { in: refs } },
-        select: { id: true, externalRef: true, catalogProductId: true },
-      }),
-      cardIdsByEan(
-        this.prisma,
-        parsed.rows.map((r) => normalEan(r.ean)),
-      ),
-    ]);
-    const byRef = new Map(imported.map((p) => [p.externalRef, p]));
+    const preview = await sellerPreview(
+      this.prisma,
+      locationId,
+      parsed.rows,
+      (r) => `feed:${r.key}`,
+    );
     return {
       feedId: upload.id,
       format: parsed.format,
       unreadable: parsed.unreadable,
-      products: parsed.rows.map((r) => {
-        const mine = byRef.get(`feed:${r.key}`);
-        const ean = normalEan(r.ean);
-        return {
-          key: r.key,
-          name: r.name,
-          ean,
-          sku: r.sku,
-          brand: r.brand,
-          priceGrosze: toGrosze(r, location.currency),
-          currency: r.currency,
-          stock: r.stock,
-          imageUrl: r.imageUrl,
-          importedProductId: mine?.id ?? null,
-          catalogProductId: mine?.catalogProductId ?? cardOf(ean),
-        };
-      }),
+      products: parsed.rows.map((r) => ({
+        key: r.key,
+        name: r.name,
+        ...preview(r),
+        sku: r.sku,
+        brand: r.brand,
+        priceGrosze: toGrosze(r, location.currency),
+        currency: r.currency,
+        stock: r.stock,
+        imageUrl: r.imageUrl,
+      })),
     };
   }
 
@@ -283,7 +276,7 @@ export class ShopFeedService implements OnModuleInit, OnModuleDestroy {
         currency: location.currency,
         name: cut(row.name, 120),
         brand: row.brand ? cut(row.brand, 60) || null : null,
-        ean: normalEan(row.ean),
+        ean: row.ean,
         description: plainText(row.description, 2000),
         priceGrosze,
         stockQuantity: row.stock === null ? null : Math.min(MAX_STOCK, row.stock),

@@ -159,12 +159,17 @@ for (const delivery of ['Odbiór w punkcie', 'Kurier']) {
 
       expect(writes).toHaveLength(3);
       const details = courier
-        ? { ...address, name: person.name, phone: person.phone }
+        ? { ...address, name: person.name, phone: person.phone, expectedShippingGrosze: 1500 }
         : { pickupAt: cartSlot.pickupAt };
-      const items = [{ productId: serum.id, quantity: 1 }];
+      const line = (product: typeof serum) => ({
+        productId: product.id,
+        quantity: 1,
+        ...(courier && { expectedPriceGrosze: product.priceGrosze }),
+      });
+      const items = [line(serum)];
       const order = { locale: 'pl', ...details, items };
       expect(writes.map((r) => r.postDataJSON())).toEqual([
-        { ...order, items: [{ productId: cream.id, quantity: 1 }, ...items] },
+        { ...order, items: [line(cream), ...items] },
         order,
         order,
       ]);

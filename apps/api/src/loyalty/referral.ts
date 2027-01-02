@@ -107,6 +107,8 @@ export async function ensureReferralCode(db: Db, organizationId: string, custome
     const code = referralCodeText();
     // Never a promo code of the salon: the friend types both into the same field.
     if (await db.promoCode.count({ where: { code, location: { organizationId } } })) continue;
+    if (await db.referralCodeAlias.count({ where: { code, referralCode: { organizationId } } }))
+      continue;
     // Two openings of the card at once make one code; a code taken by another client is skipped.
     await db.$executeRaw`
       INSERT INTO referral_code (id, organization_id, customer_id, code)

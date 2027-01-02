@@ -184,7 +184,7 @@ it('submits a linked empty draft using distinct accessible country selectors at 
     change(s.fields[field], profile[field]);
   }
   await press('checkbox');
-  await press(s.submit);
+  await press(s.submitForReview);
   expect(api.submitSellerProfile).toHaveBeenCalledWith(
     'org',
     'shop',
@@ -211,7 +211,7 @@ it('distinguishes an omitted profile from an explicitly empty draft on retry', a
   expect(api.sellerProfile).toHaveBeenCalledTimes(2);
   expect(texts()).not.toContain(t.error.generic);
   expect(control(s.fields.contactPhone).value).toBe('');
-  expect(control(s.submit).disabled).toBeFalsy();
+  expect(control(s.submitForReview).disabled).toBeFalsy();
   expect(api.submitSellerProfile).not.toHaveBeenCalled();
 });
 
@@ -280,6 +280,6 @@ it('locks the form on a double tap and ignores a late save after reopening', asy
   await act(async () => resolve({ ...data, profile: { ...profile, legalName: 'Old response' } }));
   expect(control(s.fields.legalName).value).toBe('New edit');
   expect(texts()).not.toContain(s.saved);
-  expect(control(s.submit).disabled).toBeFalsy();
+  expect(control(s.submitForReview).disabled).toBeFalsy();
   expect(api.submitSellerProfile).toHaveBeenCalledTimes(1);
 });

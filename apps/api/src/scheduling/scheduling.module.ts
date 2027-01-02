@@ -1,3 +1,4 @@
+import { StaffCalendarLinkController } from './staff-calendar-link';
 import { PromoCodesController } from './promo-codes.controller';
 import { Module } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module';
@@ -42,6 +43,7 @@ import {
     ServiceCategoriesController,
     ServicesController,
     StaffController,
+    StaffCalendarLinkController,
     AvailabilityController,
     PublicLocationsController,
     PublicDirectoryController,

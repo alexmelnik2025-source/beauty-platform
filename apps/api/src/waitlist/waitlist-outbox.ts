@@ -8,6 +8,9 @@ export const WAITLIST_OFFER = 'waitlist_offer';
 
 export interface WaitlistNotification {
   entryId: string;
+  /** Match delayed deliveries to the current notice or held visit. */
+  notifiedAt?: number;
+  holdId?: string;
   /** waitlist_free: the first free start times, "14:30" in the salon's time zone. */
   times?: string[];
   /** waitlist_offer: the held time, "14:30" in the salon's time zone. */
@@ -23,22 +26,15 @@ export async function releaseUnsentOffer(
   appointmentId: string,
   offerTokenHash: string | null = null,
 ): Promise<void> {
-  const changed = await tx.waitlistEntry.updateMany({
-    where: {
-      id: entryId,
-      status: 'offered',
-      offerAppointmentId: appointmentId,
-      offerTokenHash,
-    },
-    data: {
-      status: 'waiting',
-      notifiedAt: null,
-      offerTokenHash: null,
-      offerAppointmentId: null,
-      offerExpiresAt: null,
-    },
-  });
-  if (changed.count) {
+  // The notice that never went out does not count towards the daily limit either.
+  const changed = await tx.$executeRaw`
+    UPDATE waitlist_entry SET status = 'waiting', notified_at = previous_notified_at,
+      previous_notified_at = NULL, offer_token_hash = NULL, offer_appointment_id = NULL,
+      offer_expires_at = NULL
+    WHERE id = ${entryId}::uuid AND status = 'offered'
+      AND offer_appointment_id = ${appointmentId}::uuid
+      AND offer_token_hash IS NOT DISTINCT FROM ${offerTokenHash}`;
+  if (changed) {
     await tx.appointment.updateMany({
       where: { id: appointmentId, status: 'held' },
       data: { status: 'expired' },

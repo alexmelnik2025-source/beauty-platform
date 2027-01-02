@@ -8,15 +8,18 @@ import { formatMoney, formatWholeMoney } from '../common/currency';
 import {
   SETTLEMENT_WORDS,
   ALERT_WORDS,
+  DAILY_WORDS,
   fill,
   MONTHLY_WORDS,
   ORDER_WORDS,
+  REVIEW_WORDS,
   VOUCHER_ORDER_WORDS,
 } from './staff-alert-texts';
 
 /** The automation kinds (owner 08.12.2026); see NOTIFICATION_TYPES. */
 export const ALERT_TYPES = [
   'summary.morning',
+  'summary.daily',
   'visits.unclosed',
   'settlement.reminder',
   'shop.sync_failed',
@@ -24,6 +27,8 @@ export const ALERT_TYPES = [
   'shop.order_new',
   'shop.order_cancelled',
   'voucher.order_new',
+  'review.new',
+  'review.private',
   'appointment.awaiting_approval',
   'summary.monthly',
   'statement.monthly',
@@ -77,6 +82,13 @@ export function alertPushMessage(
         tag: tag + ':' + (shift?.staffId ?? ''),
       };
     }
+    case 'summary.daily':
+      return {
+        title: DAILY_WORDS[locale].ready,
+        body: data.date ?? '',
+        url: `/${locale}/app/notifications`,
+        tag,
+      };
     case 'summary.morning': {
       const s = data.summary;
       const body = pushBody([
@@ -120,6 +132,15 @@ export function alertPushMessage(
         url: `/${locale}/app/shop/settings`,
         tag: `${notification.type}:${data.locationId ?? ''}`,
       };
+    case 'review.new':
+    case 'review.private': {
+      const words = REVIEW_WORDS[locale];
+      return {
+        title: notification.type === 'review.new' ? words.review : words.message,
+        body: words.open,
+        url: `/${locale}/app/reviews`,
+      };
+    }
     case 'shop.low_stock':
       return {
         title: pushTitle((name) => fill(w.lowStockTitle, { name }), data.productName ?? ''),

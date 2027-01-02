@@ -2,6 +2,7 @@ import type { NotificationData } from '../common/system.responses';
 import type { Location, Prisma, ShopOrder } from '../generated/prisma/client';
 import { membershipPermissions } from '../organizations/permissions';
 import { instantToLocal } from '../scheduling/time';
+import { alertMembership } from './alert-membership';
 import { alertSwitches } from './staff-alerts.service';
 
 /** False once the order is cancelled: a late or repeated «new order» push would hide that. */
@@ -33,11 +34,7 @@ export async function alertAboutOrder(
   const settings = await tx.staffAlertSettings.findUnique({ where: { locationId } });
   if (!alertSwitches(settings).shopOrders) return;
   const members = await tx.membership.findMany({
-    where: {
-      organizationId,
-      status: 'active',
-      OR: [{ role: 'owner' }, { locations: { some: { locationId } } }],
-    },
+    where: alertMembership(organizationId, locationId),
     include: { staffCategory: true },
     orderBy: { userId: 'asc' },
   });
